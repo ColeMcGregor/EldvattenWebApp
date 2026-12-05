@@ -1,4 +1,6 @@
 
+{% load static %}
+
 <section class="my-eldvatten-section">
 
     <header class="my-eldvatten-section-header">
@@ -13,23 +15,45 @@
 
     <div class="my-eldvatten-section-body">
 
-        <dl class="my-profile-details">
+        <div class="my-profile-identity">
 
-            <div>
-                <dt>
+            {% if profile_user.profile_image %}
+                <img
+                    class="my-profile-avatar"
+                    src="{% url 'profile_image' profile_user.pk %}"
+                    alt=""
+                    width="88"
+                    height="88"
+                >
+            {% else %}
+                <img
+                    class="my-profile-avatar"
+                    src="{% static 'images/Quintessential_Knight_Default_IMG.png' %}"
+                    alt=""
+                    width="88"
+                    height="88"
+                >
+            {% endif %}
+
+            <div class="my-profile-identity-details">
+
+                <span class="my-profile-identity-label">
                     {% if profile_user.eldvatten_name %}
                         EldVatten Name
                     {% else %}
                         Community Name
                     {% endif %}
-                </dt>
+                </span>
 
-                <dd>
-                    <strong>
-                        {{ profile_user.community_name }}
-                    </strong>
-                </dd>
+                <strong class="my-profile-identity-name">
+                    {{ profile_user.community_name }}
+                </strong>
+
             </div>
+
+        </div>
+
+        <dl class="my-profile-details">
 
             <div>
                 <dt>

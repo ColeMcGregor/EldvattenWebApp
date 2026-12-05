@@ -1,4 +1,6 @@
 
+from pathlib import Path
+
 from django.contrib import messages
 from django.contrib.auth import (
     login,
@@ -6,7 +8,12 @@ from django.contrib.auth import (
     update_session_auth_hash,
 )
 from django.contrib.auth.decorators import login_required
-from django.http import Http404, HttpResponseForbidden
+from django.db import transaction
+from django.http import (
+    FileResponse,
+    Http404,
+    HttpResponseForbidden,
+)
 from django.shortcuts import (
     get_object_or_404,
     redirect,
@@ -18,6 +25,8 @@ from django.views.decorators.http import (
     require_GET,
     require_POST,
 )
+
+from administration.permissions import has_any_permission
 
 from .directory import (
     allowed_directory_groups,
@@ -31,6 +40,7 @@ from .forms import (
     RegistrationForm,
     UserPasswordChangeForm,
 )
+from .models import User
 from .my_eldvatten import (
     build_my_eldvatten_context,
     get_active_section,
@@ -116,13 +126,46 @@ def my_eldvatten(request):
 @login_required
 @require_POST
 def my_eldvatten_account_update(request):
+    old_image_name = (
+        request.user.profile_image.name
+        if request.user.profile_image
+        else ""
+    )
+
     form = AccountSettingsForm(
         request.POST,
+        request.FILES,
         instance=request.user,
     )
 
     if form.is_valid():
-        form.save()
+        if form.cleaned_data["remove_profile_image"]:
+            form.instance.profile_image = ""
+
+        with transaction.atomic():
+            account = form.save()
+
+            new_image_name = (
+                account.profile_image.name
+                if account.profile_image
+                else ""
+            )
+
+            if (
+                old_image_name
+                and old_image_name != new_image_name
+            ):
+                image_storage = (
+                    User._meta.get_field(
+                        "profile_image"
+                    ).storage
+                )
+
+                transaction.on_commit(
+                    lambda: image_storage.delete(
+                        old_image_name
+                    )
+                )
 
         messages.success(
             request,
@@ -142,6 +185,68 @@ def my_eldvatten_account_update(request):
     )
 
     return redirect(settings_url)
+
+
+@login_required
+@require_GET
+@never_cache
+def profile_image(request, member_id):
+    member = get_object_or_404(
+        User,
+        pk=member_id,
+    )
+
+    if member.pk != request.user.pk:
+        can_manage_accounts = has_any_permission(
+            request.user,
+            (
+                "accounts.approve_membership",
+                "accounts.change_user",
+            ),
+        )
+
+        if not can_manage_accounts:
+            can_view_member = (
+                visible_directory_members(request.user)
+                .filter(pk=member.pk)
+                .exists()
+            )
+
+            if not can_view_member:
+                raise Http404
+
+    if not member.profile_image:
+        raise Http404
+
+    extension = Path(
+        member.profile_image.name
+    ).suffix.lower()
+
+    content_types = {
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+    }
+
+    content_type = content_types.get(extension)
+
+    if content_type is None:
+        raise Http404
+
+    try:
+        image_file = member.profile_image.open("rb")
+    except (OSError, ValueError):
+        raise Http404 from None
+
+    response = FileResponse(
+        image_file,
+        content_type=content_type,
+    )
+
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Cache-Control"] = "private, no-store"
+
+    return response
 
 
 @login_required

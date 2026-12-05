@@ -43,6 +43,7 @@
                 <form
                     method="post"
                     action="{% url 'my_eldvatten_account_update' %}"
+                    enctype="multipart/form-data"
                 >
 
                     {% csrf_token %}
@@ -78,6 +79,60 @@
                             when interacting with you in EldVatten.
                             Leave it blank to use your display name.
                         </p>
+
+                    </div>
+
+                    <div class="settings-field">
+
+                        <span class="settings-field-label">
+                            Profile Picture
+                        </span>
+
+                        {% if request.user.profile_image %}
+                            <img
+                                class="my-profile-avatar"
+                                src="{% url 'profile_image' request.user.pk %}"
+                                alt="Your current profile picture"
+                                width="88"
+                                height="88"
+                            >
+                        {% else %}
+                            <img
+                                class="my-profile-avatar"
+                                src="{% static 'images/Quintessential_Knight_Default_IMG.png' %}"
+                                alt="Default profile picture"
+                                width="88"
+                                height="88"
+                            >
+                        {% endif %}
+
+                        <label
+                            for="{{ account_settings_form.profile_image.id_for_label }}"
+                        >
+                            Upload Profile Picture
+                        </label>
+
+                        {{ account_settings_form.profile_image }}
+
+                        {{ account_settings_form.profile_image.errors }}
+
+                        <p>
+                            Upload a PNG or JPEG image,
+                            5 MB or smaller.
+                        </p>
+
+                        {% if request.user.profile_image %}
+
+                            <label
+                                for="{{ account_settings_form.remove_profile_image.id_for_label }}"
+                            >
+                                {{ account_settings_form.remove_profile_image }}
+                                Remove current profile picture
+                            </label>
+
+                        {% endif %}
+
+                        {{ account_settings_form.remove_profile_image.errors }}
 
                     </div>
 

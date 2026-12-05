@@ -1,15 +1,34 @@
 
+from pathlib import Path
+from uuid import uuid4
+
+from django.conf import settings
 from django.contrib.auth.models import AbstractUser
+from django.core.files.storage import FileSystemStorage
 from django.db import models
 
 
-# Account status options.
 class AccountStatus(models.TextChoices):
     PENDING = "PENDING", "Pending"
     MEMBER = "MEMBER", "Member"
     REJECTED = "REJECTED", "Rejected"
     SUSPENDED = "SUSPENDED", "Suspended"
     DISABLED = "DISABLED", "Disabled"
+
+
+def profile_image_storage():
+    return FileSystemStorage(
+        location=settings.PRIVATE_MEDIA_ROOT,
+    )
+
+
+def profile_image_upload_path(instance, filename):
+    extension = Path(filename).suffix.lower()
+
+    return (
+        f"profile_images/{instance.pk}/"
+        f"{uuid4().hex}{extension}"
+    )
 
 
 class User(AbstractUser):
@@ -20,6 +39,12 @@ class User(AbstractUser):
 
     eldvatten_name = models.CharField(
         max_length=150,
+        blank=True,
+    )
+
+    profile_image = models.ImageField(
+        upload_to=profile_image_upload_path,
+        storage=profile_image_storage,
         blank=True,
     )
 

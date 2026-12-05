@@ -1,3 +1,4 @@
+
 /* My Eldvatten */
 
 .my-eldvatten-header {
@@ -81,6 +82,63 @@
 
 
 /* My Profile */
+
+.my-profile-identity {
+    display: flex;
+    align-items: center;
+
+    gap: 1.25rem;
+
+    min-width: 0;
+
+    margin-bottom: 1.5rem;
+    padding-bottom: 1.5rem;
+
+    border-bottom: 1px solid var(--border-color);
+}
+
+.my-profile-avatar {
+    display: block;
+
+    width: 5.5rem;
+    height: 5.5rem;
+
+    flex: 0 0 auto;
+
+    object-fit: cover;
+    object-position: center;
+
+    background: var(--surface-muted);
+
+    border: 1px solid var(--border-color);
+    border-radius: 50%;
+}
+
+.my-profile-identity-details {
+    min-width: 0;
+}
+
+.my-profile-identity-label {
+    display: block;
+
+    color: var(--text-muted);
+
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+.my-profile-identity-name {
+    display: block;
+
+    margin-top: 0.2rem;
+
+    color: var(--text-main);
+
+    font-size: 1.35rem;
+    line-height: 1.3;
+
+    overflow-wrap: anywhere;
+}
 
 .my-profile-details {
     display: grid;
@@ -790,5 +848,3 @@
 
     border-top: 1px solid var(--border-color);
 }
-
-

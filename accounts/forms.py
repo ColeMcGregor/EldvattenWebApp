@@ -1,4 +1,6 @@
 
+from pathlib import Path
+
 from django import forms
 from django.contrib.auth.forms import (
     AuthenticationForm,
@@ -6,6 +8,7 @@ from django.contrib.auth.forms import (
     UserCreationForm,
 )
 from django.contrib.auth.models import Group
+from django.core.files.uploadedfile import UploadedFile
 
 from .models import AccountStatus, User
 from .services import get_allowed_account_statuses
@@ -82,12 +85,17 @@ class LoginForm(AuthenticationForm):
 
 
 class AccountSettingsForm(forms.ModelForm):
+    remove_profile_image = forms.BooleanField(
+        required=False,
+    )
+
     class Meta:
         model = User
 
         fields = (
             "display_name",
             "eldvatten_name",
+            "profile_image",
         )
 
         widgets = {
@@ -103,10 +111,64 @@ class AccountSettingsForm(forms.ModelForm):
                     "autocomplete": "nickname",
                 }
             ),
+            "profile_image": forms.FileInput(
+                attrs={
+                    "class": "form-input",
+                    "accept": "image/png,image/jpeg",
+                }
+            ),
         }
 
     def clean_eldvatten_name(self):
         return self.cleaned_data["eldvatten_name"].strip()
+
+    def clean_profile_image(self):
+        image = self.cleaned_data.get("profile_image")
+
+        if not isinstance(image, UploadedFile):
+            return image
+
+        if image.size > 5 * 1024 * 1024:
+            raise forms.ValidationError(
+                "Profile images must be 5 MB or smaller."
+            )
+
+        image_format = image.image.format
+        extension = Path(image.name).suffix.lower()
+
+        allowed_extensions = {
+            "PNG": {".png"},
+            "JPEG": {".jpg", ".jpeg"},
+        }
+
+        if extension not in allowed_extensions.get(
+            image_format,
+            set(),
+        ):
+            raise forms.ValidationError(
+                "Upload a valid PNG or JPEG image."
+            )
+
+        if image.image.width * image.image.height > 24_000_000:
+            raise forms.ValidationError(
+                "Profile images cannot exceed 24 megapixels."
+            )
+
+        return image
+
+    def clean(self):
+        cleaned_data = super().clean()
+
+        if (
+            cleaned_data.get("remove_profile_image")
+            and self.files.get("profile_image")
+        ):
+            self.add_error(
+                "profile_image",
+                "Choose either a new image or removal.",
+            )
+
+        return cleaned_data
 
 
 class UserPasswordChangeForm(PasswordChangeForm):

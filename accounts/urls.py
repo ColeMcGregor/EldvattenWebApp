@@ -31,6 +31,11 @@ urlpatterns = [
         name="my_eldvatten_password_change",
     ),
     path(
+        "profile-image/<int:member_id>/",
+        views.profile_image,
+        name="profile_image",
+    ),
+    path(
         "login/",
         views.user_login,
         name="login",
