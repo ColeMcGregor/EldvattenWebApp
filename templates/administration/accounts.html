@@ -1,5 +1,6 @@
 
 {% extends "app/base_desktop.html" %}
+{% load static %}
 
 {% block title %}
     Accounts & Members | Administration | EldVatten
@@ -279,21 +280,45 @@
                             <tr>
 
                                 <td>
-                                    <span class="administration-audit-target">
-                                        {{ account.community_name }}
-                                    </span>
-
-                                    {% if account.eldvatten_name and account.display_name %}
-                                        {% if account.eldvatten_name != account.display_name %}
-                                            <span class="administration-audit-secondary">
-                                                {{ account.display_name }}
-                                            </span>
+                                    <div class="administration-account-identity">
+                                        {% if account.profile_image %}
+                                            <img
+                                                class="administration-account-avatar"
+                                                src="{% url 'profile_image' account.pk %}"
+                                                alt=""
+                                                width="40"
+                                                height="40"
+                                                loading="lazy"
+                                            >
+                                        {% else %}
+                                            <img
+                                                class="administration-account-avatar"
+                                                src="{% static 'images/Quintessential_Knight_Default_IMG.png' %}"
+                                                alt=""
+                                                width="40"
+                                                height="40"
+                                                loading="lazy"
+                                            >
                                         {% endif %}
-                                    {% endif %}
 
-                                    <span class="administration-audit-secondary">
-                                        @{{ account.username }}
-                                    </span>
+                                        <div class="administration-account-identity-text">
+                                            <span class="administration-audit-target">
+                                                {{ account.community_name }}
+                                            </span>
+
+                                            {% if account.eldvatten_name and account.display_name %}
+                                                {% if account.eldvatten_name != account.display_name %}
+                                                    <span class="administration-audit-secondary">
+                                                        {{ account.display_name }}
+                                                    </span>
+                                                {% endif %}
+                                            {% endif %}
+
+                                            <span class="administration-audit-secondary">
+                                                @{{ account.username }}
+                                            </span>
+                                        </div>
+                                    </div>
                                 </td>
 
 

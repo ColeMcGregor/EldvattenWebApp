@@ -1,5 +1,6 @@
 
 {% extends "app/base_desktop.html" %}
+{% load static %}
 
 {% block title %}
     {{ account.community_name }} | Accounts & Members | EldVatten
@@ -44,16 +45,36 @@
     </nav>
 
 
-    <header class="administration-header">
+    <header class="administration-header administration-account-header">
 
-        <h1 class="section-heading">
-            {{ account.community_name }}
-        </h1>
+        {% if account.profile_image %}
+            <img
+                class="administration-account-avatar administration-account-avatar-large"
+                src="{% url 'profile_image' account.pk %}"
+                alt=""
+                width="88"
+                height="88"
+            >
+        {% else %}
+            <img
+                class="administration-account-avatar administration-account-avatar-large"
+                src="{% static 'images/Quintessential_Knight_Default_IMG.png' %}"
+                alt=""
+                width="88"
+                height="88"
+            >
+        {% endif %}
 
-        <p class="administration-description">
-            Review membership details and account access
-            for @{{ account.username }}.
-        </p>
+        <div class="administration-account-header-copy">
+            <h1 class="section-heading">
+                {{ account.community_name }}
+            </h1>
+
+            <p class="administration-description">
+                Review membership details and account access
+                for @{{ account.username }}.
+            </p>
+        </div>
 
     </header>
 
