@@ -1,4 +1,6 @@
 
+{% load static %}
+
 <aside
     class="messages-sidebar"
     aria-label="Conversations"
@@ -52,55 +54,112 @@
                 data-conversation-row
                 data-conversation-search-text="{{ sidebar_conversation.display_title|lower }}"
             >
-                <div class="messages-conversation-row-heading">
-                    <strong class="messages-conversation-name">
-                        {{ sidebar_conversation.display_title }}
-                    </strong>
 
-                    <div class="messages-conversation-indicators">
-                        {% if sidebar_conversation.is_muted_for_user %}
-                            <span class="messages-conversation-muted">
-                                Muted
-                            </span>
-                        {% endif %}
+                {% if sidebar_conversation.conversation_type == "DIRECT" %}
 
-                        {% if sidebar_conversation.unread_count %}
-                            <span
-                                class="messages-conversation-unread"
-                                aria-label="{{ sidebar_conversation.unread_count }} unread messages"
+                    {% with member=sidebar_conversation.avatar_user %}
+                        {% if member and member.profile_image and member.pk in avatar_visible_member_ids %}
+                            <img
+                                class="messages-conversation-avatar"
+                                src="{% url 'profile_image' member.pk %}"
+                                alt=""
+                                width="44"
+                                height="44"
+                                loading="lazy"
                             >
-                                {{ sidebar_conversation.unread_count }}
+                        {% else %}
+                            <img
+                                class="messages-conversation-avatar"
+                                src="{% static 'images/Quintessential_Knight_Default_IMG.png' %}"
+                                alt=""
+                                width="44"
+                                height="44"
+                                loading="lazy"
+                            >
+                        {% endif %}
+                    {% endwith %}
+
+                {% else %}
+
+                    <span
+                        class="messages-conversation-avatar messages-group-avatar"
+                        aria-hidden="true"
+                    >
+                        <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.8"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                        >
+                            <circle cx="9" cy="7" r="4"></circle>
+                            <path d="M2 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"></path>
+                            <path d="M22 20v-2a4 4 0 0 0-3-3.87"></path>
+                            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                        </svg>
+                    </span>
+
+                {% endif %}
+
+                <div class="messages-conversation-row-content">
+
+                    <div class="messages-conversation-row-heading">
+                        <strong class="messages-conversation-name">
+                            {{ sidebar_conversation.display_title }}
+                        </strong>
+
+                        <div class="messages-conversation-indicators">
+                            {% if sidebar_conversation.is_muted_for_user %}
+                                <span class="messages-conversation-muted">
+                                    Muted
+                                </span>
+                            {% endif %}
+
+                            {% if sidebar_conversation.unread_count %}
+                                <span
+                                    class="messages-conversation-unread"
+                                    aria-label="{{ sidebar_conversation.unread_count }} unread messages"
+                                >
+                                    {{ sidebar_conversation.unread_count }}
+                                </span>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div class="messages-conversation-row-footer">
+
+                        {% if sidebar_conversation.latest_visible_message %}
+                            <span class="messages-conversation-preview">
+                                {% if sidebar_conversation.latest_visible_message.sender_id == request.user.id %}
+                                    You:
+                                {% else %}
+                                    {{ sidebar_conversation.latest_visible_message.sender.community_name }}:
+                                {% endif %}
+
+                                {{ sidebar_conversation.latest_visible_message.body|truncatechars:55 }}
+
+                                {% if sidebar_conversation.latest_visible_message.delivery_status == "BLOCKED" %}
+                                    · Not delivered
+                                {% endif %}
+                            </span>
+
+                            <time
+                                class="messages-conversation-time"
+                                datetime="{{ sidebar_conversation.latest_visible_message.created_at|date:'c' }}"
+                            >
+                                {{ sidebar_conversation.latest_visible_message.created_at|date:"M j" }}
+                            </time>
+                        {% else %}
+                            <span class="messages-conversation-preview">
+                                No messages yet.
                             </span>
                         {% endif %}
+
                     </div>
+
                 </div>
 
-                {% if sidebar_conversation.latest_visible_message %}
-                    <span class="messages-conversation-preview">
-                        {% if sidebar_conversation.latest_visible_message.sender_id == request.user.id %}
-                            You:
-                        {% else %}
-                            {{ sidebar_conversation.latest_visible_message.sender.community_name }}:
-                        {% endif %}
-
-                        {{ sidebar_conversation.latest_visible_message.body|truncatechars:55 }}
-
-                        {% if sidebar_conversation.latest_visible_message.delivery_status == "BLOCKED" %}
-                            · Not delivered
-                        {% endif %}
-                    </span>
-
-                    <time
-                        class="messages-conversation-time"
-                        datetime="{{ sidebar_conversation.latest_visible_message.created_at|date:'c' }}"
-                    >
-                        {{ sidebar_conversation.latest_visible_message.created_at|date:"M j" }}
-                    </time>
-                {% else %}
-                    <span class="messages-conversation-preview">
-                        No messages yet.
-                    </span>
-                {% endif %}
             </a>
         {% empty %}
             <div class="messages-conversation-list-empty">

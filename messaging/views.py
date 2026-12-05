@@ -1,3 +1,4 @@
+
 from django.contrib import messages
 from django.contrib.auth.decorators import (
     login_required,
@@ -14,6 +15,7 @@ from django.views.decorators.http import (
     require_POST,
 )
 
+from accounts.directory import visible_directory_members
 from accounts.models import AccountStatus, User
 from audit.models import AuditLog
 from audit.services import record_audit_event
@@ -221,6 +223,25 @@ def block_values(block):
     }
 
 
+def get_conversation_avatar_user(conversation, user):
+    if (
+        conversation.conversation_type
+        != Conversation.ConversationType.DIRECT
+    ):
+        return None
+
+    other_users = [
+        participant.user
+        for participant in conversation.participants.all()
+        if participant.user_id != user.pk
+    ]
+
+    if len(other_users) == 1:
+        return other_users[0]
+
+    return None
+
+
 def prepare_conversations_for_display(
     conversations,
     user,
@@ -228,6 +249,13 @@ def prepare_conversations_for_display(
     prepared_conversations = []
 
     for conversation in conversations:
+        conversation.avatar_user = (
+            get_conversation_avatar_user(
+                conversation,
+                user,
+            )
+        )
+
         conversation.display_title = (
             get_conversation_display_title(
                 conversation,
@@ -294,6 +322,12 @@ def get_messages_page_context(user):
 
     return {
         "conversations": conversations,
+        "avatar_visible_member_ids": set(
+            visible_directory_members(user).values_list(
+                "pk",
+                flat=True,
+            )
+        ),
         "conversation_form": conversation_form,
         "conversation_target_formset": (
             conversation_target_formset
@@ -385,6 +419,13 @@ def conversation_detail(
         .values_list(
             "blocked_id",
             flat=True,
+        )
+    )
+
+    conversation.avatar_user = (
+        get_conversation_avatar_user(
+            conversation,
+            request.user,
         )
     )
 

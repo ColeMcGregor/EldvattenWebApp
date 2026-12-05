@@ -22,18 +22,68 @@
         aria-label="{{ conversation.display_title }}"
     >
         <header class="messages-conversation-header">
-            <div>
-                <h2 class="messages-conversation-title">
-                    {{ conversation.display_title }}
-                </h2>
 
-                <p class="messages-conversation-type">
-                    {% if conversation.conversation_type == "GROUP" %}
-                        Group conversation
-                    {% else %}
-                        Direct conversation
-                    {% endif %}
-                </p>
+            <div class="messages-conversation-heading">
+
+                {% if conversation.conversation_type == "DIRECT" %}
+
+                    {% with member=conversation.avatar_user %}
+                        {% if member and member.profile_image and member.pk in avatar_visible_member_ids %}
+                            <img
+                                class="messages-header-avatar"
+                                src="{% url 'profile_image' member.pk %}"
+                                alt=""
+                                width="44"
+                                height="44"
+                            >
+                        {% else %}
+                            <img
+                                class="messages-header-avatar"
+                                src="{% static 'images/Quintessential_Knight_Default_IMG.png' %}"
+                                alt=""
+                                width="44"
+                                height="44"
+                            >
+                        {% endif %}
+                    {% endwith %}
+
+                {% else %}
+
+                    <span
+                        class="messages-header-avatar messages-group-avatar"
+                        aria-hidden="true"
+                    >
+                        <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.8"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                        >
+                            <circle cx="9" cy="7" r="4"></circle>
+                            <path d="M2 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"></path>
+                            <path d="M22 20v-2a4 4 0 0 0-3-3.87"></path>
+                            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                        </svg>
+                    </span>
+
+                {% endif %}
+
+                <div class="messages-conversation-heading-text">
+                    <h2 class="messages-conversation-title">
+                        {{ conversation.display_title }}
+                    </h2>
+
+                    <p class="messages-conversation-type">
+                        {% if conversation.conversation_type == "GROUP" %}
+                            Group conversation
+                        {% else %}
+                            Direct conversation
+                        {% endif %}
+                    </p>
+                </div>
+
             </div>
 
             <details class="messages-conversation-menu">
@@ -140,11 +190,42 @@
                         {% endif %}
                     "
                 >
-                    {% if conversation_message.sender_id != request.user.id %}
-                        <strong class="messages-message-sender">
-                            {{ conversation_message.sender.community_name }}
-                        </strong>
-                    {% endif %}
+
+                    {% ifchanged conversation_message.sender_id %}
+
+                        {% if conversation_message.sender_id != request.user.id %}
+
+                            <div class="messages-message-author">
+
+                                {% if conversation_message.sender.profile_image and conversation_message.sender_id in avatar_visible_member_ids %}
+                                    <img
+                                        class="messages-message-avatar"
+                                        src="{% url 'profile_image' conversation_message.sender_id %}"
+                                        alt=""
+                                        width="32"
+                                        height="32"
+                                        loading="lazy"
+                                    >
+                                {% else %}
+                                    <img
+                                        class="messages-message-avatar"
+                                        src="{% static 'images/Quintessential_Knight_Default_IMG.png' %}"
+                                        alt=""
+                                        width="32"
+                                        height="32"
+                                        loading="lazy"
+                                    >
+                                {% endif %}
+
+                                <strong class="messages-message-sender">
+                                    {{ conversation_message.sender.community_name }}
+                                </strong>
+
+                            </div>
+
+                        {% endif %}
+
+                    {% endifchanged %}
 
                     <div class="messages-message-body">
                         {{ conversation_message.body|linebreaksbr }}
