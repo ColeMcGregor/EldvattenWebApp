@@ -1,3 +1,4 @@
+
 .directory-page {
     min-width: 0;
 }
@@ -111,16 +112,76 @@
     font-size: 1.2rem;
 }
 
+
+/* Directory Member List */
+
 .directory-member {
     display: flex;
-    flex-direction: column;
-    padding: 0.8rem 1.25rem;
+    align-items: center;
+
+    gap: 0.85rem;
+
+    min-width: 0;
+    min-height: 4.5rem;
+
+    padding: 0.75rem 1.25rem;
+
     border-bottom: 1px solid var(--border-color);
+
+    color: var(--text-main);
+    text-decoration: none;
+}
+
+.directory-member-avatar {
+    display: block;
+
+    width: 2.75rem;
+    height: 2.75rem;
+
+    flex: 0 0 auto;
+
+    object-fit: cover;
+    object-position: center;
+
+    background: var(--surface-muted);
+
+    border: 1px solid var(--border-color);
+    border-radius: 50%;
+}
+
+.directory-member-details {
+    display: flex;
+    flex-direction: column;
+
+    gap: 0.15rem;
+
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.directory-member-name {
+    display: block;
+
+    min-width: 0;
+
+    font-size: 0.95rem;
+    font-weight: 700;
+    line-height: 1.3;
+
     overflow-wrap: anywhere;
 }
 
-.directory-member small {
+.directory-member-username {
+    display: block;
+
+    min-width: 0;
+
     color: var(--text-muted);
+
+    font-size: 0.8rem;
+    line-height: 1.3;
+
+    overflow-wrap: anywhere;
 }
 
 .directory-member:hover,
@@ -130,7 +191,16 @@
 
 .directory-member.active {
     border-left: 3px solid var(--eldvatten-red);
+    padding-left: calc(1.25rem - 3px);
 }
+
+.directory-member:focus-visible {
+    outline: 2px solid var(--eldvatten-red);
+    outline-offset: -3px;
+}
+
+
+/* Selected Member Profile */
 
 .directory-profile {
     min-width: 0;
@@ -146,6 +216,7 @@
     margin-top: 0;
     color: var(--text-main);
 }
+
 
 @media (max-width: 760px) {
     .directory-layout {

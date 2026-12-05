@@ -64,6 +64,7 @@
     <div class="directory-layout">
         <section class="directory-member-list" aria-label="Directory members" data-directory-list>
             <h2>Members</h2>
+
             {% for member in directory_members %}
                 <a
                     class="directory-member{% if selected_member.pk == member.pk %} active{% endif %}"
@@ -72,8 +73,37 @@
                     data-member-id="{{ member.pk }}"
                     {% if selected_member.pk == member.pk %}aria-current="true"{% endif %}
                 >
-                    <span>{{ member.community_name }}</span>
-                    <small>{{ member.username }}</small>
+
+                    {% if member.profile_image %}
+                        <img
+                            class="directory-member-avatar"
+                            src="{% url 'profile_image' member.pk %}"
+                            alt=""
+                            width="44"
+                            height="44"
+                            loading="lazy"
+                        >
+                    {% else %}
+                        <img
+                            class="directory-member-avatar"
+                            src="{% static 'images/Quintessential_Knight_Default_IMG.png' %}"
+                            alt=""
+                            width="44"
+                            height="44"
+                            loading="lazy"
+                        >
+                    {% endif %}
+
+                    <span class="directory-member-details">
+                        <span class="directory-member-name">
+                            {{ member.community_name }}
+                        </span>
+
+                        <small class="directory-member-username">
+                            {{ member.username }}
+                        </small>
+                    </span>
+
                 </a>
             {% empty %}
                 {% if selected_category != 'all' and not selected_group %}
@@ -95,5 +125,6 @@
         </section>
     </div>
 </section>
+
 <script src="{% static 'js/accounts/directory.js' %}" defer></script>
 {% endblock %}
