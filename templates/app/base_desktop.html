@@ -153,7 +153,27 @@
                         href="{% url 'my_eldvatten' %}"
                         aria-label="My EldVatten profile: {{ request.user.community_name }}"
                     >
-                        {{ request.user.community_name }}
+                        {% if request.user.profile_image %}
+                            <img
+                                class="app-account-avatar"
+                                src="{% url 'profile_image' request.user.pk %}"
+                                alt=""
+                                width="36"
+                                height="36"
+                            >
+                        {% else %}
+                            <img
+                                class="app-account-avatar"
+                                src="{% static 'images/Quintessential_Knight_Default_IMG.png' %}"
+                                alt=""
+                                width="36"
+                                height="36"
+                            >
+                        {% endif %}
+
+                        <span class="app-account-name">
+                            {{ request.user.community_name }}
+                        </span>
                     </a>
                 </div>
             {% endif %}
