@@ -1,5 +1,6 @@
 
 {% extends "app/base_desktop.html" %}
+{% load static %}
 
 {% block title %}{{ thread.title }} | The Tavern | EldVatten{% endblock %}
 
@@ -288,10 +289,29 @@
 
                 <aside class="forum-post-author-panel">
 
-                    <div
-                        class="forum-post-avatar"
-                        aria-hidden="true"
-                    ></div>
+                    {% if post.author and post.author.profile_image and post.author.account_status == "MEMBER" %}
+
+                        <img
+                            class="forum-post-avatar"
+                            src="{% url 'profile_image' post.author.pk %}"
+                            alt=""
+                            width="46"
+                            height="46"
+                            loading="lazy"
+                        >
+
+                    {% else %}
+
+                        <img
+                            class="forum-post-avatar"
+                            src="{% static 'images/Quintessential_Knight_Default_IMG.png' %}"
+                            alt=""
+                            width="46"
+                            height="46"
+                            loading="lazy"
+                        >
+
+                    {% endif %}
 
                     <strong class="forum-post-author-name">
 
