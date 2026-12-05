@@ -2124,7 +2124,12 @@ class CommunityNameAccountSettingsTests(TestCase):
         form = AccountSettingsForm(instance=self.member)
         self.assertEqual(
             tuple(form.fields),
-            ("display_name", "eldvatten_name"),
+            (
+                "display_name",
+                "eldvatten_name",
+                "profile_image",
+                "remove_profile_image",
+            ),
         )
 
     def test_settings_form_trims_eldvatten_name(self):
