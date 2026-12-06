@@ -1,10 +1,129 @@
 
 from django.urls import reverse
 
-from .permissions import (
-    has_any_permission,
-    has_permission_prefix,
+from .permissions import has_any_permission
+
+
+# A management route is accessible when the user has any of the
+# definition or assignment permissions already accepted by its view.
+# Keep this list in sync with organization.views authorization checks.
+ORGANIZATION_MANAGEMENT_ROUTES = {
+    "organization:chapter_manage": ("chapter",),
+    "organization:household_manage": ("household",),
+    "organization:citizenship_manage": (
+        "citizenshipclass", "citizenshiprecord",
+    ),
+    "organization:social_rank_manage": (
+        "socialrank", "usersocialrank",
+    ),
+    "organization:office_manage": ("office", "useroffice"),
+    "organization:governance_manage": (
+        "governancebody", "governancemembership",
+    ),
+    "organization:order_manage": ("order", "ordermembership"),
+    "organization:order_rank_manage": ("orderrank",),
+    "organization:community_group_manage": (
+        "communitygroup", "groupmembership",
+    ),
+}
+
+
+ORGANIZATION_MANAGEMENT_AREAS = (
+    {
+        "title": "Chapters",
+        "description": (
+            "Chapter details, status, citizens, and chapter officers."
+        ),
+        "routes": ("organization:chapter_manage",),
+    },
+    {
+        "title": "Households",
+        "description": (
+            "Households, their members, and household leadership."
+        ),
+        "routes": ("organization:household_manage",),
+    },
+    {
+        "title": "Citizenship & Ranks",
+        "description": (
+            "Citizenship classes, citizenship history, and social ranks."
+        ),
+        "routes": (
+            "organization:citizenship_manage",
+            "organization:social_rank_manage",
+        ),
+    },
+    {
+        "title": "Offices & Governance",
+        "description": (
+            "Officer appointments, governance bodies, and council membership."
+        ),
+        "routes": (
+            "organization:office_manage",
+            "organization:governance_manage",
+        ),
+    },
+    {
+        "title": "Orders",
+        "description": (
+            "Orders of Merit, Krig Grisar, and Order membership and ranks."
+        ),
+        "routes": (
+            "organization:order_manage",
+            "organization:order_rank_manage",
+        ),
+    },
+    {
+        "title": "Community Groups",
+        "description": (
+            "Community groups and their membership assignments."
+        ),
+        "routes": ("organization:community_group_manage",),
+    },
 )
+
+
+def get_organization_accessible_routes(user):
+    if not user.is_authenticated or not user.is_active:
+        return set()
+
+    accessible = set()
+
+    for route_name, model_names in ORGANIZATION_MANAGEMENT_ROUTES.items():
+        permissions = (
+            f"organization.{operation}_{model_name}"
+            for model_name in model_names
+            for operation in ("view", "add", "change")
+        )
+
+        if has_any_permission(user, permissions):
+            accessible.add(route_name)
+
+    return accessible
+
+
+def get_organization_management_areas(user):
+    accessible_routes = get_organization_accessible_routes(user)
+    areas = []
+
+    for area in ORGANIZATION_MANAGEMENT_AREAS:
+        route_name = next(
+            (
+                route
+                for route in area["routes"]
+                if route in accessible_routes
+            ),
+            None,
+        )
+
+        if route_name:
+            areas.append({
+                "title": area["title"],
+                "description": area["description"],
+                "url": reverse(route_name),
+            })
+
+    return areas
 
 
 ADMINISTRATION_SECTIONS = (
@@ -72,11 +191,6 @@ ADMINISTRATION_SECTIONS = (
         "slug": "organization",
         "title": "Organization",
         "description": "Chapters, offices, and households",
-        "permission_prefixes": (
-            "organization.add_",
-            "organization.change_",
-            "organization.delete_",
-        ),
     },
     {
         "slug": "system",
@@ -96,16 +210,13 @@ def get_administration_sections(user):
     sections = []
 
     for section in ADMINISTRATION_SECTIONS:
-        allowed = (
-            has_any_permission(
+        if section["slug"] == "organization":
+            allowed = bool(get_organization_accessible_routes(user))
+        else:
+            allowed = has_any_permission(
                 user,
                 section.get("permissions", ()),
             )
-            or has_permission_prefix(
-                user,
-                section.get("permission_prefixes", ()),
-            )
-        )
 
         sections.append({
             **section,

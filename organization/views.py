@@ -1,3 +1,4 @@
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
@@ -12,9 +13,10 @@ from django.shortcuts import (
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
-from administration.permissions import (
-    has_any_permission,
-    has_permission_prefix,
+from administration.permissions import has_any_permission
+from administration.sections import (
+    get_organization_accessible_routes,
+    get_organization_management_areas,
 )
 from audit.models import AuditLog
 from audit.services import record_audit_event
@@ -58,12 +60,6 @@ from .models import (
 )
 
 
-ORGANIZATION_MANAGEMENT_PERMISSION_PREFIXES = (
-    "organization.add_",
-    "organization.change_",
-)
-
-
 def can_view_chapters(user):
     return has_any_permission(
         user,
@@ -92,15 +88,15 @@ def chapter_audit_values(chapter):
 
 @login_required
 def organization_index(request):
-    if not has_permission_prefix(
-        request.user,
-        ORGANIZATION_MANAGEMENT_PERMISSION_PREFIXES,
-    ):
+    areas = get_organization_management_areas(request.user)
+
+    if not areas:
         raise PermissionDenied
 
     return render(
         request,
         "administration/organization_index.html",
+        {"areas": areas},
     )
 
 
@@ -355,30 +351,51 @@ def chapter_detail(request, chapter_id):
         request.user,
     )
 
-    citizenship_records = list(
-        CitizenshipRecord.objects.filter(
-            chapter=chapter,
-        ).select_related(
-            "user",
-            "citizenship_class",
-        ).order_by(
-            "user__username",
-            "-started_at",
-        )
+    can_view_citizenships = has_any_permission(
+        request.user,
+        (
+            "organization.view_citizenshiprecord",
+            "organization.add_citizenshiprecord",
+            "organization.change_citizenshiprecord",
+        ),
+    )
+    can_view_officers = has_any_permission(
+        request.user,
+        (
+            "organization.view_useroffice",
+            "organization.add_useroffice",
+            "organization.change_useroffice",
+        ),
     )
 
-    office_records = list(
-        UserOffice.objects.filter(
-            chapter=chapter,
-        ).select_related(
-            "user",
-            "office",
-        ).order_by(
-            "office__name",
-            "user__username",
-            "-started_at",
+    citizenship_records = []
+    if can_view_citizenships:
+        citizenship_records = list(
+            CitizenshipRecord.objects.filter(
+                chapter=chapter,
+            ).select_related(
+                "user",
+                "citizenship_class",
+            ).order_by(
+                "user__username",
+                "-started_at",
+            )
         )
-    )
+
+    office_records = []
+    if can_view_officers:
+        office_records = list(
+            UserOffice.objects.filter(
+                chapter=chapter,
+            ).select_related(
+                "user",
+                "office",
+            ).order_by(
+                "office__name",
+                "user__username",
+                "-started_at",
+            )
+        )
 
     current_citizens = []
     former_citizens = []
@@ -442,57 +459,72 @@ def chapter_detail(request, chapter_id):
         },
     ]
 
-    sections = [
-        {
-            "title": "Current Officers",
-            "description": (
-                "Members currently holding "
-                "chapter offices."
-            ),
-            "count": len(current_officers),
-            "items": current_officers,
-            "empty_message": (
-                "No current officers recorded."
-            ),
-        },
-        {
-            "title": "Current Citizens",
-            "description": (
-                "Members currently associated "
-                "with this chapter through "
-                "their citizenship records."
-            ),
-            "count": len(current_citizens),
-            "items": current_citizens,
-            "empty_message": (
-                "No current citizens recorded."
-            ),
-        },
-        {
-            "title": "Former Officers",
-            "description": (
-                "Historical chapter officer "
-                "appointments."
-            ),
-            "count": len(former_officers),
-            "items": former_officers,
-            "empty_message": (
-                "No former officers recorded."
-            ),
-        },
-        {
-            "title": "Former Citizens",
-            "description": (
-                "Historical chapter "
-                "citizenship records."
-            ),
-            "count": len(former_citizens),
-            "items": former_citizens,
-            "empty_message": (
-                "No former citizens recorded."
-            ),
-        },
-    ]
+    sections = []
+
+    if can_view_officers:
+        sections.append(
+            {
+                "title": "Current Officers",
+                "description": (
+                    "Members currently holding "
+                    "chapter offices."
+                ),
+                "count": len(current_officers),
+                "items": current_officers,
+                "empty_message": (
+                    "No current officers recorded."
+                ),
+            }
+        )
+
+    if can_view_citizenships:
+        sections.append(
+            {
+                "title": "Current Citizens",
+                "description": (
+                    "Members currently associated "
+                    "with this chapter through "
+                    "their citizenship records."
+                ),
+                "count": len(current_citizens),
+                "items": current_citizens,
+                "empty_message": (
+                    "No current citizens recorded."
+                ),
+            }
+        )
+
+    if can_view_officers:
+        sections.append(
+            {
+                "title": "Former Officers",
+                "description": (
+                    "Historical chapter officer "
+                    "appointments."
+                ),
+                "count": len(former_officers),
+                "items": former_officers,
+                "empty_message": (
+                    "No former officers recorded."
+                ),
+            }
+        )
+
+    if can_view_citizenships:
+        sections.append(
+            {
+                "title": "Former Citizens",
+                "description": (
+                    "Historical chapter "
+                    "citizenship records."
+                ),
+                "count": len(former_citizens),
+                "items": former_citizens,
+                "empty_message": (
+                    "No former citizens recorded."
+                ),
+            }
+        )
 
     return render(
         request,
@@ -712,18 +744,40 @@ def household_detail(request, household_id):
     manage_url = reverse("organization:household_manage")
     can_edit = can_edit_households(request.user)
 
-    memberships = HouseholdMembership.objects.filter(
-        household=household,
-    ).select_related("user").order_by(
-        "user__username", "-started_at",
+    can_view_memberships = has_any_permission(
+        request.user,
+        (
+            "organization.view_householdmembership",
+            "organization.add_householdmembership",
+            "organization.change_householdmembership",
+        ),
     )
-    leaderships = HouseholdLeadership.objects.filter(
-        household=household,
-    ).select_related(
-        "user", "leadership_type",
-    ).order_by(
-        "leadership_type__name", "user__username", "-started_at",
+    can_view_leadership = has_any_permission(
+        request.user,
+        (
+            "organization.view_householdleadership",
+            "organization.add_householdleadership",
+            "organization.change_householdleadership",
+        ),
     )
+
+    memberships = []
+    if can_view_memberships:
+        memberships = HouseholdMembership.objects.filter(
+            household=household,
+        ).select_related("user").order_by(
+            "user__username", "-started_at",
+        )
+
+    leaderships = []
+    if can_view_leadership:
+        leaderships = HouseholdLeadership.objects.filter(
+            household=household,
+        ).select_related(
+            "user", "leadership_type",
+        ).order_by(
+            "leadership_type__name", "user__username", "-started_at",
+        )
 
     current_members = []
     former_members = []
@@ -754,36 +808,51 @@ def household_detail(request, household_id):
         else:
             former_leaders.append(item)
 
-    sections = [
-        {
-            "title": "Current Leadership",
-            "description": "Current household leadership assignments.",
-            "count": len(current_leaders),
-            "items": current_leaders,
-            "empty_message": "No current leaders recorded.",
-        },
-        {
-            "title": "Current Members",
-            "description": "Current household memberships.",
-            "count": len(current_members),
-            "items": current_members,
-            "empty_message": "No current members recorded.",
-        },
-        {
-            "title": "Former Leadership",
-            "description": "Historical household leadership assignments.",
-            "count": len(former_leaders),
-            "items": former_leaders,
-            "empty_message": "No former leaders recorded.",
-        },
-        {
-            "title": "Former Members",
-            "description": "Historical household memberships.",
-            "count": len(former_members),
-            "items": former_members,
-            "empty_message": "No former members recorded.",
-        },
-    ]
+    sections = []
+
+    if can_view_leadership:
+        sections.append(
+            {
+                "title": "Current Leadership",
+                "description": "Current household leadership assignments.",
+                "count": len(current_leaders),
+                "items": current_leaders,
+                "empty_message": "No current leaders recorded.",
+            }
+        )
+
+    if can_view_memberships:
+        sections.append(
+            {
+                "title": "Current Members",
+                "description": "Current household memberships.",
+                "count": len(current_members),
+                "items": current_members,
+                "empty_message": "No current members recorded.",
+            }
+        )
+
+    if can_view_leadership:
+        sections.append(
+            {
+                "title": "Former Leadership",
+                "description": "Historical household leadership assignments.",
+                "count": len(former_leaders),
+                "items": former_leaders,
+                "empty_message": "No former leaders recorded.",
+            }
+        )
+
+    if can_view_memberships:
+        sections.append(
+            {
+                "title": "Former Members",
+                "description": "Historical household memberships.",
+                "count": len(former_members),
+                "items": former_members,
+                "empty_message": "No former members recorded.",
+            }
+        )
 
     return render(
         request,
@@ -1070,6 +1139,7 @@ def organization_definition_manage(
                     ("Citizenship", "organization:citizenship_manage"),
                     ("Social Ranks", "organization:social_rank_manage"),
                 ))
+                if url_name in get_organization_accessible_routes(request.user)
             ],
             "assignment_title": assignment_title,
             "assignment_form": assignment_form,
@@ -1401,6 +1471,7 @@ def order_rank_manage(request):
             "tabs": [
                 {"title": title, "url": reverse(route), "active": route == "organization:order_rank_manage"}
                 for title, route in ORDERS_TABS
+                if route in get_organization_accessible_routes(request.user)
             ],
         },
     )

@@ -1,3 +1,4 @@
+
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
@@ -205,10 +206,221 @@ class OrganizationAccessTests(OrganizationFixtures):
         self.assertFalse(response.context["can_view_assignments"])
         self.assertNotContains(response, "Zora Weaver")
 
-    def test_index_disallows_view_only_role(self):
+    def test_index_allows_view_only_role_and_displays_only_permitted_area(self):
         self.grant(self.member, "view_communitygroup")
         self.client.force_login(self.member)
-        self.assertEqual(self.client.get(reverse("organization:index")).status_code, 403)
+
+        response = self.client.get(reverse("organization:index"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [(area["title"], area["url"]) for area in response.context["areas"]],
+            [("Community Groups", reverse("organization:community_group_manage"))],
+        )
+        self.assertContains(response, "Community Groups")
+        self.assertNotContains(response, "Households")
+
+        administration = self.client.get(reverse("administration:index"))
+        self.assertContains(administration, "Organization")
+        section = self.client.get(
+            reverse("administration:section", args=["organization"])
+        )
+        self.assertContains(section, "Manage Organization")
+
+    def test_delete_only_permission_does_not_expose_organization(self):
+        self.grant(self.member, "delete_communitygroup")
+        self.client.force_login(self.member)
+
+        self.assertEqual(
+            self.client.get(reverse("organization:index")).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse("administration:section", args=["organization"])
+            ).status_code,
+            403,
+        )
+
+    def test_assignment_only_permission_can_reach_its_area(self):
+        self.grant(self.member, "add_groupmembership")
+        self.client.force_login(self.member)
+
+        response = self.client.get(reverse("organization:index"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [area["title"] for area in response.context["areas"]],
+            ["Community Groups"],
+        )
+        self.assertEqual(
+            self.client.get(
+                response.context["areas"][0]["url"]
+            ).status_code,
+            200,
+        )
+
+    def test_combined_areas_link_to_a_route_the_user_can_access(self):
+        cases = (
+            ("view_socialrank", "Citizenship & Ranks", "social_rank_manage"),
+            ("view_governancebody", "Offices & Governance", "governance_manage"),
+            ("view_orderrank", "Orders", "order_rank_manage"),
+        )
+
+        for permission, expected_title, expected_route in cases:
+            with self.subTest(permission=permission):
+                # Use independent accounts so permissions never accumulate.
+                user = User.objects.create_user(
+                    username=f"org_nav_{expected_route}",
+                    password="test-password",
+                )
+                self.grant(user, permission)
+                self.client.force_login(user)
+
+                response = self.client.get(reverse("organization:index"))
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(
+                    [(area["title"], area["url"]) for area in response.context["areas"]],
+                    [(expected_title, reverse(f"organization:{expected_route}"))],
+                )
+                self.assertEqual(
+                    self.client.get(response.context["areas"][0]["url"]).status_code,
+                    200,
+                )
+
+    def test_management_tabs_hide_inaccessible_sibling_pages(self):
+        cases = (
+            ("view_socialrank", "social_rank_manage", "Social Ranks"),
+            ("view_governancebody", "governance_manage", "Governance"),
+            ("view_orderrank", "order_rank_manage", "Order Ranks"),
+        )
+
+        for permission, route, expected_tab in cases:
+            with self.subTest(route=route):
+                user = User.objects.create_user(
+                    username=f"org_tabs_{route}",
+                    password="test-password",
+                )
+                self.grant(user, permission)
+                self.client.force_login(user)
+
+                response = self.client.get(reverse(f"organization:{route}"))
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(
+                    [tab["title"] for tab in response.context["tabs"]],
+                    [expected_tab],
+                )
+
+    def test_chapter_definition_viewer_cannot_read_assignment_history(self):
+        CitizenshipRecord.objects.create(
+            user=self.member,
+            citizenship_class=self.citizenship,
+            chapter=self.chapter,
+            started_at=self.today,
+            changed_by=self.admin,
+        )
+        UserOffice.objects.create(
+            user=self.other_member,
+            office=self.office,
+            chapter=self.chapter,
+            started_at=self.today,
+            changed_by=self.admin,
+        )
+        self.grant(self.third_member, "view_chapter")
+        self.client.force_login(self.third_member)
+
+        response = self.client.get(
+            reverse("organization:chapter_detail", args=[self.chapter.pk])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["sections"], [])
+        self.assertNotContains(response, "Zora Weaver")
+        self.assertNotContains(response, "Astrid Weaver")
+
+    def test_chapter_assignment_permissions_show_only_their_own_records(self):
+        CitizenshipRecord.objects.create(
+            user=self.member,
+            citizenship_class=self.citizenship,
+            chapter=self.chapter,
+            started_at=self.today,
+            changed_by=self.admin,
+        )
+        UserOffice.objects.create(
+            user=self.other_member,
+            office=self.office,
+            chapter=self.chapter,
+            started_at=self.today,
+            changed_by=self.admin,
+        )
+        self.grant(self.third_member, "view_chapter", "view_citizenshiprecord")
+        self.client.force_login(self.third_member)
+
+        url = reverse("organization:chapter_detail", args=[self.chapter.pk])
+        response = self.client.get(url)
+        self.assertEqual(
+            [section["title"] for section in response.context["sections"]],
+            ["Current Citizens", "Former Citizens"],
+        )
+        self.assertContains(response, "Zora Weaver")
+        self.assertNotContains(response, "Astrid Weaver")
+
+        self.grant(self.third_member, "view_useroffice")
+        response = self.client.get(url)
+        self.assertEqual(len(response.context["sections"]), 4)
+        self.assertContains(response, "Astrid Weaver")
+
+    def test_household_definition_viewer_cannot_read_assignment_history(self):
+        HouseholdMembership.objects.create(
+            user=self.member,
+            household=self.household,
+            started_at=self.today,
+            changed_by=self.admin,
+        )
+        HouseholdLeadership.objects.create(
+            user=self.other_member,
+            household=self.household,
+            leadership_type=self.leadership_type,
+            started_at=self.today,
+            changed_by=self.admin,
+        )
+        self.grant(self.third_member, "view_household")
+        self.client.force_login(self.third_member)
+
+        url = reverse("organization:household_detail", args=[self.household.pk])
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["sections"], [])
+        self.assertNotContains(response, "Zora Weaver")
+        self.assertNotContains(response, "Astrid Weaver")
+
+    def test_household_assignment_permissions_show_only_their_own_records(self):
+        HouseholdMembership.objects.create(
+            user=self.member,
+            household=self.household,
+            started_at=self.today,
+            changed_by=self.admin,
+        )
+        HouseholdLeadership.objects.create(
+            user=self.other_member,
+            household=self.household,
+            leadership_type=self.leadership_type,
+            started_at=self.today,
+            changed_by=self.admin,
+        )
+        self.grant(self.third_member, "view_household", "view_householdmembership")
+        self.client.force_login(self.third_member)
+
+        url = reverse("organization:household_detail", args=[self.household.pk])
+        response = self.client.get(url)
+        self.assertEqual(
+            [section["title"] for section in response.context["sections"]],
+            ["Current Members", "Former Members"],
+        )
+        self.assertContains(response, "Zora Weaver")
+        self.assertNotContains(response, "Astrid Weaver")
+
+        self.grant(self.third_member, "view_householdleadership")
+        response = self.client.get(url)
+        self.assertEqual(len(response.context["sections"]), 4)
+        self.assertContains(response, "Astrid Weaver")
 
 
 class DefinitionManagementTests(OrganizationFixtures):
