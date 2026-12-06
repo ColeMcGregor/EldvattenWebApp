@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from audit.models import AuditLog
 from .forms import (
+    ChapterStatusForm,
     CitizenshipAssignmentForm,
     CommunityGroupForm,
     GovernanceMembershipForm,
@@ -104,6 +105,7 @@ class OrganizationAccessTests(OrganizationFixtures):
         routes = [
             reverse("organization:index"),
             reverse("organization:chapter_manage"),
+            reverse("organization:chapter_status_manage"),
             reverse("organization:chapter_detail", args=[self.chapter.pk]),
             reverse("organization:household_manage"),
             reverse("organization:household_leadership_manage"),
@@ -128,7 +130,7 @@ class OrganizationAccessTests(OrganizationFixtures):
     def test_unprivileged_member_cannot_access_organization_pages(self):
         self.client.force_login(self.member)
         for route in (
-            "index", "chapter_manage", "household_manage",
+            "index", "chapter_manage", "chapter_status_manage", "household_manage",
             "household_leadership_manage", "citizenship_manage",
             "social_rank_manage", "office_manage", "governance_manage",
             "order_manage", "order_rank_manage", "community_group_manage",
@@ -138,7 +140,7 @@ class OrganizationAccessTests(OrganizationFixtures):
 
     def test_superuser_can_access_all_management_pages(self):
         for route in (
-            "index", "chapter_manage", "household_manage",
+            "index", "chapter_manage", "chapter_status_manage", "household_manage",
             "household_leadership_manage", "citizenship_manage",
             "social_rank_manage", "office_manage", "governance_manage",
             "order_manage", "order_rank_manage", "community_group_manage",
@@ -150,7 +152,7 @@ class OrganizationAccessTests(OrganizationFixtures):
 
     def test_management_routes_reject_unsupported_http_methods(self):
         for route in (
-            "chapter_manage", "household_manage", "household_leadership_manage",
+            "chapter_manage", "chapter_status_manage", "household_manage", "household_leadership_manage",
             "citizenship_manage",
             "social_rank_manage", "office_manage", "governance_manage",
             "order_manage", "order_rank_manage", "community_group_manage",
@@ -426,6 +428,287 @@ class OrganizationAccessTests(OrganizationFixtures):
         response = self.client.get(url)
         self.assertEqual(len(response.context["sections"]), 4)
         self.assertContains(response, "Astrid Weaver")
+
+
+class ChapterStatusManagementTests(OrganizationFixtures):
+    def status_data(
+        self, *, name="New Status", description="Chapter state",
+        selectable=True, allows_citizens=True,
+    ):
+        result = {
+            "name": name,
+            "description": description,
+        }
+        if selectable:
+            result["is_selectable"] = "on"
+        if allows_citizens:
+            result["allows_new_citizens"] = "on"
+        return result
+
+    def test_create_status_persists_flags_and_creates_audit_event(self):
+        url = reverse("organization:chapter_status_manage")
+        response = self.client.post(
+            url + "?action=create",
+            self.status_data(selectable=False, allows_citizens=True),
+        )
+        self.assertRedirects(response, url)
+        status = ChapterStatus.objects.get(name="New Status")
+        self.assertEqual(status.description, "Chapter state")
+        self.assertFalse(status.is_selectable)
+        self.assertTrue(status.allows_new_citizens)
+        log = self.audit(AuditLog.Action.CREATE, status.pk).filter(
+            target_type=ChapterStatus._meta.verbose_name
+        ).get()
+        self.assertEqual(log.new_value, {
+            "name": "New Status",
+            "description": "Chapter state",
+            "is_selectable": False,
+            "allows_new_citizens": True,
+        })
+        self.assertEqual(log.request_path, url)
+
+    def test_edit_status_audits_previous_state_and_new_flags(self):
+        url = reverse("organization:chapter_status_manage")
+        original = self.status.name
+        response = self.client.post(
+            url + f"?edit={self.status.pk}",
+            self.status_data(
+                name="Updated Status", description="Updated description",
+                selectable=False, allows_citizens=False,
+            ),
+        )
+        self.assertRedirects(response, url)
+        self.status.refresh_from_db()
+        self.assertEqual(self.status.name, "Updated Status")
+        self.assertFalse(self.status.is_selectable)
+        self.assertFalse(self.status.allows_new_citizens)
+        log = self.audit(AuditLog.Action.UPDATE, self.status.pk).filter(
+            target_type=ChapterStatus._meta.verbose_name
+        ).get()
+        self.assertEqual(log.old_value["name"], original)
+        self.assertTrue(log.old_value["is_selectable"])
+        self.assertEqual(log.new_value["description"], "Updated description")
+        self.assertFalse(log.new_value["allows_new_citizens"])
+
+    def test_status_flags_are_independent(self):
+        self.assertTrue(ChapterStatusForm(self.status_data(
+            selectable=False, allows_citizens=True,
+        )).is_valid())
+        self.assertTrue(ChapterStatusForm(self.status_data(
+            selectable=True, allows_citizens=False,
+        )).is_valid())
+
+    def test_status_not_selectable_preserves_existing_chapter(self):
+        url = reverse("organization:chapter_status_manage")
+        self.assertRedirects(self.client.post(
+            url + f"?edit={self.status.pk}",
+            self.status_data(
+                name=self.status.name,
+                selectable=False, allows_citizens=True,
+            ),
+        ), url)
+        self.chapter.refresh_from_db()
+        self.assertEqual(self.chapter.status_id, self.status.pk)
+        edit_response = self.client.get(
+            reverse("organization:chapter_manage"),
+            {"edit": self.chapter.pk},
+        )
+        self.assertIn(
+            self.status, edit_response.context["form"].fields["status"].queryset
+        )
+        create_response = self.client.get(
+            reverse("organization:chapter_manage"), {"action": "create"},
+        )
+        self.assertNotIn(
+            self.status, create_response.context["form"].fields["status"].queryset
+        )
+
+    def test_nonselectable_status_may_still_allow_new_citizens(self):
+        self.status.is_selectable = False
+        self.status.allows_new_citizens = True
+        self.status.save(update_fields=["is_selectable", "allows_new_citizens"])
+        data = {
+            "operation": "assign", "user": self.member.pk,
+            "citizenship_class": self.citizenship.pk,
+            "chapter": self.chapter.pk,
+            "started_at": self.today.isoformat(),
+        }
+        url = reverse("organization:citizenship_manage")
+        self.assertRedirects(
+            self.client.post(url + "?assignment=create", data), url
+        )
+        self.assertTrue(CitizenshipRecord.objects.filter(
+            user=self.member, chapter=self.chapter, ended_at__isnull=True,
+        ).exists())
+
+    def test_closed_status_blocks_new_citizens_even_when_selectable(self):
+        self.status.allows_new_citizens = False
+        self.status.is_selectable = True
+        self.status.save(update_fields=["allows_new_citizens", "is_selectable"])
+        data = {
+            "operation": "assign", "user": self.member.pk,
+            "citizenship_class": self.citizenship.pk,
+            "chapter": self.chapter.pk,
+            "started_at": self.today.isoformat(),
+        }
+        url = reverse("organization:citizenship_manage")
+        response = self.client.post(url + "?assignment=create", data)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("chapter", response.context["assignment_form"].errors)
+        self.assertFalse(CitizenshipRecord.objects.filter(user=self.member).exists())
+
+    def test_invalid_status_does_not_write_or_audit(self):
+        url = reverse("organization:chapter_status_manage")
+        before = self.audit(AuditLog.Action.CREATE).count()
+        response = self.client.post(url + "?action=create", self.status_data(name=" "))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("name", response.context["form"].errors)
+        self.assertEqual(self.audit(AuditLog.Action.CREATE).count(), before)
+        self.assertEqual(ChapterStatus.objects.count(), 2)
+
+    def test_duplicate_status_name_is_rejected(self):
+        url = reverse("organization:chapter_status_manage")
+        response = self.client.post(url + "?action=create", self.status_data(
+            name=self.status.name,
+        ))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("name", response.context["form"].errors)
+        self.assertEqual(ChapterStatus.objects.filter(name=self.status.name).count(), 1)
+
+    def test_status_search_filters_and_invalid_filter(self):
+        ChapterStatus.objects.create(
+            name="Archive test", description="Archived chapter state",
+            is_selectable=False, allows_new_citizens=True,
+        )
+        url = reverse("organization:chapter_status_manage")
+        response = self.client.get(url, {"search": "Archived chapter"})
+        self.assertEqual(response.context["page"].paginator.count, 1)
+        response = self.client.get(url, {"status": "selectable"})
+        self.assertEqual(
+            {row["name"] for row in response.context["records"]},
+            {self.status.name},
+        )
+        response = self.client.get(url, {"status": "unavailable"})
+        self.assertEqual(response.context["page"].paginator.count, 2)
+        response = self.client.get(url, {"status": "accepting"})
+        self.assertEqual(response.context["page"].paginator.count, 2)
+        response = self.client.get(url, {"status": "closed"})
+        self.assertEqual(response.context["page"].paginator.count, 1)
+        response = self.client.get(url, {"status": "invalid"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["page"].paginator.count, 3)
+
+    def test_status_page_is_paginated(self):
+        ChapterStatus.objects.bulk_create([
+            ChapterStatus(name=f"Extra chapter status {i:02}")
+            for i in range(26)
+        ])
+        url = reverse("organization:chapter_status_manage")
+        first = self.client.get(url)
+        second = self.client.get(url, {"page": 2})
+        self.assertEqual(len(first.context["records"]), 25)
+        self.assertEqual(len(second.context["records"]), 3)
+
+    def test_view_only_permission_reads_but_cannot_modify(self):
+        self.grant(self.member, "view_chapterstatus")
+        self.client.force_login(self.member)
+        url = reverse("organization:chapter_status_manage")
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context["can_add"])
+        self.assertFalse(response.context["can_edit"])
+        self.assertEqual(self.client.get(url + "?action=create").status_code, 403)
+        self.assertEqual(self.client.get(url + f"?edit={self.status.pk}").status_code, 403)
+        self.assertEqual(self.client.post(
+            url + "?action=create", self.status_data(),
+        ).status_code, 403)
+        self.assertEqual(self.client.post(
+            url + f"?edit={self.status.pk}", self.status_data(),
+        ).status_code, 403)
+
+    def test_add_only_permission_creates_but_cannot_edit(self):
+        self.grant(self.member, "add_chapterstatus")
+        self.client.force_login(self.member)
+        url = reverse("organization:chapter_status_manage")
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["can_add"])
+        self.assertFalse(response.context["can_edit"])
+        self.assertRedirects(self.client.post(
+            url + "?action=create", self.status_data(),
+        ), url)
+        self.assertEqual(self.client.get(url + f"?edit={self.status.pk}").status_code, 403)
+
+    def test_change_only_permission_edits_but_cannot_create(self):
+        self.grant(self.member, "change_chapterstatus")
+        self.client.force_login(self.member)
+        url = reverse("organization:chapter_status_manage")
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context["can_add"])
+        self.assertTrue(response.context["can_edit"])
+        self.assertEqual(self.client.get(url + "?action=create").status_code, 403)
+        self.assertRedirects(self.client.post(
+            url + f"?edit={self.status.pk}",
+            self.status_data(name=self.status.name, selectable=False),
+        ), url)
+        self.status.refresh_from_db()
+        self.assertFalse(self.status.is_selectable)
+
+    def test_status_only_permission_navigates_to_accessible_tab(self):
+        self.grant(self.member, "view_chapterstatus")
+        self.client.force_login(self.member)
+        response = self.client.get(reverse("organization:index"))
+        self.assertEqual(
+            [(a["title"], a["url"]) for a in response.context["areas"]],
+            [("Chapters", reverse("organization:chapter_status_manage"))],
+        )
+        self.assertEqual(self.client.get(reverse(
+            "organization:chapter_manage"
+        )).status_code, 403)
+        status_response = self.client.get(reverse("organization:chapter_status_manage"))
+        self.assertEqual(
+            [tab["title"] for tab in status_response.context["tabs"]],
+            ["Chapter Statuses"],
+        )
+
+    def test_chapter_only_permission_hides_status_tab(self):
+        self.grant(self.member, "view_chapter")
+        self.client.force_login(self.member)
+        chapter_response = self.client.get(reverse("organization:chapter_manage"))
+        self.assertEqual(
+            [tab["title"] for tab in chapter_response.context["tabs"]],
+            ["Chapters"],
+        )
+        self.assertEqual(self.client.get(reverse(
+            "organization:chapter_status_manage"
+        )).status_code, 403)
+
+    def test_delete_only_permission_grants_no_access(self):
+        self.grant(self.member, "delete_chapterstatus")
+        self.client.force_login(self.member)
+        self.assertEqual(self.client.get(reverse(
+            "organization:chapter_status_manage"
+        )).status_code, 403)
+        self.assertEqual(self.client.get(reverse(
+            "organization:index"
+        )).status_code, 403)
+
+    def test_post_without_create_or_edit_is_forbidden(self):
+        url = reverse("organization:chapter_status_manage")
+        self.assertEqual(self.client.post(url, self.status_data()).status_code, 403)
+        self.assertFalse(ChapterStatus.objects.filter(name="New Status").exists())
+
+    def test_audit_failure_rolls_back_new_status(self):
+        from unittest.mock import patch
+        url = reverse("organization:chapter_status_manage")
+        with patch(
+            "organization.views.record_audit_event",
+            side_effect=RuntimeError("Audit unavailable"),
+        ):
+            with self.assertRaises(RuntimeError):
+                self.client.post(url + "?action=create", self.status_data())
+        self.assertFalse(ChapterStatus.objects.filter(name="New Status").exists())
 
 
 class DefinitionManagementTests(OrganizationFixtures):

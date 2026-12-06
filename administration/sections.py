@@ -8,6 +8,7 @@ from .permissions import has_any_permission
 # Keep this list in sync with organization.views authorization checks.
 ORGANIZATION_MANAGEMENT_ROUTES = {
     "organization:chapter_manage": ("chapter",),
+    "organization:chapter_status_manage": ("chapterstatus",),
     "organization:household_manage": (
         "household", "householdmembership",
     ),
@@ -38,7 +39,10 @@ ORGANIZATION_MANAGEMENT_AREAS = (
         "description": (
             "Chapter details, status, citizens, and chapter officers."
         ),
-        "routes": ("organization:chapter_manage",),
+        "routes": (
+            "organization:chapter_manage",
+            "organization:chapter_status_manage",
+        ),
     },
     {
         "title": "Households",

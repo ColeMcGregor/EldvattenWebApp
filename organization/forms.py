@@ -88,6 +88,40 @@ class ChapterForm(forms.ModelForm):
         return self.cleaned_data["name"].strip()
 
 
+class ChapterStatusForm(forms.ModelForm):
+    class Meta:
+        model = ChapterStatus
+        fields = (
+            "name",
+            "description",
+            "is_selectable",
+            "allows_new_citizens",
+        )
+        labels = {
+            "is_selectable": "Available for New Chapter Assignments",
+            "allows_new_citizens": "Allows New Citizens",
+        }
+        help_texts = {
+            "is_selectable": (
+                "Disabling this prevents new chapter assignments to this "
+                "status. Existing chapters retain it."
+            ),
+            "allows_new_citizens": (
+                "Whether existing chapters with this status may receive "
+                "new citizenship assignments."
+            ),
+        }
+        widgets = {
+            "name": forms.TextInput(
+                attrs={"placeholder": "Chapter status name"}
+            ),
+            "description": forms.Textarea(attrs={"rows": 3}),
+        }
+
+    def clean_name(self):
+        return self.cleaned_data["name"].strip()
+
+
 class HouseholdForm(forms.ModelForm):
     class Meta:
         model = Household
@@ -339,7 +373,6 @@ class CitizenshipAssignmentForm(forms.ModelForm):
 
         self.fields["chapter"].queryset = (
             Chapter.objects.filter(
-                status__is_selectable=True,
                 status__allows_new_citizens=True,
             ).order_by("name")
         )

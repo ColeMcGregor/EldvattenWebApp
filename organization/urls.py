@@ -9,6 +9,7 @@ app_name = "organization"
 urlpatterns = [
     path("", views.organization_index, name="index"),
     path("chapters/", views.chapter_manage, name="chapter_manage"),
+    path("chapters/statuses/", views.chapter_status_manage, name="chapter_status_manage"),
     path("chapters/<int:chapter_id>/", views.chapter_detail, name="chapter_detail"),
     path("households/", views.household_manage, name="household_manage"),
     path("households/leadership/", views.household_leadership_manage, name="household_leadership_manage"),

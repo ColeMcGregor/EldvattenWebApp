@@ -23,6 +23,7 @@ from audit.services import record_audit_event
 
 from .forms import (
     ChapterForm,
+    ChapterStatusForm,
     HouseholdForm,
     HouseholdMembershipForm,
     HouseholdLeadershipTypeForm,
@@ -80,6 +81,34 @@ def can_edit_chapters(user):
         user,
         ("organization.change_chapter",),
     )
+
+
+CHAPTER_TABS = (
+    ("Chapters", "organization:chapter_manage"),
+    ("Chapter Statuses", "organization:chapter_status_manage"),
+)
+
+
+def chapter_status_audit_values(status):
+    return {
+        "name": status.name,
+        "description": status.description,
+        "is_selectable": status.is_selectable,
+        "allows_new_citizens": status.allows_new_citizens,
+    }
+
+
+def chapter_tabs_for(user, active_route):
+    accessible = get_organization_accessible_routes(user)
+    return [
+        {
+            "title": title,
+            "url": reverse(route),
+            "active": route == active_route,
+        }
+        for title, route in CHAPTER_TABS
+        if route in accessible
+    ]
 
 
 def chapter_audit_values(chapter):
@@ -329,7 +358,182 @@ def chapter_manage(request):
             "filter_query": (
                 query_parameters.urlencode()
             ),
-            "tabs": [],
+            "tabs": chapter_tabs_for(request.user, "organization:chapter_manage"),
+        },
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def chapter_status_manage(request):
+    can_view = has_any_permission(
+        request.user, ("organization.view_chapterstatus",),
+    )
+    can_add = has_any_permission(
+        request.user, ("organization.add_chapterstatus",),
+    )
+    can_edit = has_any_permission(
+        request.user, ("organization.change_chapterstatus",),
+    )
+    if not (can_view or can_add or can_edit):
+        raise PermissionDenied
+
+    manage_url = reverse("organization:chapter_status_manage")
+    search = request.GET.get("search", "").strip()[:150]
+    status_filter = request.GET.get("status", "").strip()
+    action = request.GET.get("action", "").strip()
+    edit_id = request.GET.get("edit", "").strip()
+
+    status_instance = None
+    previous_values = None
+    form = None
+    form_mode = None
+    form_action = ""
+
+    if action == "create":
+        if not can_add:
+            raise PermissionDenied
+        form_mode = "create"
+        form_action = f"{manage_url}?action=create"
+    elif edit_id:
+        if not can_edit:
+            raise PermissionDenied
+        status_instance = get_object_or_404(ChapterStatus, pk=edit_id)
+        previous_values = chapter_status_audit_values(status_instance)
+        form_mode = "edit"
+        form_action = f"{manage_url}?edit={status_instance.pk}"
+
+    if request.method == "POST":
+        if form_mode is None:
+            raise PermissionDenied
+        form = ChapterStatusForm(request.POST, instance=status_instance)
+        if form.is_valid():
+            # The status definition and its audit record commit together.
+            with transaction.atomic():
+                saved_status = form.save()
+                record_audit_event(
+                    actor=request.user,
+                    request=request,
+                    action=(
+                        AuditLog.Action.UPDATE
+                        if status_instance is not None
+                        else AuditLog.Action.CREATE
+                    ),
+                    target_type=ChapterStatus._meta.verbose_name,
+                    target_id=saved_status.pk,
+                    target_label=saved_status.name,
+                    old_value=previous_values,
+                    new_value=chapter_status_audit_values(saved_status),
+                    source=AuditLog.Source.WEB_APP,
+                    method=AuditLog.Method.MANUAL,
+                )
+
+            messages.success(
+                request,
+                (
+                    "Chapter status updated successfully."
+                    if status_instance is not None
+                    else "Chapter status created successfully."
+                ),
+            )
+            return redirect(manage_url)
+    elif form_mode:
+        form = ChapterStatusForm(instance=status_instance)
+
+    statuses = ChapterStatus.objects.all()
+    if search:
+        statuses = statuses.filter(
+            Q(name__icontains=search) | Q(description__icontains=search)
+        )
+
+    if status_filter == "selectable":
+        statuses = statuses.filter(is_selectable=True)
+    elif status_filter == "unavailable":
+        statuses = statuses.filter(is_selectable=False)
+    elif status_filter == "accepting":
+        statuses = statuses.filter(allows_new_citizens=True)
+    elif status_filter == "closed":
+        statuses = statuses.filter(allows_new_citizens=False)
+    else:
+        status_filter = ""
+
+    page = Paginator(
+        statuses.order_by("name", "pk"), 25,
+    ).get_page(request.GET.get("page"))
+
+    records = [
+        {
+            "name": item.name,
+            "status_label": (
+                ("Selectable" if item.is_selectable else "Not selectable")
+                + " · "
+                + (
+                    "Allows new citizens"
+                    if item.allows_new_citizens
+                    else "No new citizens"
+                )
+            ),
+            "description": item.description,
+            "detail_url": "",
+            "can_edit": can_edit,
+            "edit_url": (
+                f"{manage_url}?edit={item.pk}" if can_edit else ""
+            ),
+        }
+        for item in page.object_list
+    ]
+
+    query_parameters = request.GET.copy()
+    for parameter in ("page", "action", "edit"):
+        query_parameters.pop(parameter, None)
+
+    return render(
+        request,
+        "administration/organization_manage.html",
+        {
+            "title": "Chapter Statuses",
+            "singular_title": "Chapter Status",
+            "description": (
+                "Manage which statuses can be assigned to chapters and "
+                "whether chapters with each status may receive new citizens. "
+                "Existing chapter assignments are preserved."
+            ),
+            "manage_url": manage_url,
+            "create_url": f"{manage_url}?action=create",
+            "can_add": can_add,
+            "can_edit": can_edit,
+            "form": form,
+            "form_mode": form_mode,
+            "form_action": form_action,
+            "records": records,
+            "page": page,
+            "search": search,
+            "status_filters": [
+                {
+                    "value": "selectable",
+                    "label": "Selectable for chapters",
+                    "selected": status_filter == "selectable",
+                },
+                {
+                    "value": "unavailable",
+                    "label": "Not selectable for chapters",
+                    "selected": status_filter == "unavailable",
+                },
+                {
+                    "value": "accepting",
+                    "label": "Allows new citizens",
+                    "selected": status_filter == "accepting",
+                },
+                {
+                    "value": "closed",
+                    "label": "Does not allow new citizens",
+                    "selected": status_filter == "closed",
+                },
+            ],
+            "filter_query": query_parameters.urlencode(),
+            "tabs": chapter_tabs_for(
+                request.user, "organization:chapter_status_manage"
+            ),
         },
     )
 
