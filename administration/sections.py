@@ -1,4 +1,3 @@
-
 from django.urls import reverse
 
 from .permissions import has_any_permission
@@ -9,7 +8,12 @@ from .permissions import has_any_permission
 # Keep this list in sync with organization.views authorization checks.
 ORGANIZATION_MANAGEMENT_ROUTES = {
     "organization:chapter_manage": ("chapter",),
-    "organization:household_manage": ("household",),
+    "organization:household_manage": (
+        "household", "householdmembership",
+    ),
+    "organization:household_leadership_manage": (
+        "householdleadershiptype", "householdleadership",
+    ),
     "organization:citizenship_manage": (
         "citizenshipclass", "citizenshiprecord",
     ),
@@ -41,7 +45,10 @@ ORGANIZATION_MANAGEMENT_AREAS = (
         "description": (
             "Households, their members, and household leadership."
         ),
-        "routes": ("organization:household_manage",),
+        "routes": (
+            "organization:household_manage",
+            "organization:household_leadership_manage",
+        ),
     },
     {
         "title": "Citizenship & Ranks",

@@ -1,4 +1,3 @@
-
 from django import forms
 from django.forms.models import ModelChoiceIterator
 from django.utils import timezone
@@ -9,6 +8,9 @@ from .models import (
     CitizenshipClass,
     CitizenshipRecord,
     Household,
+    HouseholdMembership,
+    HouseholdLeadership,
+    HouseholdLeadershipType,
     Office,
     UserOffice,
     GovernanceBody,
@@ -111,6 +113,153 @@ class HouseholdForm(forms.ModelForm):
 
     def clean_name(self):
         return self.cleaned_data["name"].strip()
+
+
+class HouseholdMembershipForm(forms.ModelForm):
+    class Meta:
+        model = HouseholdMembership
+        fields = (
+            "user",
+            "household",
+            "started_at",
+            "notes",
+        )
+        labels = {
+            "user": "Member",
+            "started_at": "Start date",
+        }
+        widgets = {
+            "started_at": forms.DateInput(
+                attrs={"type": "date"},
+                format="%Y-%m-%d",
+            ),
+            "notes": forms.Textarea(
+                attrs={"rows": 2}
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        configure_member_choices(
+            self.fields["user"]
+        )
+
+        self.fields["household"].queryset = (
+            Household.objects.filter(
+                is_assignable=True,
+            ).order_by("name")
+        )
+
+        self.fields["started_at"].initial = timezone.localdate()
+
+    def clean(self):
+        values = super().clean()
+        user = values.get("user")
+        household = values.get("household")
+
+        if (
+            user
+            and household
+            and HouseholdMembership.objects.filter(
+                user=user,
+                household=household,
+                ended_at__isnull=True,
+            ).exists()
+        ):
+            self.add_error(
+                "user",
+                "This member already belongs to this household.",
+            )
+
+        return values
+
+
+class HouseholdLeadershipTypeForm(forms.ModelForm):
+    class Meta:
+        model = HouseholdLeadershipType
+        fields = (
+            "name",
+            "description",
+            "is_assignable",
+        )
+        labels = {
+            "is_assignable": "Available for New Appointments",
+        }
+        widgets = {
+            "name": forms.TextInput(
+                attrs={"placeholder": "Leadership position name"}
+            ),
+            "description": forms.Textarea(attrs={"rows": 3}),
+        }
+
+    def clean_name(self):
+        return self.cleaned_data["name"].strip()
+
+
+class HouseholdLeadershipAssignmentForm(forms.ModelForm):
+    class Meta:
+        model = HouseholdLeadership
+        fields = (
+            "user",
+            "household",
+            "leadership_type",
+            "started_at",
+            "notes",
+        )
+        labels = {
+            "user": "Appointee",
+            "household": "Household",
+            "leadership_type": "Leadership position",
+            "started_at": "Start date",
+        }
+        widgets = {
+            "started_at": forms.DateInput(
+                attrs={"type": "date"},
+                format="%Y-%m-%d",
+            ),
+            "notes": forms.Textarea(attrs={"rows": 2}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        configure_member_choices(self.fields["user"])
+        self.fields["household"].queryset = (
+            Household.objects.filter(is_assignable=True).order_by("name")
+        )
+        self.fields["leadership_type"].queryset = (
+            HouseholdLeadershipType.objects.filter(
+                is_assignable=True
+            ).order_by("name")
+        )
+        self.fields["started_at"].initial = timezone.localdate()
+
+    def clean(self):
+        values = super().clean()
+        user = values.get("user")
+        household = values.get("household")
+        leadership_type = values.get("leadership_type")
+
+        # Household membership is deliberately independent of leadership.
+        if (
+            user
+            and household
+            and leadership_type
+            and HouseholdLeadership.objects.filter(
+                user=user,
+                household=household,
+                leadership_type=leadership_type,
+                ended_at__isnull=True,
+            ).exists()
+        ):
+            self.add_error(
+                "user",
+                "This person already holds this leadership position "
+                "in this household.",
+            )
+
+        return values
 
 
 class CitizenshipClassForm(forms.ModelForm):

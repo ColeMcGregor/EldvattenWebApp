@@ -1,4 +1,3 @@
-
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
@@ -13,6 +12,8 @@ from .forms import (
     CitizenshipAssignmentForm,
     CommunityGroupForm,
     GovernanceMembershipForm,
+    HouseholdMembershipForm,
+    HouseholdLeadershipAssignmentForm,
     GroupMembershipForm,
     OfficeAssignmentForm,
     OrderForm,
@@ -105,6 +106,7 @@ class OrganizationAccessTests(OrganizationFixtures):
             reverse("organization:chapter_manage"),
             reverse("organization:chapter_detail", args=[self.chapter.pk]),
             reverse("organization:household_manage"),
+            reverse("organization:household_leadership_manage"),
             reverse("organization:household_detail", args=[self.household.pk]),
             reverse("organization:citizenship_manage"),
             reverse("organization:social_rank_manage"),
@@ -126,7 +128,8 @@ class OrganizationAccessTests(OrganizationFixtures):
     def test_unprivileged_member_cannot_access_organization_pages(self):
         self.client.force_login(self.member)
         for route in (
-            "index", "chapter_manage", "household_manage", "citizenship_manage",
+            "index", "chapter_manage", "household_manage",
+            "household_leadership_manage", "citizenship_manage",
             "social_rank_manage", "office_manage", "governance_manage",
             "order_manage", "order_rank_manage", "community_group_manage",
         ):
@@ -135,7 +138,8 @@ class OrganizationAccessTests(OrganizationFixtures):
 
     def test_superuser_can_access_all_management_pages(self):
         for route in (
-            "index", "chapter_manage", "household_manage", "citizenship_manage",
+            "index", "chapter_manage", "household_manage",
+            "household_leadership_manage", "citizenship_manage",
             "social_rank_manage", "office_manage", "governance_manage",
             "order_manage", "order_rank_manage", "community_group_manage",
         ):
@@ -146,7 +150,8 @@ class OrganizationAccessTests(OrganizationFixtures):
 
     def test_management_routes_reject_unsupported_http_methods(self):
         for route in (
-            "chapter_manage", "household_manage", "citizenship_manage",
+            "chapter_manage", "household_manage", "household_leadership_manage",
+            "citizenship_manage",
             "social_rank_manage", "office_manage", "governance_manage",
             "order_manage", "order_rank_manage", "community_group_manage",
         ):
@@ -845,6 +850,577 @@ class DetailPageTests(OrganizationFixtures):
                 self.assertEqual(sections["Current Members"]["items"][0]["name"], "Zora Weaver")
 
 
+class HouseholdMembershipWorkflowTests(OrganizationFixtures):
+    def membership_data(self, *, user=None, household=None, started_at=None):
+        return {
+            "operation": "assign",
+            "user": (user or self.member).pk,
+            "household": (household or self.household).pk,
+            "started_at": (started_at or self.today).isoformat(),
+            "notes": "Test household assignment",
+        }
+
+    def test_assign_membership_records_audit_event_and_lists_member(self):
+        url = reverse("organization:household_manage")
+        response = self.client.post(url + "?assignment=create", self.membership_data())
+        self.assertRedirects(response, url)
+
+        membership = HouseholdMembership.objects.get(
+            user=self.member, household=self.household,
+        )
+        self.assertEqual(membership.changed_by, self.admin)
+        self.assertEqual(membership.started_at, self.today)
+        self.assertEqual(membership.notes, "Test household assignment")
+        self.assertIsNone(membership.ended_at)
+        audit = self.audit(AuditLog.Action.ASSIGN, membership.pk).get()
+        self.assertEqual(audit.target_type, HouseholdMembership._meta.verbose_name)
+        self.assertEqual(audit.new_value["user_id"], self.member.pk)
+        self.assertEqual(audit.new_value["household_id"], self.household.pk)
+
+        response = self.client.get(url)
+        self.assertIn(membership.pk, [
+            item["id"] for item in response.context["current_assignments"]
+        ])
+
+    def test_end_membership_retains_history_and_audits(self):
+        membership = HouseholdMembership.objects.create(
+            user=self.member, household=self.household,
+            started_at=self.today, changed_by=self.admin,
+        )
+        url = reverse("organization:household_manage")
+        response = self.client.post(url, {
+            "operation": "end", "assignment_id": membership.pk,
+        })
+        self.assertRedirects(response, url)
+        membership.refresh_from_db()
+        self.assertEqual(membership.ended_at, self.today)
+        self.assertTrue(HouseholdMembership.objects.filter(pk=membership.pk).exists())
+        audit = self.audit(AuditLog.Action.REMOVE, membership.pk).get()
+        self.assertEqual(audit.new_value["ended_at"], self.today.isoformat())
+        response = self.client.get(url)
+        self.assertIn(membership.pk, [
+            item["id"] for item in response.context["assignment_history"]
+        ])
+        self.assertNotIn(membership.pk, [
+            item["id"] for item in response.context["current_assignments"]
+        ])
+
+    def test_duplicate_active_membership_is_rejected_without_new_audit(self):
+        url = reverse("organization:household_manage")
+        payload = self.membership_data()
+        self.assertRedirects(self.client.post(url + "?assignment=create", payload), url)
+        initial_audit_count = self.audit(AuditLog.Action.ASSIGN).count()
+        response = self.client.post(url + "?assignment=create", payload)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("user", response.context["assignment_form"].errors)
+        self.assertEqual(
+            HouseholdMembership.objects.filter(
+                user=self.member, household=self.household,
+            ).count(),
+            1,
+        )
+        self.assertEqual(self.audit(AuditLog.Action.ASSIGN).count(), initial_audit_count)
+
+    def test_nonassignable_household_is_rejected(self):
+        self.household.is_assignable = False
+        self.household.save(update_fields=["is_assignable"])
+        url = reverse("organization:household_manage")
+        response = self.client.post(url + "?assignment=create", self.membership_data())
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("household", response.context["assignment_form"].errors)
+        self.assertFalse(HouseholdMembership.objects.filter(user=self.member).exists())
+
+    def test_invalid_form_does_not_create_membership_or_audit(self):
+        url = reverse("organization:household_manage")
+        audit_count = self.audit(AuditLog.Action.ASSIGN).count()
+        data = self.membership_data()
+        data["user"] = ""
+        response = self.client.post(url + "?assignment=create", data)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("user", response.context["assignment_form"].errors)
+        self.assertFalse(HouseholdMembership.objects.exists())
+        self.assertEqual(self.audit(AuditLog.Action.ASSIGN).count(), audit_count)
+
+    def test_ended_membership_can_be_reassigned(self):
+        HouseholdMembership.objects.create(
+            user=self.member, household=self.household,
+            started_at=self.today - timedelta(days=5),
+            ended_at=self.today - timedelta(days=1), changed_by=self.admin,
+        )
+        url = reverse("organization:household_manage")
+        self.assertRedirects(
+            self.client.post(url + "?assignment=create", self.membership_data()),
+            url,
+        )
+        self.assertEqual(HouseholdMembership.objects.filter(
+            user=self.member, household=self.household,
+        ).count(), 2)
+        self.assertEqual(HouseholdMembership.objects.filter(
+            user=self.member, household=self.household,
+            ended_at__isnull=True,
+        ).count(), 1)
+
+    def test_ending_already_ended_membership_returns_404(self):
+        membership = HouseholdMembership.objects.create(
+            user=self.member, household=self.household,
+            started_at=self.today, ended_at=self.today,
+            changed_by=self.admin,
+        )
+        url = reverse("organization:household_manage")
+        response = self.client.post(url, {
+            "operation": "end", "assignment_id": membership.pk,
+        })
+        self.assertEqual(response.status_code, 404)
+
+    def test_future_dated_membership_cannot_end_early(self):
+        membership = HouseholdMembership.objects.create(
+            user=self.member, household=self.household,
+            started_at=self.today + timedelta(days=5), changed_by=self.admin,
+        )
+        url = reverse("organization:household_manage")
+        self.assertRedirects(self.client.post(url, {
+            "operation": "end", "assignment_id": membership.pk,
+        }), url)
+        membership.refresh_from_db()
+        self.assertIsNone(membership.ended_at)
+        self.assertFalse(self.audit(AuditLog.Action.REMOVE, membership.pk).exists())
+
+    def test_membership_history_is_hidden_from_definition_only_viewer(self):
+        HouseholdMembership.objects.create(
+            user=self.member, household=self.household,
+            started_at=self.today, changed_by=self.admin,
+        )
+        self.grant(self.third_member, "view_household")
+        self.client.force_login(self.third_member)
+        url = reverse("organization:household_manage")
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context["can_view_assignments"])
+        self.assertNotContains(response, "Zora Weaver")
+
+    def test_assignment_only_user_can_view_and_create_without_editing_household(self):
+        self.grant(self.third_member, "add_householdmembership")
+        self.client.force_login(self.third_member)
+        url = reverse("organization:household_manage")
+        self.assertEqual(self.client.get(reverse("organization:index")).status_code, 200)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["can_assign"])
+        self.assertFalse(response.context["can_add"])
+        self.assertFalse(response.context["can_edit"])
+        self.assertEqual(response.context["records"][0]["detail_url"], "")
+        self.assertEqual(self.client.get(url + "?action=create").status_code, 403)
+        self.assertEqual(self.client.get(url + f"?edit={self.household.pk}").status_code, 403)
+        self.assertEqual(
+            self.client.get(reverse("organization:household_detail", args=[self.household.pk])).status_code,
+            403,
+        )
+        self.assertRedirects(
+            self.client.post(url + "?assignment=create", self.membership_data()),
+            url,
+        )
+
+    def test_membership_view_only_user_cannot_create_or_end(self):
+        membership = HouseholdMembership.objects.create(
+            user=self.member, household=self.household,
+            started_at=self.today, changed_by=self.admin,
+        )
+        self.grant(self.third_member, "view_householdmembership")
+        self.client.force_login(self.third_member)
+        url = reverse("organization:household_manage")
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(membership.pk, [
+            item["id"] for item in response.context["current_assignments"]
+        ])
+        self.assertEqual(self.client.get(url + "?assignment=create").status_code, 403)
+        self.assertEqual(self.client.post(url + "?assignment=create", self.membership_data()).status_code, 403)
+        self.assertEqual(self.client.post(url, {
+            "operation": "end", "assignment_id": membership.pk,
+        }).status_code, 403)
+        membership.refresh_from_db()
+        self.assertIsNone(membership.ended_at)
+
+    def test_membership_add_only_user_cannot_end(self):
+        membership = HouseholdMembership.objects.create(
+            user=self.member, household=self.household,
+            started_at=self.today, changed_by=self.admin,
+        )
+        self.grant(self.third_member, "add_householdmembership")
+        self.client.force_login(self.third_member)
+        url = reverse("organization:household_manage")
+        self.assertEqual(self.client.post(url, {
+            "operation": "end", "assignment_id": membership.pk,
+        }).status_code, 403)
+        membership.refresh_from_db()
+        self.assertIsNone(membership.ended_at)
+
+    def test_membership_change_only_user_can_end_without_creating(self):
+        membership = HouseholdMembership.objects.create(
+            user=self.member, household=self.household,
+            started_at=self.today, changed_by=self.admin,
+        )
+        self.grant(self.third_member, "change_householdmembership")
+        self.client.force_login(self.third_member)
+        url = reverse("organization:household_manage")
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertEqual(self.client.get(url + "?assignment=create").status_code, 403)
+        self.assertRedirects(self.client.post(url, {
+            "operation": "end", "assignment_id": membership.pk,
+        }), url)
+        membership.refresh_from_db()
+        self.assertEqual(membership.ended_at, self.today)
+
+    def test_membership_form_uses_consistent_member_display_order(self):
+        choices = [
+            (str(value), str(label))
+            for value, label in HouseholdMembershipForm().fields["user"].choices
+            if value
+        ]
+        labels = [label for _, label in choices]
+        self.assertIn("Astrid Weaver (@org_member_two)", labels)
+        self.assertIn("Zora Weaver (@org_member_one)", labels)
+        self.assertLess(
+            labels.index("Astrid Weaver (@org_member_two)"),
+            labels.index("Zora Weaver (@org_member_one)"),
+        )
+
+    def test_membership_history_is_paginated(self):
+        HouseholdMembership.objects.bulk_create([
+            HouseholdMembership(
+                user=self.member, household=self.household,
+                started_at=self.today - timedelta(days=50 - day),
+                ended_at=self.today - timedelta(days=49 - day),
+                changed_by=self.admin,
+            )
+            for day in range(26)
+        ])
+        url = reverse("organization:household_manage")
+        response = self.client.get(url)
+        self.assertEqual(len(response.context["assignment_history"]), 25)
+        second = self.client.get(url, {"history_page": 2})
+        self.assertEqual(len(second.context["assignment_history"]), 1)
+
+
+class HouseholdLeadershipWorkflowTests(OrganizationFixtures):
+    def appointment_data(self, *, user=None, household=None, leadership_type=None, started_at=None):
+        return {
+            "operation": "assign",
+            "user": (user or self.member).pk,
+            "household": (household or self.household).pk,
+            "leadership_type": (leadership_type or self.leadership_type).pk,
+            "started_at": (started_at or self.today).isoformat(),
+            "notes": "Leadership appointment note",
+        }
+
+    def test_create_and_edit_leadership_type_with_audit_history(self):
+        url = reverse("organization:household_leadership_manage")
+        response = self.client.post(url + "?action=create", {
+            "name": "Household Steward", "description": "Steward duties",
+            "is_assignable": "on",
+        })
+        self.assertRedirects(response, url)
+        leadership_type = HouseholdLeadershipType.objects.get(name="Household Steward")
+        audit = self.audit(AuditLog.Action.CREATE, leadership_type.pk).get()
+        self.assertEqual(audit.new_value["name"], "Household Steward")
+
+        response = self.client.post(url + f"?edit={leadership_type.pk}", {
+            "name": "Senior Steward", "description": "Updated duties",
+        })
+        self.assertRedirects(response, url)
+        leadership_type.refresh_from_db()
+        self.assertFalse(leadership_type.is_assignable)
+        self.assertEqual(leadership_type.name, "Senior Steward")
+        audit = self.audit(AuditLog.Action.UPDATE, leadership_type.pk).get()
+        self.assertEqual(audit.old_value["name"], "Household Steward")
+        self.assertEqual(audit.new_value["name"], "Senior Steward")
+
+    def test_invalid_or_duplicate_leadership_type_cannot_be_created(self):
+        url = reverse("organization:household_leadership_manage")
+        before = self.audit(AuditLog.Action.CREATE).count()
+        response = self.client.post(url + "?action=create", {"name": ""})
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["form"].errors)
+        response = self.client.post(url + "?action=create", {
+            "name": self.leadership_type.name, "is_assignable": "on",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["form"].errors)
+        self.assertEqual(self.audit(AuditLog.Action.CREATE).count(), before)
+
+    def test_can_appoint_nonmember_and_audit(self):
+        self.assertFalse(HouseholdMembership.objects.filter(user=self.member).exists())
+        url = reverse("organization:household_leadership_manage")
+        self.assertRedirects(self.client.post(
+            url + "?assignment=create", self.appointment_data()
+        ), url)
+        appointment = HouseholdLeadership.objects.get(user=self.member)
+        self.assertEqual(appointment.household, self.household)
+        self.assertEqual(appointment.leadership_type, self.leadership_type)
+        self.assertEqual(appointment.changed_by, self.admin)
+        self.assertEqual(appointment.notes, "Leadership appointment note")
+        self.assertFalse(HouseholdMembership.objects.filter(user=self.member).exists())
+        audit = self.audit(AuditLog.Action.ASSIGN, appointment.pk).get()
+        self.assertEqual(audit.new_value["household_id"], self.household.pk)
+        self.assertEqual(audit.new_value["leadership_type_id"], self.leadership_type.pk)
+
+        response = self.client.get(url)
+        self.assertIn(appointment.pk, [x["id"] for x in response.context["current_assignments"]])
+
+    def test_end_appointment_preserves_history_and_audits(self):
+        appointment = HouseholdLeadership.objects.create(
+            user=self.member, household=self.household,
+            leadership_type=self.leadership_type,
+            started_at=self.today, changed_by=self.admin,
+        )
+        url = reverse("organization:household_leadership_manage")
+        self.assertRedirects(self.client.post(url, {
+            "operation": "end", "assignment_id": appointment.pk,
+        }), url)
+        appointment.refresh_from_db()
+        self.assertEqual(appointment.ended_at, self.today)
+        self.assertEqual(appointment.changed_by, self.admin)
+        audit = self.audit(AuditLog.Action.REMOVE, appointment.pk).get()
+        self.assertEqual(audit.new_value["ended_at"], self.today.isoformat())
+        self.assertIn(appointment.pk, [x["id"] for x in self.client.get(url).context["assignment_history"]])
+
+    def test_duplicate_active_appointment_rejected_but_multiple_holders_and_roles_allowed(self):
+        url = reverse("organization:household_leadership_manage")
+        first = self.appointment_data()
+        self.assertRedirects(self.client.post(url + "?assignment=create", first), url)
+        audit_count = self.audit(AuditLog.Action.ASSIGN).count()
+        response = self.client.post(url + "?assignment=create", first)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("user", response.context["assignment_form"].errors)
+        self.assertEqual(self.audit(AuditLog.Action.ASSIGN).count(), audit_count)
+
+        second = self.appointment_data(user=self.other_member)
+        self.assertRedirects(self.client.post(url + "?assignment=create", second), url)
+        other_role = HouseholdLeadershipType.objects.create(name="Second Role")
+        self.assertRedirects(self.client.post(
+            url + "?assignment=create",
+            self.appointment_data(leadership_type=other_role),
+        ), url)
+        self.assertEqual(HouseholdLeadership.objects.filter(ended_at__isnull=True).count(), 3)
+
+    def test_ending_membership_does_not_end_leadership_or_reverse(self):
+        membership = HouseholdMembership.objects.create(
+            user=self.member, household=self.household,
+            started_at=self.today, changed_by=self.admin,
+        )
+        appointment = HouseholdLeadership.objects.create(
+            user=self.member, household=self.household,
+            leadership_type=self.leadership_type,
+            started_at=self.today, changed_by=self.admin,
+        )
+        membership_url = reverse("organization:household_manage")
+        leadership_url = reverse("organization:household_leadership_manage")
+        self.assertRedirects(self.client.post(membership_url, {
+            "operation": "end", "assignment_id": membership.pk,
+        }), membership_url)
+        appointment.refresh_from_db()
+        self.assertIsNone(appointment.ended_at)
+
+        other_membership = HouseholdMembership.objects.create(
+            user=self.other_member, household=self.household,
+            started_at=self.today, changed_by=self.admin,
+        )
+        other_appointment = HouseholdLeadership.objects.create(
+            user=self.other_member, household=self.household,
+            leadership_type=self.leadership_type,
+            started_at=self.today, changed_by=self.admin,
+        )
+        self.assertRedirects(self.client.post(leadership_url, {
+            "operation": "end", "assignment_id": other_appointment.pk,
+        }), leadership_url)
+        other_membership.refresh_from_db()
+        self.assertIsNone(other_membership.ended_at)
+        membership.refresh_from_db()
+        self.assertEqual(membership.ended_at, self.today)
+
+    def test_inactive_type_and_household_cannot_receive_new_appointments(self):
+        url = reverse("organization:household_leadership_manage")
+        self.leadership_type.is_assignable = False
+        self.leadership_type.save(update_fields=["is_assignable"])
+        response = self.client.post(url + "?assignment=create", self.appointment_data())
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("leadership_type", response.context["assignment_form"].errors)
+
+        self.leadership_type.is_assignable = True
+        self.leadership_type.save(update_fields=["is_assignable"])
+        self.household.is_assignable = False
+        self.household.save(update_fields=["is_assignable"])
+        response = self.client.post(url + "?assignment=create", self.appointment_data())
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("household", response.context["assignment_form"].errors)
+        self.assertFalse(HouseholdLeadership.objects.exists())
+
+    def test_ending_ended_or_future_appointment_is_rejected(self):
+        url = reverse("organization:household_leadership_manage")
+        ended = HouseholdLeadership.objects.create(
+            user=self.member, household=self.household,
+            leadership_type=self.leadership_type, started_at=self.today,
+            ended_at=self.today, changed_by=self.admin,
+        )
+        self.assertEqual(self.client.post(url, {
+            "operation": "end", "assignment_id": ended.pk,
+        }).status_code, 404)
+
+        future = HouseholdLeadership.objects.create(
+            user=self.other_member, household=self.household,
+            leadership_type=self.leadership_type,
+            started_at=self.today + timedelta(days=7), changed_by=self.admin,
+        )
+        self.assertRedirects(self.client.post(url, {
+            "operation": "end", "assignment_id": future.pk,
+        }), url)
+        future.refresh_from_db()
+        self.assertIsNone(future.ended_at)
+        self.assertFalse(self.audit(AuditLog.Action.REMOVE, future.pk).exists())
+
+    def test_ended_appointment_can_be_reappointed(self):
+        HouseholdLeadership.objects.create(
+            user=self.member, household=self.household,
+            leadership_type=self.leadership_type,
+            started_at=self.today - timedelta(days=10),
+            ended_at=self.today - timedelta(days=2), changed_by=self.admin,
+        )
+        url = reverse("organization:household_leadership_manage")
+        self.assertRedirects(self.client.post(
+            url + "?assignment=create", self.appointment_data()
+        ), url)
+        self.assertEqual(HouseholdLeadership.objects.filter(user=self.member).count(), 2)
+        self.assertEqual(HouseholdLeadership.objects.filter(
+            user=self.member, ended_at__isnull=True,
+        ).count(), 1)
+
+    def test_only_type_viewer_cannot_see_appointment_history(self):
+        HouseholdLeadership.objects.create(
+            user=self.member, household=self.household,
+            leadership_type=self.leadership_type,
+            started_at=self.today, changed_by=self.admin,
+        )
+        self.grant(self.third_member, "view_householdleadershiptype")
+        self.client.force_login(self.third_member)
+        url = reverse("organization:household_leadership_manage")
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context["can_view_assignments"])
+        self.assertNotContains(response, "Zora Weaver")
+        self.assertEqual(self.client.get(url + "?assignment=create").status_code, 403)
+
+    def test_appointment_only_permission_can_appoint_without_editing_types(self):
+        self.grant(self.third_member, "add_householdleadership")
+        self.client.force_login(self.third_member)
+        url = reverse("organization:household_leadership_manage")
+        self.assertEqual(self.client.get(reverse("organization:index")).status_code, 200)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context["can_add"])
+        self.assertTrue(response.context["can_assign"])
+        self.assertEqual(self.client.get(url + "?action=create").status_code, 403)
+        self.assertEqual(self.client.get(url + f"?edit={self.leadership_type.pk}").status_code, 403)
+        self.assertRedirects(self.client.post(
+            url + "?assignment=create", self.appointment_data()
+        ), url)
+
+    def test_view_only_appointment_permission_cannot_create_or_end(self):
+        appointment = HouseholdLeadership.objects.create(
+            user=self.member, household=self.household,
+            leadership_type=self.leadership_type,
+            started_at=self.today, changed_by=self.admin,
+        )
+        self.grant(self.third_member, "view_householdleadership")
+        self.client.force_login(self.third_member)
+        url = reverse("organization:household_leadership_manage")
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(appointment.pk, [x["id"] for x in response.context["current_assignments"]])
+        self.assertEqual(self.client.post(
+            url + "?assignment=create", self.appointment_data()
+        ).status_code, 403)
+        self.assertEqual(self.client.post(url, {
+            "operation": "end", "assignment_id": appointment.pk,
+        }).status_code, 403)
+
+    def test_change_only_appointment_permission_may_end_but_not_appoint(self):
+        appointment = HouseholdLeadership.objects.create(
+            user=self.member, household=self.household,
+            leadership_type=self.leadership_type,
+            started_at=self.today, changed_by=self.admin,
+        )
+        self.grant(self.third_member, "change_householdleadership")
+        self.client.force_login(self.third_member)
+        url = reverse("organization:household_leadership_manage")
+        self.assertEqual(self.client.get(url + "?assignment=create").status_code, 403)
+        self.assertRedirects(self.client.post(url, {
+            "operation": "end", "assignment_id": appointment.pk,
+        }), url)
+        appointment.refresh_from_db()
+        self.assertEqual(appointment.ended_at, self.today)
+
+    def test_household_tabs_respect_leadership_permissions(self):
+        self.grant(self.member, "view_household")
+        self.client.force_login(self.member)
+        response = self.client.get(reverse("organization:household_manage"))
+        self.assertEqual([t["title"] for t in response.context["tabs"]], ["Households & Memberships"])
+
+        user = User.objects.create_user(username="leadership_only", password="test-password")
+        self.grant(user, "view_householdleadership")
+        self.client.force_login(user)
+        response = self.client.get(reverse("organization:index"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [(x["title"], x["url"]) for x in response.context["areas"]],
+            [("Households", reverse("organization:household_leadership_manage"))],
+        )
+        response = self.client.get(reverse("organization:household_leadership_manage"))
+        self.assertEqual([t["title"] for t in response.context["tabs"]], ["Leadership"])
+        self.assertEqual(self.client.get(reverse("organization:household_manage")).status_code, 403)
+
+    def test_audit_failure_rolls_back_leadership_appointment(self):
+        from unittest.mock import patch
+
+        url = reverse("organization:household_leadership_manage")
+        with patch(
+            "organization.views.record_audit_event",
+            side_effect=RuntimeError("Audit unavailable"),
+        ):
+            with self.assertRaises(RuntimeError):
+                self.client.post(url + "?assignment=create", self.appointment_data())
+
+        self.assertFalse(HouseholdLeadership.objects.exists())
+
+    def test_invalid_appointment_does_not_write_record_or_audit(self):
+        url = reverse("organization:household_leadership_manage")
+        data = self.appointment_data()
+        data["leadership_type"] = ""
+        before = self.audit(AuditLog.Action.ASSIGN).count()
+        response = self.client.post(url + "?assignment=create", data)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("leadership_type", response.context["assignment_form"].errors)
+        self.assertFalse(HouseholdLeadership.objects.exists())
+        self.assertEqual(self.audit(AuditLog.Action.ASSIGN).count(), before)
+
+    def test_leadership_history_is_paginated(self):
+        HouseholdLeadership.objects.bulk_create([
+            HouseholdLeadership(
+                user=self.member, household=self.household,
+                leadership_type=self.leadership_type,
+                started_at=self.today - timedelta(days=50 - day),
+                ended_at=self.today - timedelta(days=49 - day),
+                changed_by=self.admin,
+            )
+            for day in range(26)
+        ])
+        url = reverse("organization:household_leadership_manage")
+        response = self.client.get(url)
+        self.assertEqual(len(response.context["assignment_history"]), 25)
+        self.assertEqual(len(self.client.get(url, {
+            "history_page": 2,
+        }).context["assignment_history"]), 1)
+
+
 class MemberChoiceTests(OrganizationFixtures):
     FORMS = (
         CitizenshipAssignmentForm,
@@ -852,10 +1428,12 @@ class MemberChoiceTests(OrganizationFixtures):
         OfficeAssignmentForm,
         GovernanceMembershipForm,
         OrderMembershipForm,
+        HouseholdMembershipForm,
+        HouseholdLeadershipAssignmentForm,
         GroupMembershipForm,
     )
 
-    def test_all_six_dropdowns_show_name_username_and_sort_by_name(self):
+    def test_all_eight_dropdowns_show_name_username_and_sort_by_name(self):
         for form_class in self.FORMS:
             with self.subTest(form=form_class.__name__):
                 form = form_class()
@@ -907,6 +1485,20 @@ class OrganizationModelConstraintTests(OrganizationFixtures):
             started_at=self.today, changed_by=self.admin,
         )
         self.assertEqual(GroupMembership.objects.filter(user=self.member, community_group=self.group).count(), 2)
+
+    def test_duplicate_active_household_leadership_fails_at_database(self):
+        HouseholdLeadership.objects.create(
+            user=self.member, household=self.household,
+            leadership_type=self.leadership_type,
+            started_at=self.today, changed_by=self.admin,
+        )
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                HouseholdLeadership.objects.create(
+                    user=self.member, household=self.household,
+                    leadership_type=self.leadership_type,
+                    started_at=self.today, changed_by=self.admin,
+                )
 
     def test_order_membership_model_validates_rank_policy(self):
         unranked = OrderMembership(

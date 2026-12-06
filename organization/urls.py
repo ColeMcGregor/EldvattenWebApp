@@ -11,6 +11,7 @@ urlpatterns = [
     path("chapters/", views.chapter_manage, name="chapter_manage"),
     path("chapters/<int:chapter_id>/", views.chapter_detail, name="chapter_detail"),
     path("households/", views.household_manage, name="household_manage"),
+    path("households/leadership/", views.household_leadership_manage, name="household_leadership_manage"),
     path("households/<int:household_id>/", views.household_detail, name="household_detail"),
     path("citizenship/", views.citizenship_manage, name="citizenship_manage"),
     path("ranks/", views.social_rank_manage, name="social_rank_manage"),

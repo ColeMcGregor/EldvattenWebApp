@@ -1,8 +1,8 @@
-
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from django.shortcuts import (
@@ -24,6 +24,9 @@ from audit.services import record_audit_event
 from .forms import (
     ChapterForm,
     HouseholdForm,
+    HouseholdMembershipForm,
+    HouseholdLeadershipTypeForm,
+    HouseholdLeadershipAssignmentForm,
     CitizenshipClassForm,
     SocialRankForm,
     CitizenshipAssignmentForm,
@@ -45,6 +48,7 @@ from .models import (
     Household,
     HouseholdMembership,
     HouseholdLeadership,
+    HouseholdLeadershipType,
     UserOffice,
     CitizenshipClass,
     SocialRank,
@@ -569,6 +573,12 @@ def can_edit_households(user):
     )
 
 
+HOUSEHOLD_TABS = (
+    ("Households & Memberships", "organization:household_manage"),
+    ("Leadership", "organization:household_leadership_manage"),
+)
+
+
 def household_audit_values(household):
     return {
         "name": household.name,
@@ -585,8 +595,24 @@ def household_manage(request):
         ("organization.add_household",),
     )
     can_edit = can_edit_households(request.user)
+    can_assign = has_any_permission(
+        request.user,
+        ("organization.add_householdmembership",),
+    )
+    can_end = has_any_permission(
+        request.user,
+        ("organization.change_householdmembership",),
+    )
+    can_view_assignments = has_any_permission(
+        request.user,
+        (
+            "organization.view_householdmembership",
+            "organization.add_householdmembership",
+            "organization.change_householdmembership",
+        ),
+    )
 
-    if not can_view_households(request.user):
+    if not (can_view_households(request.user) or can_view_assignments):
         raise PermissionDenied
 
     manage_url = reverse("organization:household_manage")
@@ -594,12 +620,14 @@ def household_manage(request):
     status = request.GET.get("status", "").strip()
     action = request.GET.get("action", "").strip()
     edit_id = request.GET.get("edit", "").strip()
+    show_assignment_form = request.GET.get("assignment") == "create"
 
     form = None
     form_mode = None
     form_action = ""
     household = None
     old_value = None
+    assignment_form = None
 
     if action == "create":
         if not can_add:
@@ -615,7 +643,86 @@ def household_manage(request):
         form_action = f"{manage_url}?edit={household.pk}"
         old_value = household_audit_values(household)
 
-    if request.method == "POST":
+    if show_assignment_form and not can_assign:
+        raise PermissionDenied
+
+    if request.method == "POST" and request.POST.get("operation") == "assign":
+        if not can_assign:
+            raise PermissionDenied
+        assignment_form = HouseholdMembershipForm(request.POST)
+        show_assignment_form = True
+
+        if assignment_form.is_valid():
+            with transaction.atomic():
+                assignment = assignment_form.save(commit=False)
+                assignment.changed_by = request.user
+                assignment.save()
+                record_audit_event(
+                    actor=request.user,
+                    request=request,
+                    action=AuditLog.Action.ASSIGN,
+                    target_type=HouseholdMembership._meta.verbose_name,
+                    target_id=assignment.pk,
+                    target_label=str(assignment),
+                    new_value={
+                        "user_id": assignment.user_id,
+                        "household_id": assignment.household_id,
+                        "started_at": assignment.started_at.isoformat(),
+                        "notes": assignment.notes,
+                    },
+                    source=AuditLog.Source.WEB_APP,
+                    method=AuditLog.Method.MANUAL,
+                )
+
+            messages.success(request, "Household membership recorded.")
+            return redirect(manage_url)
+
+    elif request.method == "POST" and request.POST.get("operation") == "end":
+        if not can_end:
+            raise PermissionDenied
+
+        with transaction.atomic():
+            assignment = get_object_or_404(
+                HouseholdMembership.objects.select_for_update().select_related(
+                    "user", "household",
+                ),
+                pk=request.POST.get("assignment_id"),
+                ended_at__isnull=True,
+            )
+            today = timezone.localdate()
+
+            if assignment.started_at > today:
+                messages.error(
+                    request,
+                    "Cannot end a future-dated assignment. "
+                    "Correct its start date first.",
+                )
+            else:
+                assignment.ended_at = today
+                assignment.changed_by = request.user
+                assignment.save(update_fields=[
+                    "ended_at", "changed_by", "updated_at",
+                ])
+                record_audit_event(
+                    actor=request.user,
+                    request=request,
+                    action=AuditLog.Action.REMOVE,
+                    target_type=HouseholdMembership._meta.verbose_name,
+                    target_id=assignment.pk,
+                    target_label=str(assignment),
+                    old_value={"ended_at": None},
+                    new_value={"ended_at": today.isoformat()},
+                    source=AuditLog.Source.WEB_APP,
+                    method=AuditLog.Method.MANUAL,
+                )
+                messages.success(
+                    request,
+                    "Household membership ended. The history was preserved.",
+                )
+
+        return redirect(manage_url)
+
+    elif request.method == "POST":
         if form_mode is None:
             raise PermissionDenied
 
@@ -646,10 +753,13 @@ def household_manage(request):
                     else "Household created successfully."
                 ),
             )
-            return redirect("organization:household_manage")
+            return redirect(manage_url)
 
     elif form_mode:
         form = HouseholdForm(instance=household)
+
+    if show_assignment_form and assignment_form is None:
+        assignment_form = HouseholdMembershipForm()
 
     households = Household.objects.all()
     if search:
@@ -670,6 +780,7 @@ def household_manage(request):
         25,
     ).get_page(request.GET.get("page"))
 
+    can_view_details = can_view_households(request.user)
     records = [
         {
             "name": item.name,
@@ -679,9 +790,13 @@ def household_manage(request):
                 else "Not accepting new assignments"
             ),
             "description": item.description,
-            "detail_url": reverse(
-                "organization:household_detail",
-                kwargs={"household_id": item.pk},
+            "detail_url": (
+                reverse(
+                    "organization:household_detail",
+                    kwargs={"household_id": item.pk},
+                )
+                if can_view_details
+                else ""
             ),
             "can_edit": can_edit,
             "edit_url": (
@@ -692,8 +807,40 @@ def household_manage(request):
         for item in page.object_list
     ]
 
+    current_assignments = []
+    assignment_history = []
+    history_page = None
+
+    if can_view_assignments:
+        assignments = HouseholdMembership.objects.select_related(
+            "user", "household",
+        ).order_by("-started_at", "-pk")
+        current = assignments.filter(ended_at__isnull=True)
+        past = assignments.filter(ended_at__isnull=False)
+
+        for assignment in current:
+            current_assignments.append({
+                "id": assignment.pk,
+                "name": assignment.user.community_name,
+                "details": assignment.household.name,
+                "started_at": assignment.started_at,
+                "ended_at": None,
+            })
+
+        history_page = Paginator(past, 25).get_page(
+            request.GET.get("history_page")
+        )
+        for assignment in history_page.object_list:
+            assignment_history.append({
+                "id": assignment.pk,
+                "name": assignment.user.community_name,
+                "details": assignment.household.name,
+                "started_at": assignment.started_at,
+                "ended_at": assignment.ended_at,
+            })
+
     query_parameters = request.GET.copy()
-    for parameter in ("page", "action", "edit"):
+    for parameter in ("page", "history_page", "action", "edit", "assignment"):
         query_parameters.pop(parameter, None)
 
     return render(
@@ -729,7 +876,24 @@ def household_manage(request):
                 },
             ],
             "filter_query": query_parameters.urlencode(),
-            "tabs": [],
+            "tabs": [
+                {
+                    "title": label,
+                    "url": reverse(route),
+                    "active": route == "organization:household_manage",
+                }
+                for label, route in HOUSEHOLD_TABS
+                if route in get_organization_accessible_routes(request.user)
+            ],
+            "assignment_title": "Household Membership",
+            "assignment_form": assignment_form,
+            "show_assignment_form": show_assignment_form,
+            "can_assign": can_assign,
+            "can_end": can_end,
+            "can_view_assignments": can_view_assignments,
+            "current_assignments": current_assignments,
+            "assignment_history": assignment_history,
+            "history_page": history_page,
         },
     )
 
@@ -887,6 +1051,32 @@ def household_detail(request, household_id):
             "sections": sections,
         },
     )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def household_leadership_manage(request):
+    # The existing definition/assignment view handles both leadership types
+    # and their appointments. It does not require household membership.
+    options = {
+        "model": HouseholdLeadershipType,
+        "form_class": HouseholdLeadershipTypeForm,
+        "assignment_model": HouseholdLeadership,
+        "assignment_form_class": HouseholdLeadershipAssignmentForm,
+        "route_name": "organization:household_leadership_manage",
+        "title": "Household Leadership Types",
+        "singular_title": "Household Leadership Type",
+        "assignment_title": "Household Leadership Appointment",
+        "assignment_fields": ("household", "leadership_type"),
+        "tabs": HOUSEHOLD_TABS,
+    }
+
+    # Keep each appointment/definition write and its audit event together.
+    if request.method == "POST":
+        with transaction.atomic():
+            return organization_definition_manage(request, **options)
+
+    return organization_definition_manage(request, **options)
 
 
 # Citizenship classes and social ranks share the same management layout, but
