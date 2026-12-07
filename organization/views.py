@@ -2,8 +2,9 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Q
+from django.http import Http404
 from django.utils import timezone
 from django.shortcuts import (
     get_object_or_404,
@@ -41,6 +42,7 @@ from .forms import (
     OrderMembershipForm,
     CommunityGroupForm,
     GroupMembershipForm,
+    InitiateSponsorshipForm,
 )
 from .models import (
     Chapter,
@@ -62,6 +64,7 @@ from .models import (
     OrderMembership,
     CommunityGroup,
     GroupMembership,
+    InitiateSponsorship,
 )
 
 
@@ -2063,3 +2066,243 @@ def community_group_detail(request, group_id):
             "sections": sections,
         },
     )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def sponsorship_manage(request):
+    # Sponsorships are assignments without a definition model. Use the shared
+    # Organization management template with its definition section hidden.
+    can_assign = has_any_permission(
+        request.user, ("organization.add_initiatesponsorship",),
+    )
+    can_end = has_any_permission(
+        request.user, ("organization.change_initiatesponsorship",),
+    )
+    can_view = has_any_permission(
+        request.user, ("organization.view_initiatesponsorship",),
+    )
+    if not (can_view or can_assign or can_end):
+        raise PermissionDenied
+
+    manage_url = reverse("organization:sponsorship_manage")
+    show_assignment_form = request.GET.get("assignment") == "create"
+    if show_assignment_form and not can_assign:
+        raise PermissionDenied
+
+    assignment_form = None
+
+    if request.method == "POST":
+        operation = request.POST.get("operation")
+
+        if operation == "assign":
+            if not can_assign:
+                raise PermissionDenied
+            show_assignment_form = True
+            assignment_form = InitiateSponsorshipForm(request.POST)
+
+            if assignment_form.is_valid():
+                assignment = assignment_form.save(commit=False)
+                assignment.changed_by = request.user
+                try:
+                    with transaction.atomic():
+                        assignment.save()
+                        record_audit_event(
+                            actor=request.user,
+                            request=request,
+                            action=AuditLog.Action.ASSIGN,
+                            target_type=InitiateSponsorship._meta.verbose_name,
+                            target_id=assignment.pk,
+                            target_label=str(assignment),
+                            new_value={
+                                "initiate_id": assignment.initiate_id,
+                                "sponsor_id": assignment.sponsor_id,
+                                "sponsor_type": assignment.sponsor_type,
+                                "started_at": assignment.started_at.isoformat(),
+                                "notes": assignment.notes,
+                            },
+                            source=AuditLog.Source.WEB_APP,
+                            method=AuditLog.Method.MANUAL,
+                        )
+                except IntegrityError:
+                    # Two administrators may submit at the same time. Turn a
+                    # conflicting active sponsor into a useful form error.
+                    if InitiateSponsorship.objects.filter(
+                        initiate=assignment.initiate,
+                        sponsor_type=assignment.sponsor_type,
+                        ended_at__isnull=True,
+                    ).exists():
+                        assignment_form.add_error(
+                            "sponsor_type",
+                            "This initiate already has an active sponsor of "
+                            "this type. End it before adding another.",
+                        )
+                    else:
+                        raise
+                else:
+                    messages.success(request, "Sponsorship recorded.")
+                    return redirect(manage_url)
+
+        elif operation == "end":
+            if not can_end:
+                raise PermissionDenied
+            try:
+                sponsorship_id = int(request.POST.get("assignment_id", ""))
+            except (ValueError, TypeError):
+                raise Http404("Sponsorship not found.") from None
+            with transaction.atomic():
+                sponsorship = get_object_or_404(
+                    InitiateSponsorship.objects.select_for_update()
+                    .select_related("initiate", "sponsor"),
+                    pk=sponsorship_id,
+                    ended_at__isnull=True,
+                )
+                today = timezone.localdate()
+                if sponsorship.started_at > today:
+                    messages.error(
+                        request,
+                        "Cannot end a future-dated sponsorship before its "
+                        "start date.",
+                    )
+                else:
+                    sponsorship.ended_at = today
+                    sponsorship.changed_by = request.user
+                    sponsorship.save(
+                        update_fields=["ended_at", "changed_by", "updated_at"],
+                    )
+                    record_audit_event(
+                        actor=request.user,
+                        request=request,
+                        action=AuditLog.Action.REMOVE,
+                        target_type=InitiateSponsorship._meta.verbose_name,
+                        target_id=sponsorship.pk,
+                        target_label=str(sponsorship),
+                        old_value={"ended_at": None},
+                        new_value={"ended_at": today.isoformat()},
+                        source=AuditLog.Source.WEB_APP,
+                        method=AuditLog.Method.MANUAL,
+                    )
+                    messages.success(
+                        request,
+                        "Sponsorship ended. Its history was preserved.",
+                    )
+            return redirect(manage_url)
+
+        else:
+            raise PermissionDenied
+
+    if show_assignment_form and assignment_form is None:
+        assignment_form = InitiateSponsorshipForm()
+
+    search = request.GET.get("search", "").strip()[:150]
+    sponsor_type = request.GET.get("type", "").strip()
+    allowed_types = {choice for choice, _ in InitiateSponsorship.SponsorType.choices}
+    if sponsor_type not in allowed_types:
+        sponsor_type = ""
+
+    sponsorships = InitiateSponsorship.objects.select_related(
+        "initiate", "sponsor",
+    )
+    if search:
+        sponsorships = sponsorships.filter(
+            Q(initiate__username__icontains=search)
+            | Q(initiate__display_name__icontains=search)
+            | Q(initiate__eldvatten_name__icontains=search)
+            | Q(sponsor__username__icontains=search)
+            | Q(sponsor__display_name__icontains=search)
+            | Q(sponsor__eldvatten_name__icontains=search)
+        )
+    if sponsor_type:
+        sponsorships = sponsorships.filter(sponsor_type=sponsor_type)
+
+    sponsorships = sponsorships.order_by("-started_at", "-pk")
+    current_page = Paginator(
+        sponsorships.filter(ended_at__isnull=True), 25,
+    ).get_page(request.GET.get("current_page"))
+    history_page = Paginator(
+        sponsorships.filter(ended_at__isnull=False), 25,
+    ).get_page(request.GET.get("history_page"))
+
+    def display_record(record):
+        return {
+            "id": record.pk,
+            "initiate": record.initiate.community_name,
+            "sponsor": record.sponsor.community_name,
+            "sponsor_type": record.get_sponsor_type_display(),
+            "name": record.initiate.community_name,
+            "extra_values": (
+                record.sponsor.community_name,
+                record.get_sponsor_type_display(),
+            ),
+            "started_at": record.started_at,
+            "ended_at": record.ended_at,
+        }
+
+    current_sponsorships = [
+        display_record(record) for record in current_page.object_list
+    ]
+    sponsorship_history = [
+        display_record(record) for record in history_page.object_list
+    ]
+
+    filters = request.GET.copy()
+    for key in ("current_page", "history_page", "assignment"):
+        filters.pop(key, None)
+
+    return render(
+        request,
+        "administration/organization_manage.html",
+        {
+            "title": "Initiate Sponsorships",
+            "description": (
+                "Record primary and secondary sponsors, manage active "
+                "sponsorships, and review sponsorship history."
+            ),
+            "manage_url": manage_url,
+            "assignments_only": True,
+            "assignment_title": "Sponsorship",
+            "assignment_primary_heading": "Initiate",
+            "assignment_extra_headers": ("Sponsor", "Type"),
+            "assignment_create_action": "New Sponsorship",
+            "assignment_submit_label": "Record Sponsorship",
+            "assignment_end_label": "End Sponsorship",
+            "assignment_current_title": "Current Sponsorships",
+            "assignment_history_title": "Sponsorship History",
+            "can_assign": can_assign,
+            "can_end": can_end,
+            "can_view_assignments": True,
+            "assignment_form": assignment_form,
+            "show_assignment_form": show_assignment_form,
+            "search": search,
+            "search_field_label": "Initiate or sponsor",
+            "search_placeholder": "Search by name or username",
+            "selected_type": sponsor_type,
+            "sponsor_types": [
+                {
+                    "value": value,
+                    "label": label,
+                    "selected": value == sponsor_type,
+                }
+                for value, label in InitiateSponsorship.SponsorType.choices
+            ],
+            "status_filter_name": "type",
+            "status_filter_label": "Sponsor type",
+            "status_filter_default": "All types",
+            "status_filters": [
+                {
+                    "value": value,
+                    "label": label,
+                    "selected": value == sponsor_type,
+                }
+                for value, label in InitiateSponsorship.SponsorType.choices
+            ],
+            "current_page": current_page,
+            "history_page": history_page,
+            "current_sponsorships": current_sponsorships,
+            "sponsorship_history": sponsorship_history,
+            "current_assignments": current_sponsorships,
+            "assignment_history": sponsorship_history,
+            "filter_query": filters.urlencode(),
+        },
+    )
+

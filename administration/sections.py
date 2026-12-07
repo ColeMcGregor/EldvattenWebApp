@@ -30,6 +30,7 @@ ORGANIZATION_MANAGEMENT_ROUTES = {
     "organization:community_group_manage": (
         "communitygroup", "groupmembership",
     ),
+    "organization:sponsorship_manage": ("initiatesponsorship",),
 }
 
 
@@ -83,6 +84,14 @@ ORGANIZATION_MANAGEMENT_AREAS = (
             "organization:order_manage",
             "organization:order_rank_manage",
         ),
+    },
+    {
+        "title": "Initiate Sponsorships",
+        "description": (
+            "Primary and secondary sponsors, current appointments, "
+            "and sponsorship history."
+        ),
+        "routes": ("organization:sponsorship_manage",),
     },
     {
         "title": "Community Groups",
@@ -362,7 +371,7 @@ def get_section_links(user, section_slug):
             "description": (
                 "Manage chapters, households, citizenship, "
                 "social ranks, offices, Orders, governance "
-                "bodies, and community groups."
+                "bodies, sponsorships, and community groups."
             ),
             "url": reverse("organization:index"),
         })

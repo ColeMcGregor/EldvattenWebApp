@@ -20,6 +20,7 @@ from .forms import (
     OrderForm,
     OrderMembershipForm,
     SocialRankAssignmentForm,
+    InitiateSponsorshipForm,
 )
 from .models import (
     Chapter,
@@ -41,6 +42,7 @@ from .models import (
     SocialRank,
     UserOffice,
     UserSocialRank,
+    InitiateSponsorship,
 )
 
 User = get_user_model()
@@ -120,6 +122,7 @@ class OrganizationAccessTests(OrganizationFixtures):
             reverse("organization:order_detail", args=[self.ranked_order.pk]),
             reverse("organization:community_group_manage"),
             reverse("organization:community_group_detail", args=[self.group.pk]),
+            reverse("organization:sponsorship_manage"),
         ]
         for url in routes:
             with self.subTest(url=url):
@@ -134,6 +137,7 @@ class OrganizationAccessTests(OrganizationFixtures):
             "household_leadership_manage", "citizenship_manage",
             "social_rank_manage", "office_manage", "governance_manage",
             "order_manage", "order_rank_manage", "community_group_manage",
+            "sponsorship_manage",
         ):
             with self.subTest(route=route):
                 self.assertEqual(self.client.get(reverse(f"organization:{route}")).status_code, 403)
@@ -156,6 +160,7 @@ class OrganizationAccessTests(OrganizationFixtures):
             "citizenship_manage",
             "social_rank_manage", "office_manage", "governance_manage",
             "order_manage", "order_rank_manage", "community_group_manage",
+            "sponsorship_manage",
         ):
             with self.subTest(route=route):
                 self.assertEqual(self.client.delete(reverse(f"organization:{route}")).status_code, 405)
@@ -1797,3 +1802,384 @@ class OrganizationModelConstraintTests(OrganizationFixtures):
             unranked.full_clean()
         with self.assertRaises(ValidationError):
             ranked.full_clean()
+
+
+class SponsorshipManagementTests(OrganizationFixtures):
+    def sponsorship_data(
+        self, *, initiate=None, sponsor=None, sponsor_type="PRIMARY",
+        started_at=None, notes="Sponsorship note",
+    ):
+        return {
+            "operation": "assign",
+            "initiate": (initiate or self.member).pk,
+            "sponsor": (sponsor or self.other_member).pk,
+            "sponsor_type": sponsor_type,
+            "started_at": (started_at or self.today).isoformat(),
+            "notes": notes,
+        }
+
+    def create_sponsorship(
+        self, *, initiate=None, sponsor=None, sponsor_type="PRIMARY",
+        started_at=None, ended_at=None,
+    ):
+        return InitiateSponsorship.objects.create(
+            initiate=initiate or self.member,
+            sponsor=sponsor or self.other_member,
+            sponsor_type=sponsor_type,
+            started_at=started_at or self.today,
+            ended_at=ended_at,
+            changed_by=self.admin,
+        )
+
+    def test_superuser_can_open_sponsorship_page(self):
+        response = self.client.get(reverse("organization:sponsorship_manage"))
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(
+            response, "administration/organization_manage.html",
+        )
+        self.assertTrue(response.context["can_assign"])
+        self.assertTrue(response.context["can_end"])
+
+    def test_sponsorship_uses_shared_assignment_layout_without_definition_table(self):
+        self.create_sponsorship()
+        response = self.client.get(reverse("organization:sponsorship_manage"))
+        self.assertTemplateUsed(response, "administration/organization_manage.html")
+        self.assertTrue(response.context["assignments_only"])
+        self.assertContains(response, "Current Sponsorships")
+        self.assertContains(response, "Sponsorship History")
+        self.assertContains(response, "Initiate")
+        self.assertContains(response, "Sponsor")
+        self.assertContains(response, "Primary")
+        self.assertContains(response, "Astrid Weaver")
+        self.assertNotContains(response, 'id="organization-records-heading"')
+
+    def test_sponsorship_filter_uses_type_parameter_on_shared_template(self):
+        response = self.client.get(
+            reverse("organization:sponsorship_manage"), {"type": "SECONDARY"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'name="type"')
+        self.assertContains(response, 'value="SECONDARY"')
+        self.assertTrue(response.context["status_filters"][1]["selected"])
+        self.assertContains(response, "Initiate or sponsor")
+
+    def test_add_primary_sponsorship_and_audit(self):
+        url = reverse("organization:sponsorship_manage")
+        response = self.client.post(
+            url + "?assignment=create", self.sponsorship_data(),
+        )
+        self.assertRedirects(response, url)
+        record = InitiateSponsorship.objects.get(initiate=self.member)
+        self.assertEqual(record.sponsor, self.other_member)
+        self.assertEqual(record.sponsor_type, "PRIMARY")
+        self.assertEqual(record.notes, "Sponsorship note")
+        self.assertEqual(record.changed_by, self.admin)
+        self.assertIsNone(record.ended_at)
+        event = self.audit(AuditLog.Action.ASSIGN, record.pk).get()
+        self.assertEqual(event.target_type, InitiateSponsorship._meta.verbose_name)
+        self.assertEqual(event.new_value["initiate_id"], self.member.pk)
+        self.assertEqual(event.new_value["sponsor_id"], self.other_member.pk)
+        self.assertEqual(event.new_value["sponsor_type"], "PRIMARY")
+        self.assertEqual(event.new_value["started_at"], self.today.isoformat())
+
+    def test_primary_and_secondary_can_coexist(self):
+        url = reverse("organization:sponsorship_manage")
+        for sponsor_type, sponsor in (
+            ("PRIMARY", self.other_member),
+            ("SECONDARY", self.third_member),
+        ):
+            self.assertRedirects(self.client.post(
+                url, self.sponsorship_data(
+                    sponsor_type=sponsor_type, sponsor=sponsor,
+                ),
+            ), url)
+        self.assertEqual(
+            InitiateSponsorship.objects.filter(
+                initiate=self.member, ended_at__isnull=True,
+            ).count(), 2,
+        )
+
+    def test_same_sponsor_can_fill_both_types(self):
+        url = reverse("organization:sponsorship_manage")
+        for sponsor_type in ("PRIMARY", "SECONDARY"):
+            self.assertRedirects(self.client.post(
+                url, self.sponsorship_data(sponsor_type=sponsor_type),
+            ), url)
+        self.assertEqual(InitiateSponsorship.objects.count(), 2)
+
+    def test_sponsor_can_support_multiple_initiates(self):
+        url = reverse("organization:sponsorship_manage")
+        for initiate in (self.member, self.third_member):
+            self.assertRedirects(self.client.post(
+                url, self.sponsorship_data(initiate=initiate),
+            ), url)
+        self.assertEqual(InitiateSponsorship.objects.count(), 2)
+
+    def test_cannot_sponsor_self(self):
+        url = reverse("organization:sponsorship_manage")
+        response = self.client.post(
+            url, self.sponsorship_data(sponsor=self.member),
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("sponsor", response.context["assignment_form"].errors)
+        self.assertFalse(InitiateSponsorship.objects.exists())
+        self.assertFalse(self.audit(AuditLog.Action.ASSIGN).exists())
+
+    def test_duplicate_active_type_rejected_even_with_different_sponsor(self):
+        url = reverse("organization:sponsorship_manage")
+        self.create_sponsorship()
+        response = self.client.post(
+            url, self.sponsorship_data(sponsor=self.third_member),
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("sponsor_type", response.context["assignment_form"].errors)
+        self.assertEqual(InitiateSponsorship.objects.count(), 1)
+        self.assertFalse(self.audit(AuditLog.Action.ASSIGN).exists())
+
+    def test_end_sponsorship_preserves_history_and_audits(self):
+        record = self.create_sponsorship()
+        url = reverse("organization:sponsorship_manage")
+        self.assertRedirects(self.client.post(url, {
+            "operation": "end", "assignment_id": record.pk,
+        }), url)
+        record.refresh_from_db()
+        self.assertEqual(record.ended_at, self.today)
+        self.assertTrue(InitiateSponsorship.objects.filter(pk=record.pk).exists())
+        audit = self.audit(AuditLog.Action.REMOVE, record.pk).get()
+        self.assertEqual(audit.old_value["ended_at"], None)
+        self.assertEqual(audit.new_value["ended_at"], self.today.isoformat())
+        response = self.client.get(url)
+        self.assertFalse(response.context["current_sponsorships"])
+        self.assertEqual(response.context["sponsorship_history"][0]["id"], record.pk)
+
+    def test_new_sponsor_allowed_after_prior_sponsorship_ended(self):
+        record = self.create_sponsorship(
+            started_at=self.today - timedelta(days=3),
+            ended_at=self.today - timedelta(days=1),
+        )
+        url = reverse("organization:sponsorship_manage")
+        self.assertRedirects(self.client.post(
+            url, self.sponsorship_data(sponsor=self.third_member),
+        ), url)
+        self.assertEqual(InitiateSponsorship.objects.count(), 2)
+        self.assertEqual(InitiateSponsorship.objects.filter(
+            initiate=self.member, sponsor_type="PRIMARY", ended_at__isnull=True,
+        ).count(), 1)
+        self.assertTrue(InitiateSponsorship.objects.filter(pk=record.pk).exists())
+
+    def test_ending_record_twice_returns_404(self):
+        record = self.create_sponsorship(ended_at=self.today)
+        response = self.client.post(reverse("organization:sponsorship_manage"), {
+            "operation": "end", "assignment_id": record.pk,
+        })
+        self.assertEqual(response.status_code, 404)
+        self.assertTrue(InitiateSponsorship.objects.filter(pk=record.pk).exists())
+
+    def test_future_dated_sponsorship_cannot_be_ended_yet(self):
+        record = self.create_sponsorship(
+            started_at=self.today + timedelta(days=5),
+        )
+        url = reverse("organization:sponsorship_manage")
+        self.assertRedirects(self.client.post(url, {
+            "operation": "end", "assignment_id": record.pk,
+        }), url)
+        record.refresh_from_db()
+        self.assertIsNone(record.ended_at)
+        self.assertFalse(self.audit(AuditLog.Action.REMOVE, record.pk).exists())
+
+    def test_invalid_assignments_do_not_create_records_or_audits(self):
+        url = reverse("organization:sponsorship_manage")
+        for key, value in (
+            ("sponsor_type", "NONEXISTENT"),
+            ("sponsor", ""),
+            ("initiate", ""),
+        ):
+            with self.subTest(key=key):
+                data = self.sponsorship_data()
+                data[key] = value
+                response = self.client.post(url, data)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(key, response.context["assignment_form"].errors)
+                self.assertFalse(InitiateSponsorship.objects.exists())
+                self.assertFalse(self.audit(AuditLog.Action.ASSIGN).exists())
+
+    def test_missing_or_invalid_end_identifier_returns_404(self):
+        url = reverse("organization:sponsorship_manage")
+        for assignment_id in ("", "not-a-number", "99999999"):
+            with self.subTest(assignment_id=assignment_id):
+                response = self.client.post(url, {
+                    "operation": "end", "assignment_id": assignment_id,
+                })
+                self.assertEqual(response.status_code, 404)
+
+    def test_unknown_operation_is_forbidden(self):
+        url = reverse("organization:sponsorship_manage")
+        self.assertEqual(self.client.post(url, {"operation": "edit"}).status_code, 403)
+        self.assertEqual(self.client.post(url, {}).status_code, 403)
+
+    def test_view_only_role_can_see_records_but_not_change_them(self):
+        record = self.create_sponsorship()
+        self.grant(self.third_member, "view_initiatesponsorship")
+        self.client.force_login(self.third_member)
+        url = reverse("organization:sponsorship_manage")
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context["can_assign"])
+        self.assertFalse(response.context["can_end"])
+        self.assertContains(response, "Zora Weaver")
+        self.assertEqual(self.client.get(url + "?assignment=create").status_code, 403)
+        self.assertEqual(self.client.post(url, self.sponsorship_data()).status_code, 403)
+        self.assertEqual(self.client.post(url, {
+            "operation": "end", "assignment_id": record.pk,
+        }).status_code, 403)
+
+    def test_add_only_role_can_record_but_not_end(self):
+        self.grant(self.third_member, "add_initiatesponsorship")
+        self.client.force_login(self.third_member)
+        url = reverse("organization:sponsorship_manage")
+        self.assertTrue(self.client.get(url).context["can_assign"])
+        self.assertRedirects(self.client.post(url, self.sponsorship_data()), url)
+        record = InitiateSponsorship.objects.get(initiate=self.member)
+        self.assertEqual(self.client.post(url, {
+            "operation": "end", "assignment_id": record.pk,
+        }).status_code, 403)
+        record.refresh_from_db()
+        self.assertIsNone(record.ended_at)
+
+    def test_change_only_role_can_end_but_not_assign(self):
+        record = self.create_sponsorship()
+        self.grant(self.third_member, "change_initiatesponsorship")
+        self.client.force_login(self.third_member)
+        url = reverse("organization:sponsorship_manage")
+        self.assertFalse(self.client.get(url).context["can_assign"])
+        self.assertEqual(self.client.get(url + "?assignment=create").status_code, 403)
+        self.assertEqual(self.client.post(url, self.sponsorship_data()).status_code, 403)
+        self.assertRedirects(self.client.post(url, {
+            "operation": "end", "assignment_id": record.pk,
+        }), url)
+        record.refresh_from_db()
+        self.assertEqual(record.ended_at, self.today)
+
+    def test_delete_only_role_cannot_access_or_navigate(self):
+        self.grant(self.third_member, "delete_initiatesponsorship")
+        self.client.force_login(self.third_member)
+        self.assertEqual(self.client.get(reverse("organization:index")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("organization:sponsorship_manage")).status_code, 403)
+
+    def test_single_permission_exposes_only_sponsorship_area(self):
+        self.grant(self.third_member, "view_initiatesponsorship")
+        self.client.force_login(self.third_member)
+        response = self.client.get(reverse("organization:index"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [(area["title"], area["url"]) for area in response.context["areas"]],
+            [("Initiate Sponsorships", reverse("organization:sponsorship_manage"))],
+        )
+        admin_index = self.client.get(reverse("administration:index"))
+        self.assertContains(admin_index, "Organization")
+
+    def test_search_initiate_and_sponsor_names(self):
+        self.create_sponsorship()
+        self.create_sponsorship(
+            initiate=self.third_member, sponsor=self.member,
+            sponsor_type="SECONDARY",
+        )
+        url = reverse("organization:sponsorship_manage")
+        response = self.client.get(url, {"search": "astrid"})
+        self.assertEqual(response.context["current_page"].paginator.count, 1)
+        self.assertEqual(response.context["current_sponsorships"][0]["sponsor"], "Astrid Weaver")
+        response = self.client.get(url, {"search": "mira"})
+        self.assertEqual(response.context["current_page"].paginator.count, 1)
+        self.assertEqual(response.context["current_sponsorships"][0]["initiate"], "Mira Fallback")
+
+    def test_sponsor_type_filter_preserves_original_history(self):
+        primary = self.create_sponsorship(ended_at=self.today)
+        secondary = self.create_sponsorship(
+            sponsor=self.third_member, sponsor_type="SECONDARY",
+        )
+        url = reverse("organization:sponsorship_manage")
+        response = self.client.get(url, {"type": "PRIMARY"})
+        self.assertEqual([item["id"] for item in response.context["sponsorship_history"]], [primary.pk])
+        self.assertEqual(response.context["current_sponsorships"], [])
+        response = self.client.get(url, {"type": "SECONDARY"})
+        self.assertEqual([item["id"] for item in response.context["current_sponsorships"]], [secondary.pk])
+        response = self.client.get(url, {"type": "INVALID"})
+        self.assertEqual(response.context["selected_type"], "")
+        self.assertEqual(response.context["current_page"].paginator.count, 1)
+
+    def test_current_and_historical_pagination(self):
+        initiates = [
+            User.objects.create_user(username=f"sponsored_user_{i}", password="test-password")
+            for i in range(26)
+        ]
+        InitiateSponsorship.objects.bulk_create([
+            InitiateSponsorship(
+                initiate=person, sponsor=self.admin,
+                sponsor_type="PRIMARY", started_at=self.today,
+                changed_by=self.admin,
+            ) for person in initiates
+        ])
+        InitiateSponsorship.objects.bulk_create([
+            InitiateSponsorship(
+                initiate=person, sponsor=self.other_member,
+                sponsor_type="SECONDARY", started_at=self.today-timedelta(days=5),
+                ended_at=self.today-timedelta(days=1), changed_by=self.admin,
+            ) for person in initiates
+        ])
+        url = reverse("organization:sponsorship_manage")
+        first = self.client.get(url)
+        self.assertEqual(len(first.context["current_sponsorships"]), 25)
+        self.assertEqual(len(first.context["sponsorship_history"]), 25)
+        self.assertEqual(len(self.client.get(url, {"current_page": 2}).context["current_sponsorships"]), 1)
+        self.assertEqual(len(self.client.get(url, {"history_page": 2}).context["sponsorship_history"]), 1)
+
+    def test_both_selectors_show_community_names_and_usernames(self):
+        form = InitiateSponsorshipForm()
+        for key in ("initiate", "sponsor"):
+            with self.subTest(field=key):
+                labels = [str(label) for value, label in form.fields[key].choices if value]
+                self.assertIn("Astrid Weaver (@org_member_two)", labels)
+                self.assertIn("Zora Weaver (@org_member_one)", labels)
+                self.assertLess(
+                    labels.index("Astrid Weaver (@org_member_two)"),
+                    labels.index("Zora Weaver (@org_member_one)"),
+                )
+
+    def test_audit_failure_rolls_back_new_sponsorship(self):
+        from unittest.mock import patch
+        url = reverse("organization:sponsorship_manage")
+        with patch(
+            "organization.views.record_audit_event",
+            side_effect=RuntimeError("Audit unavailable"),
+        ):
+            with self.assertRaises(RuntimeError):
+                self.client.post(url, self.sponsorship_data())
+        self.assertFalse(InitiateSponsorship.objects.exists())
+
+    def test_audit_failure_rolls_back_end_sponsorship(self):
+        from unittest.mock import patch
+        record = self.create_sponsorship()
+        url = reverse("organization:sponsorship_manage")
+        with patch(
+            "organization.views.record_audit_event",
+            side_effect=RuntimeError("Audit unavailable"),
+        ):
+            with self.assertRaises(RuntimeError):
+                self.client.post(url, {
+                    "operation": "end", "assignment_id": record.pk,
+                })
+        record.refresh_from_db()
+        self.assertIsNone(record.ended_at)
+
+    def test_database_rejects_active_duplicate_sponsor_type(self):
+        self.create_sponsorship()
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                self.create_sponsorship(sponsor=self.third_member)
+
+    def test_database_rejects_self_sponsorship(self):
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                self.create_sponsorship(sponsor=self.member)
+
+

@@ -22,6 +22,7 @@ from .models import (
     OrderRank,
     OrderMembership,
     UserSocialRank,
+    InitiateSponsorship,
 )
 
 
@@ -854,3 +855,64 @@ class GroupMembershipForm(forms.ModelForm):
             )
 
         return values
+
+
+class InitiateSponsorshipForm(forms.ModelForm):
+    class Meta:
+        model = InitiateSponsorship
+        fields = (
+            "initiate",
+            "sponsor",
+            "sponsor_type",
+            "started_at",
+            "notes",
+        )
+        labels = {
+            "initiate": "Initiate",
+            "sponsor": "Sponsor",
+            "sponsor_type": "Sponsor type",
+            "started_at": "Start date",
+        }
+        widgets = {
+            "started_at": forms.DateInput(
+                attrs={"type": "date"},
+                format="%Y-%m-%d",
+            ),
+            "notes": forms.Textarea(attrs={"rows": 2}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        configure_member_choices(self.fields["initiate"])
+        configure_member_choices(self.fields["sponsor"])
+        self.fields["started_at"].initial = timezone.localdate()
+
+    def clean(self):
+        values = super().clean()
+        initiate = values.get("initiate")
+        sponsor = values.get("sponsor")
+        sponsor_type = values.get("sponsor_type")
+
+        if initiate and sponsor and initiate.pk == sponsor.pk:
+            self.add_error(
+                "sponsor",
+                "An initiate cannot sponsor themselves.",
+            )
+
+        if (
+            initiate
+            and sponsor_type
+            and InitiateSponsorship.objects.filter(
+                initiate=initiate,
+                sponsor_type=sponsor_type,
+                ended_at__isnull=True,
+            ).exists()
+        ):
+            self.add_error(
+                "sponsor_type",
+                "This initiate already has an active sponsor of this type. "
+                "End that sponsorship before recording another.",
+            )
+
+        return values
+

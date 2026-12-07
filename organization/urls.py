@@ -22,6 +22,7 @@ urlpatterns = [
     path("orders/", views.order_manage, name="order_manage"),
     path("orders/ranks/", views.order_rank_manage, name="order_rank_manage"),
     path("orders/<int:order_id>/", views.order_detail, name="order_detail"),
+    path("sponsorships/", views.sponsorship_manage, name="sponsorship_manage"),
     path("groups/", views.community_group_manage, name="community_group_manage"),
     path("groups/<int:group_id>/", views.community_group_detail, name="community_group_detail"),
 ]

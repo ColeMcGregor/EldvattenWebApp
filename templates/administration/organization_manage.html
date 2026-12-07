@@ -56,22 +56,22 @@
         <form method="get" action="{{ manage_url }}" class="administration-audit-filter-form">
             <div class="administration-audit-filter-grid">
                 <div class="administration-audit-filter-field">
-                    <label for="organization-search">Search</label>
+                    <label for="organization-search">{{ search_field_label|default:"Search" }}</label>
                     <input
                         id="organization-search"
                         type="search"
                         name="search"
                         value="{{ search }}"
                         maxlength="150"
-                        placeholder="Search by name"
+                        placeholder="{{ search_placeholder|default:'Search by name' }}"
                     >
                 </div>
 
                 {% if status_filters %}
                     <div class="administration-audit-filter-field">
-                        <label for="organization-status">Status</label>
-                        <select id="organization-status" name="status">
-                            <option value="">All statuses</option>
+                        <label for="organization-status">{{ status_filter_label|default:"Status" }}</label>
+                        <select id="organization-status" name="{{ status_filter_name|default:'status' }}">
+                            <option value="">{{ status_filter_default|default:"All statuses" }}</option>
                             {% for option in status_filters %}
                                 <option
                                     value="{{ option.value }}"
@@ -132,6 +132,7 @@
         </section>
     {% endif %}
 
+    {% if not assignments_only %}
     <section class="administration-audit-results" aria-labelledby="organization-records-heading">
         <div class="administration-audit-results-header">
             <h2 id="organization-records-heading">{{ title }}</h2>
@@ -203,14 +204,20 @@
         {% endif %}
     </section>
 
+    {% endif %}
 
     {% if can_view_assignments %}
         <section class="administration-audit-results" aria-labelledby="organization-assignments-heading">
             <div class="administration-audit-results-header">
                 <h2 id="organization-assignments-heading">{{ assignment_title }}s</h2>
+                {% if current_page %}
+                    <span class="administration-audit-results-count">
+                        {{ current_page.paginator.count }} record{{ current_page.paginator.count|pluralize }}
+                    </span>
+                {% endif %}
                 {% if can_assign %}
                     <a class="administration-audit-button" href="{{ manage_url }}?assignment=create#assignment-form">
-                        New Assignment
+                        {{ assignment_create_action|default:"New Assignment" }}
                     </a>
                 {% endif %}
             </div>
@@ -240,21 +247,27 @@
                         </div>
                         {% for field in assignment_form.hidden_fields %}{{ field }}{% endfor %}
                         <div class="administration-audit-filter-actions">
-                            <button class="administration-audit-button" type="submit">Record Assignment</button>
+                            <button class="administration-audit-button" type="submit">{{ assignment_submit_label|default:"Record Assignment" }}</button>
                             <a class="administration-audit-clear-link" href="{{ manage_url }}">Cancel</a>
                         </div>
                     </form>
                 </div>
             {% endif %}
 
-            <h3>Current Assignments</h3>
+            <h3>{{ assignment_current_title|default:"Current Assignments" }}</h3>
             {% if current_assignments %}
                 <div class="administration-audit-table-wrapper">
                     <table class="administration-audit-table">
                         <thead>
                             <tr>
-                                <th scope="col">Member</th>
-                                <th scope="col">Assignment</th>
+                                <th scope="col">{{ assignment_primary_heading|default:"Member" }}</th>
+                                {% if assignment_extra_headers %}
+                                    {% for heading in assignment_extra_headers %}
+                                        <th scope="col">{{ heading }}</th>
+                                    {% endfor %}
+                                {% else %}
+                                    <th scope="col">Assignment</th>
+                                {% endif %}
                                 <th scope="col">Start Date</th>
                                 <th scope="col">Action</th>
                             </tr>
@@ -263,7 +276,13 @@
                             {% for item in current_assignments %}
                                 <tr>
                                     <td>{{ item.name }}</td>
-                                    <td>{{ item.details }}</td>
+                                    {% if assignment_extra_headers %}
+                                        {% for value in item.extra_values %}
+                                            <td>{{ value }}</td>
+                                        {% endfor %}
+                                    {% else %}
+                                        <td>{{ item.details }}</td>
+                                    {% endif %}
                                     <td>{{ item.started_at|date:"M j, Y" }}</td>
                                     <td>
                                         {% if can_end %}
@@ -272,7 +291,7 @@
                                                 <input type="hidden" name="operation" value="end">
                                                 <input type="hidden" name="assignment_id" value="{{ item.id }}">
                                                 <button type="submit" class="administration-audit-button">
-                                                    End Assignment
+                                                    {{ assignment_end_label|default:"End Assignment" }}
                                                 </button>
                                             </form>
                                         {% else %}
@@ -288,14 +307,32 @@
                 <p class="administration-description">No current assignments recorded.</p>
             {% endif %}
 
-            <h3>Assignment History</h3>
+            {% if current_page and current_page.paginator.num_pages > 1 %}
+                <nav class="administration-audit-filter-actions" aria-label="Current assignments pagination">
+                    {% if current_page.has_previous %}
+                        <a href="?current_page={{ current_page.previous_page_number }}{% if filter_query %}&amp;{{ filter_query }}{% endif %}">Previous</a>
+                    {% endif %}
+                    <span>Page {{ current_page.number }} of {{ current_page.paginator.num_pages }}</span>
+                    {% if current_page.has_next %}
+                        <a href="?current_page={{ current_page.next_page_number }}{% if filter_query %}&amp;{{ filter_query }}{% endif %}">Next</a>
+                    {% endif %}
+                </nav>
+            {% endif %}
+
+            <h3>{{ assignment_history_title|default:"Assignment History" }}</h3>
             {% if assignment_history %}
                 <div class="administration-audit-table-wrapper">
                     <table class="administration-audit-table">
                         <thead>
                             <tr>
-                                <th scope="col">Member</th>
-                                <th scope="col">Assignment</th>
+                                <th scope="col">{{ assignment_primary_heading|default:"Member" }}</th>
+                                {% if assignment_extra_headers %}
+                                    {% for heading in assignment_extra_headers %}
+                                        <th scope="col">{{ heading }}</th>
+                                    {% endfor %}
+                                {% else %}
+                                    <th scope="col">Assignment</th>
+                                {% endif %}
                                 <th scope="col">Start Date</th>
                                 <th scope="col">End Date</th>
                             </tr>
@@ -304,7 +341,13 @@
                             {% for item in assignment_history %}
                                 <tr>
                                     <td>{{ item.name }}</td>
-                                    <td>{{ item.details }}</td>
+                                    {% if assignment_extra_headers %}
+                                        {% for value in item.extra_values %}
+                                            <td>{{ value }}</td>
+                                        {% endfor %}
+                                    {% else %}
+                                        <td>{{ item.details }}</td>
+                                    {% endif %}
                                     <td>{{ item.started_at|date:"M j, Y" }}</td>
                                     <td>{{ item.ended_at|date:"M j, Y" }}</td>
                                 </tr>
@@ -315,11 +358,11 @@
                 {% if history_page and history_page.paginator.num_pages > 1 %}
                     <nav class="administration-audit-filter-actions" aria-label="Assignment history pagination">
                         {% if history_page.has_previous %}
-                            <a href="?history_page={{ history_page.previous_page_number }}">Previous</a>
+                            <a href="?history_page={{ history_page.previous_page_number }}{% if filter_query %}&amp;{{ filter_query }}{% endif %}">Previous</a>
                         {% endif %}
                         <span>History page {{ history_page.number }} of {{ history_page.paginator.num_pages }}</span>
                         {% if history_page.has_next %}
-                            <a href="?history_page={{ history_page.next_page_number }}">Next</a>
+                            <a href="?history_page={{ history_page.next_page_number }}{% if filter_query %}&amp;{{ filter_query }}{% endif %}">Next</a>
                         {% endif %}
                     </nav>
                 {% endif %}

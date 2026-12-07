@@ -1,3 +1,4 @@
+
 import json
 from datetime import timedelta
 from types import SimpleNamespace
@@ -190,8 +191,12 @@ class NotificationHTTPTests(NotificationFixture):
     def test_list_contains_only_current_users_notifications(self):
         mine = self.notification()
         self.notification(user=self.other, title="Other user's secret")
+        destination = f"{reverse('my_eldvatten')}?section=notifications"
         response = self.client.get(reverse("notifications:notification_list"))
+        self.assertRedirects(response, destination, fetch_redirect_response=False)
+        response = self.client.get(destination)
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["active_section"], "notifications")
         self.assertIn(mine, response.context["notifications"])
         self.assertEqual(response.context["unread_count"], 1)
         self.assertNotContains(response, "Other user's secret")
@@ -211,7 +216,11 @@ class NotificationHTTPTests(NotificationFixture):
     def test_open_without_target_rejects_external_next(self):
         item = self.notification(target_url="")
         response = self.client.get(reverse("notifications:notification_open", args=[item.pk]), {"next": "https://evil.example/"})
-        self.assertRedirects(response, reverse("notifications:notification_list"))
+        self.assertRedirects(
+            response,
+            reverse("notifications:notification_list"),
+            fetch_redirect_response=False,
+        )
 
     def test_other_users_notification_cannot_be_opened(self):
         item = self.notification(user=self.other)
@@ -223,7 +232,11 @@ class NotificationHTTPTests(NotificationFixture):
     def test_mark_read_requires_post_and_does_not_modify_on_get(self):
         item = self.notification()
         response = self.client.get(reverse("notifications:notification_mark_read", args=[item.pk]))
-        self.assertRedirects(response, reverse("notifications:notification_list"))
+        self.assertRedirects(
+            response,
+            reverse("notifications:notification_list"),
+            fetch_redirect_response=False,
+        )
         item.refresh_from_db()
         self.assertFalse(item.is_read)
 
@@ -248,7 +261,11 @@ class NotificationHTTPTests(NotificationFixture):
         mine = self.notification()
         other = self.notification(user=self.other)
         response = self.client.post(reverse("notifications:notification_mark_all_read"))
-        self.assertRedirects(response, reverse("notifications:notification_list"))
+        self.assertRedirects(
+            response,
+            reverse("notifications:notification_list"),
+            fetch_redirect_response=False,
+        )
         mine.refresh_from_db()
         other.refresh_from_db()
         self.assertTrue(mine.is_read)
@@ -257,7 +274,11 @@ class NotificationHTTPTests(NotificationFixture):
     def test_mark_all_read_get_does_nothing(self):
         mine = self.notification()
         response = self.client.get(reverse("notifications:notification_mark_all_read"))
-        self.assertRedirects(response, reverse("notifications:notification_list"))
+        self.assertRedirects(
+            response,
+            reverse("notifications:notification_list"),
+            fetch_redirect_response=False,
+        )
         mine.refresh_from_db()
         self.assertFalse(mine.is_read)
 
