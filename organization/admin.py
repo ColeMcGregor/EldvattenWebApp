@@ -1,7 +1,8 @@
 from datetime import datetime, time
 
 from django.contrib import admin
-from django.forms.models import model_to_dict
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.utils import timezone
 
 from audit.models import AuditLog
@@ -67,51 +68,70 @@ class AuditedAdmin(admin.ModelAdmin):
         return effective_at
 
     def save_model(self, request, obj, form, change):
-        old_value = None
+        with transaction.atomic():
+            old_value = None
 
-        if change:
-            old_obj = type(obj).objects.get(pk=obj.pk)
-            old_value = self.get_audit_values(old_obj)
+            if change:
+                old_obj = type(obj).objects.select_for_update().get(pk=obj.pk)
+                old_value = self.get_audit_values(old_obj)
 
-        super().save_model(request, obj, form, change)
+            super().save_model(request, obj, form, change)
 
-        record_audit_event(
-            actor=request.user,
-            request=request,
-            action=(
-                AuditLog.Action.UPDATE
-                if change
-                else AuditLog.Action.CREATE
-            ),
-            target_type=obj._meta.verbose_name,
-            target_id=obj.pk,
-            target_label=str(obj),
-            old_value=old_value,
-            new_value=self.get_audit_values(obj),
-            effective_at=self.get_effective_at(obj),
-            source=self.audit_source,
-            method=AuditLog.Method.MANUAL,
-        )
+            record_audit_event(
+                actor=request.user,
+                request=request,
+                action=(
+                    AuditLog.Action.UPDATE
+                    if change
+                    else AuditLog.Action.CREATE
+                ),
+                target_type=obj._meta.verbose_name,
+                target_id=obj.pk,
+                target_label=str(obj),
+                old_value=old_value,
+                new_value=self.get_audit_values(obj),
+                effective_at=self.get_effective_at(obj),
+                source=self.audit_source,
+                method=AuditLog.Method.MANUAL,
+            )
 
     def delete_model(self, request, obj):
-        old_value = self.get_audit_values(obj)
-        target_id = obj.pk
-        target_label = str(obj)
-        target_type = obj._meta.verbose_name
+        with transaction.atomic():
+            old_value = self.get_audit_values(obj)
+            target_id = obj.pk
+            target_label = str(obj)
+            target_type = obj._meta.verbose_name
 
-        super().delete_model(request, obj)
+            super().delete_model(request, obj)
 
-        record_audit_event(
-            actor=request.user,
-            request=request,
-            action=AuditLog.Action.DELETE,
-            target_type=target_type,
-            target_id=target_id,
-            target_label=target_label,
-            old_value=old_value,
-            source=self.audit_source,
-            method=AuditLog.Method.MANUAL,
-        )
+            record_audit_event(
+                actor=request.user,
+                request=request,
+                action=AuditLog.Action.DELETE,
+                target_type=target_type,
+                target_id=target_id,
+                target_label=target_label,
+                old_value=old_value,
+                source=self.audit_source,
+                method=AuditLog.Method.MANUAL,
+            )
+
+    def delete_queryset(self, request, queryset):
+        # Django's bulk delete does not call delete_model for each record.
+        with transaction.atomic():
+            for obj in queryset.order_by("pk").select_for_update(of=("self",)):
+                self.delete_model(request, obj)
+
+
+class HistoricalAssignmentAdmin(AuditedAdmin):
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def delete_model(self, request, obj):
+        raise PermissionDenied("Historical assignments cannot be deleted.")
+
+    def delete_queryset(self, request, queryset):
+        raise PermissionDenied("Historical assignments cannot be deleted.")
 
 
 @admin.register(CitizenshipClass)
@@ -226,7 +246,7 @@ class HouseholdLeadershipTypeAdmin(AuditedAdmin):
 
 
 @admin.register(CitizenshipRecord)
-class CitizenshipRecordAdmin(AuditedAdmin):
+class CitizenshipRecordAdmin(HistoricalAssignmentAdmin):
     list_display = (
         "user",
         "citizenship_class",
@@ -246,7 +266,7 @@ class CitizenshipRecordAdmin(AuditedAdmin):
 
 
 @admin.register(UserSocialRank)
-class UserSocialRankAdmin(AuditedAdmin):
+class UserSocialRankAdmin(HistoricalAssignmentAdmin):
     list_display = (
         "user",
         "social_rank",
@@ -262,7 +282,7 @@ class UserSocialRankAdmin(AuditedAdmin):
 
 
 @admin.register(UserOffice)
-class UserOfficeAdmin(AuditedAdmin):
+class UserOfficeAdmin(HistoricalAssignmentAdmin):
     list_display = (
         "user",
         "office",
@@ -282,7 +302,7 @@ class UserOfficeAdmin(AuditedAdmin):
 
 
 @admin.register(HouseholdMembership)
-class HouseholdMembershipAdmin(AuditedAdmin):
+class HouseholdMembershipAdmin(HistoricalAssignmentAdmin):
     list_display = (
         "user",
         "household",
@@ -298,7 +318,7 @@ class HouseholdMembershipAdmin(AuditedAdmin):
 
 
 @admin.register(HouseholdLeadership)
-class HouseholdLeadershipAdmin(AuditedAdmin):
+class HouseholdLeadershipAdmin(HistoricalAssignmentAdmin):
     list_display = (
         "user",
         "household",
@@ -318,7 +338,7 @@ class HouseholdLeadershipAdmin(AuditedAdmin):
 
 
 @admin.register(GovernanceMembership)
-class GovernanceMembershipAdmin(AuditedAdmin):
+class GovernanceMembershipAdmin(HistoricalAssignmentAdmin):
     list_display = (
         "user",
         "governance_body",
@@ -334,7 +354,7 @@ class GovernanceMembershipAdmin(AuditedAdmin):
 
 
 @admin.register(OrderMembership)
-class OrderMembershipAdmin(AuditedAdmin):
+class OrderMembershipAdmin(HistoricalAssignmentAdmin):
     list_display = (
         "user",
         "order",
@@ -354,7 +374,7 @@ class OrderMembershipAdmin(AuditedAdmin):
 
 
 @admin.register(GroupMembership)
-class GroupMembershipAdmin(AuditedAdmin):
+class GroupMembershipAdmin(HistoricalAssignmentAdmin):
     list_display = (
         "user",
         "community_group",
@@ -370,7 +390,7 @@ class GroupMembershipAdmin(AuditedAdmin):
 
 
 @admin.register(InitiateSponsorship)
-class InitiateSponsorshipAdmin(AuditedAdmin):
+class InitiateSponsorshipAdmin(HistoricalAssignmentAdmin):
     list_display = (
         "initiate",
         "sponsor",
@@ -386,3 +406,4 @@ class InitiateSponsorshipAdmin(AuditedAdmin):
         "sponsor__username",
         "sponsor__display_name",
     )
+s
