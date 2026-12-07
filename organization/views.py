@@ -216,26 +216,25 @@ def chapter_manage(request):
         )
 
         if form.is_valid():
-            saved_chapter = form.save()
+            with transaction.atomic():
+                saved_chapter = form.save()
 
-            record_audit_event(
-                actor=request.user,
-                request=request,
-                action=(
-                    AuditLog.Action.UPDATE
-                    if chapter is not None
-                    else AuditLog.Action.CREATE
-                ),
-                target_type="chapter",
-                target_id=saved_chapter.pk,
-                target_label=saved_chapter.name,
-                old_value=old_value,
-                new_value=chapter_audit_values(
-                    saved_chapter,
-                ),
-                source=AuditLog.Source.WEB_APP,
-                method=AuditLog.Method.MANUAL,
-            )
+                record_audit_event(
+                    actor=request.user,
+                    request=request,
+                    action=(
+                        AuditLog.Action.UPDATE
+                        if chapter is not None
+                        else AuditLog.Action.CREATE
+                    ),
+                    target_type="chapter",
+                    target_id=saved_chapter.pk,
+                    target_label=saved_chapter.name,
+                    old_value=old_value,
+                    new_value=chapter_audit_values(saved_chapter),
+                    source=AuditLog.Source.WEB_APP,
+                    method=AuditLog.Method.MANUAL,
+                )
 
             messages.success(
                 request,
@@ -860,40 +859,58 @@ def household_manage(request):
         show_assignment_form = True
 
         if assignment_form.is_valid():
-            with transaction.atomic():
-                assignment = assignment_form.save(commit=False)
-                assignment.changed_by = request.user
-                assignment.save()
-                record_audit_event(
-                    actor=request.user,
-                    request=request,
-                    action=AuditLog.Action.ASSIGN,
-                    target_type=HouseholdMembership._meta.verbose_name,
-                    target_id=assignment.pk,
-                    target_label=str(assignment),
-                    new_value={
-                        "user_id": assignment.user_id,
-                        "household_id": assignment.household_id,
-                        "started_at": assignment.started_at.isoformat(),
-                        "notes": assignment.notes,
-                    },
-                    source=AuditLog.Source.WEB_APP,
-                    method=AuditLog.Method.MANUAL,
-                )
-
-            messages.success(request, "Household membership recorded.")
-            return redirect(manage_url)
+            assignment = assignment_form.save(commit=False)
+            assignment.changed_by = request.user
+            try:
+                with transaction.atomic():
+                    assignment.save()
+                    record_audit_event(
+                        actor=request.user,
+                        request=request,
+                        action=AuditLog.Action.ASSIGN,
+                        target_type=HouseholdMembership._meta.verbose_name,
+                        target_id=assignment.pk,
+                        target_label=str(assignment),
+                        new_value={
+                            "user_id": assignment.user_id,
+                            "household_id": assignment.household_id,
+                            "started_at": assignment.started_at.isoformat(),
+                            "notes": assignment.notes,
+                        },
+                        source=AuditLog.Source.WEB_APP,
+                        method=AuditLog.Method.MANUAL,
+                    )
+            except IntegrityError:
+                if HouseholdMembership.objects.filter(
+                    user=assignment.user,
+                    household=assignment.household,
+                    ended_at__isnull=True,
+                ).exists():
+                    assignment_form.add_error(
+                        "user",
+                        "This member already belongs to this household.",
+                    )
+                else:
+                    raise
+            else:
+                messages.success(request, "Household membership recorded.")
+                return redirect(manage_url)
 
     elif request.method == "POST" and request.POST.get("operation") == "end":
         if not can_end:
             raise PermissionDenied
+
+        try:
+            assignment_id = int(request.POST.get("assignment_id", ""))
+        except (ValueError, TypeError):
+            raise Http404("Household membership not found.") from None
 
         with transaction.atomic():
             assignment = get_object_or_404(
                 HouseholdMembership.objects.select_for_update().select_related(
                     "user", "household",
                 ),
-                pk=request.POST.get("assignment_id"),
+                pk=assignment_id,
                 ended_at__isnull=True,
             )
             today = timezone.localdate()
@@ -935,23 +952,24 @@ def household_manage(request):
 
         form = HouseholdForm(request.POST, instance=household)
         if form.is_valid():
-            saved_household = form.save()
-            record_audit_event(
-                actor=request.user,
-                request=request,
-                action=(
-                    AuditLog.Action.UPDATE
-                    if household is not None
-                    else AuditLog.Action.CREATE
-                ),
-                target_type="household",
-                target_id=saved_household.pk,
-                target_label=saved_household.name,
-                old_value=old_value,
-                new_value=household_audit_values(saved_household),
-                source=AuditLog.Source.WEB_APP,
-                method=AuditLog.Method.MANUAL,
-            )
+            with transaction.atomic():
+                saved_household = form.save()
+                record_audit_event(
+                    actor=request.user,
+                    request=request,
+                    action=(
+                        AuditLog.Action.UPDATE
+                        if household is not None
+                        else AuditLog.Action.CREATE
+                    ),
+                    target_type="household",
+                    target_id=saved_household.pk,
+                    target_label=saved_household.name,
+                    old_value=old_value,
+                    new_value=household_audit_values(saved_household),
+                    source=AuditLog.Source.WEB_APP,
+                    method=AuditLog.Method.MANUAL,
+                )
             messages.success(
                 request,
                 (
@@ -1278,12 +1296,18 @@ def household_leadership_manage(request):
         "tabs": HOUSEHOLD_TABS,
     }
 
-    # Keep each appointment/definition write and its audit event together.
-    if request.method == "POST":
-        with transaction.atomic():
-            return organization_definition_manage(request, **options)
-
     return organization_definition_manage(request, **options)
+
+
+CURRENT_ASSIGNMENT_UNIQUE_FIELDS = {
+    CitizenshipRecord: ("user",),
+    UserSocialRank: ("user",),
+    UserOffice: ("user", "office", "chapter"),
+    GovernanceMembership: ("user", "governance_body"),
+    OrderMembership: ("user", "order"),
+    GroupMembership: ("user", "community_group"),
+    HouseholdLeadership: ("user", "household", "leadership_type"),
+}
 
 
 # Citizenship classes and social ranks share the same management layout, but
@@ -1355,7 +1379,6 @@ def organization_definition_manage(
         if assignment_form.is_valid():
             assignment = assignment_form.save(commit=False)
             assignment.changed_by = request.user
-            assignment.save()
             audit_values = {
                 "user_id": assignment.user_id,
                 "started_at": assignment.started_at.isoformat(),
@@ -1363,51 +1386,84 @@ def organization_definition_manage(
             }
             for field in assignment_fields:
                 audit_values[f"{field}_id"] = getattr(assignment, f"{field}_id")
-            record_audit_event(
-                actor=request.user,
-                request=request,
-                action=AuditLog.Action.ASSIGN,
-                target_type=assignment_model._meta.verbose_name,
-                target_id=assignment.pk,
-                target_label=str(assignment),
-                new_value=audit_values,
-                source=AuditLog.Source.WEB_APP,
-                method=AuditLog.Method.MANUAL,
-            )
-            messages.success(request, f"{assignment_title} recorded.")
-            return redirect(manage_url)
+
+            try:
+                with transaction.atomic():
+                    assignment.save()
+                    record_audit_event(
+                        actor=request.user,
+                        request=request,
+                        action=AuditLog.Action.ASSIGN,
+                        target_type=assignment_model._meta.verbose_name,
+                        target_id=assignment.pk,
+                        target_label=str(assignment),
+                        new_value=audit_values,
+                        source=AuditLog.Source.WEB_APP,
+                        method=AuditLog.Method.MANUAL,
+                    )
+            except IntegrityError:
+                conflict_fields = {
+                    f"{field}_id": getattr(assignment, f"{field}_id")
+                    for field in CURRENT_ASSIGNMENT_UNIQUE_FIELDS[assignment_model]
+                }
+                if assignment_model.objects.filter(
+                    **conflict_fields,
+                    ended_at__isnull=True,
+                ).exists():
+                    assignment_form.add_error(
+                        "user",
+                        "A current assignment already exists for this member "
+                        "and selection. End it before creating another.",
+                    )
+                else:
+                    raise
+            else:
+                messages.success(request, f"{assignment_title} recorded.")
+                return redirect(manage_url)
 
     elif request.method == "POST" and request.POST.get("operation") == "end":
         if not can_end:
             raise PermissionDenied
-        assignment = get_object_or_404(
-            assignment_model.objects.select_related("user"),
-            pk=request.POST.get("assignment_id"),
-            ended_at__isnull=True,
-        )
-        today = timezone.localdate()
-        if assignment.started_at > today:
-            messages.error(
-                request,
-                "Cannot end a future-dated assignment. Correct its start date first.",
+        try:
+            assignment_id = int(request.POST.get("assignment_id", ""))
+        except (ValueError, TypeError):
+            raise Http404("Assignment not found.") from None
+
+        with transaction.atomic():
+            assignment = get_object_or_404(
+                assignment_model.objects.select_for_update().select_related("user"),
+                pk=assignment_id,
+                ended_at__isnull=True,
             )
-        else:
-            assignment.ended_at = today
-            assignment.changed_by = request.user
-            assignment.save(update_fields=["ended_at", "changed_by", "updated_at"])
-            record_audit_event(
-                actor=request.user,
-                request=request,
-                action=AuditLog.Action.REMOVE,
-                target_type=assignment_model._meta.verbose_name,
-                target_id=assignment.pk,
-                target_label=str(assignment),
-                old_value={"ended_at": None},
-                new_value={"ended_at": today.isoformat()},
-                source=AuditLog.Source.WEB_APP,
-                method=AuditLog.Method.MANUAL,
-            )
-            messages.success(request, f"{assignment_title} ended. The history was preserved.")
+            today = timezone.localdate()
+            if assignment.started_at > today:
+                messages.error(
+                    request,
+                    "Cannot end a future-dated assignment. "
+                    "Correct its start date first.",
+                )
+            else:
+                assignment.ended_at = today
+                assignment.changed_by = request.user
+                assignment.save(
+                    update_fields=["ended_at", "changed_by", "updated_at"]
+                )
+                record_audit_event(
+                    actor=request.user,
+                    request=request,
+                    action=AuditLog.Action.REMOVE,
+                    target_type=assignment_model._meta.verbose_name,
+                    target_id=assignment.pk,
+                    target_label=str(assignment),
+                    old_value={"ended_at": None},
+                    new_value={"ended_at": today.isoformat()},
+                    source=AuditLog.Source.WEB_APP,
+                    method=AuditLog.Method.MANUAL,
+                )
+                messages.success(
+                    request,
+                    f"{assignment_title} ended. The history was preserved.",
+                )
         return redirect(manage_url)
 
     elif request.method == "POST":
@@ -1415,24 +1471,32 @@ def organization_definition_manage(
             raise PermissionDenied
         form = form_class(request.POST, instance=instance)
         if form.is_valid():
-            saved = form.save()
-            record_audit_event(
-                actor=request.user,
-                request=request,
-                action=AuditLog.Action.UPDATE if instance is not None else AuditLog.Action.CREATE,
-                target_type=model._meta.verbose_name,
-                target_id=saved.pk,
-                target_label=saved.name,
-                old_value=old_values,
-                new_value={
-                    "name": saved.name,
-                    "description": saved.description,
-                    "is_assignable": saved.is_assignable,
-                    **{field: getattr(saved, field) for field in extra_definition_fields},
-                },
-                source=AuditLog.Source.WEB_APP,
-                method=AuditLog.Method.MANUAL,
-            )
+            with transaction.atomic():
+                saved = form.save()
+                record_audit_event(
+                    actor=request.user,
+                    request=request,
+                    action=(
+                        AuditLog.Action.UPDATE
+                        if instance is not None
+                        else AuditLog.Action.CREATE
+                    ),
+                    target_type=model._meta.verbose_name,
+                    target_id=saved.pk,
+                    target_label=saved.name,
+                    old_value=old_values,
+                    new_value={
+                        "name": saved.name,
+                        "description": saved.description,
+                        "is_assignable": saved.is_assignable,
+                        **{
+                            field: getattr(saved, field)
+                            for field in extra_definition_fields
+                        },
+                    },
+                    source=AuditLog.Source.WEB_APP,
+                    method=AuditLog.Method.MANUAL,
+                )
             messages.success(
                 request,
                 f"{singular_title} {'updated' if instance is not None else 'created'} successfully.",
@@ -1787,26 +1851,28 @@ def order_rank_manage(request):
             raise PermissionDenied
         form = OrderRankForm(request.POST, instance=instance)
         if form.is_valid():
-            saved = form.save()
-            record_audit_event(
-                actor=request.user,
-                request=request,
-                action=(
-                    AuditLog.Action.UPDATE if instance is not None
-                    else AuditLog.Action.CREATE
-                ),
-                target_type="Order rank",
-                target_id=saved.pk,
-                target_label=saved.name,
-                old_value=old_values,
-                new_value={
-                    "name": saved.name,
-                    "rank_order": saved.rank_order,
-                    "is_assignable": saved.is_assignable,
-                },
-                source=AuditLog.Source.WEB_APP,
-                method=AuditLog.Method.MANUAL,
-            )
+            with transaction.atomic():
+                saved = form.save()
+                record_audit_event(
+                    actor=request.user,
+                    request=request,
+                    action=(
+                        AuditLog.Action.UPDATE
+                        if instance is not None
+                        else AuditLog.Action.CREATE
+                    ),
+                    target_type="Order rank",
+                    target_id=saved.pk,
+                    target_label=saved.name,
+                    old_value=old_values,
+                    new_value={
+                        "name": saved.name,
+                        "rank_order": saved.rank_order,
+                        "is_assignable": saved.is_assignable,
+                    },
+                    source=AuditLog.Source.WEB_APP,
+                    method=AuditLog.Method.MANUAL,
+                )
             messages.success(request, "Order rank saved successfully.")
             return redirect(manage_url)
     elif form_mode:

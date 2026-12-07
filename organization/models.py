@@ -176,6 +176,16 @@ class HouseholdLeadershipType(models.Model):
         return self.name
 
 
+def assignment_date_constraint(name):
+    return models.CheckConstraint(
+        condition=(
+            Q(ended_at__isnull=True)
+            | Q(ended_at__gte=F("started_at"))
+        ),
+        name=name,
+    )
+
+
 class HistoricalAssignment(models.Model):
     started_at = models.DateField()
     ended_at = models.DateField(blank=True, null=True)
@@ -190,6 +200,18 @@ class HistoricalAssignment(models.Model):
 
     class Meta:
         abstract = True
+
+    def clean(self):
+        super().clean()
+
+        if (
+            self.started_at is not None
+            and self.ended_at is not None
+            and self.ended_at < self.started_at
+        ):
+            raise ValidationError({
+                "ended_at": "The end date cannot be before the start date.",
+            })
 
 
 class CitizenshipRecord(HistoricalAssignment):
@@ -216,6 +238,7 @@ class CitizenshipRecord(HistoricalAssignment):
                 condition=Q(ended_at__isnull=True),
                 name="one_current_citizenship_per_user",
             ),
+            assignment_date_constraint("valid_citizenship_record_dates"),
         ]
 
     def __str__(self):
@@ -245,6 +268,7 @@ class UserSocialRank(HistoricalAssignment):
                 condition=Q(ended_at__isnull=True),
                 name="one_current_social_rank_per_user",
             ),
+            assignment_date_constraint("valid_user_social_rank_dates"),
         ]
 
     def __str__(self):
@@ -275,6 +299,7 @@ class UserOffice(HistoricalAssignment):
                 condition=Q(ended_at__isnull=True),
                 name="unique_current_user_office",
             ),
+            assignment_date_constraint("valid_user_office_dates"),
         ]
 
     def __str__(self):
@@ -304,6 +329,7 @@ class HouseholdMembership(HistoricalAssignment):
                 condition=Q(ended_at__isnull=True),
                 name="unique_current_household_membership",
             ),
+            assignment_date_constraint("valid_household_membership_dates"),
         ]
 
     def __str__(self):
@@ -338,6 +364,7 @@ class HouseholdLeadership(HistoricalAssignment):
                 condition=Q(ended_at__isnull=True),
                 name="unique_current_household_leadership",
             ),
+            assignment_date_constraint("valid_household_leadership_dates"),
         ]
 
     def __str__(self):
@@ -367,6 +394,7 @@ class GovernanceMembership(HistoricalAssignment):
                 condition=Q(ended_at__isnull=True),
                 name="unique_current_governance_membership",
             ),
+            assignment_date_constraint("valid_governance_membership_dates"),
         ]
 
     def __str__(self):
@@ -399,6 +427,7 @@ class OrderMembership(HistoricalAssignment):
                 condition=Q(ended_at__isnull=True),
                 name="unique_current_order_membership",
             ),
+            assignment_date_constraint("valid_order_membership_dates"),
         ]
 
     def clean(self):
@@ -455,6 +484,7 @@ class GroupMembership(HistoricalAssignment):
                 condition=Q(ended_at__isnull=True),
                 name="unique_current_group_membership",
             ),
+            assignment_date_constraint("valid_group_membership_dates"),
         ]
 
     def __str__(self):
@@ -499,6 +529,7 @@ class InitiateSponsorship(HistoricalAssignment):
                 ),
                 name="one_current_sponsor_per_type",
             ),
+            assignment_date_constraint("valid_initiate_sponsorship_dates"),
         ]
 
     def __str__(self):

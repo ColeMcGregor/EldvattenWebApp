@@ -1804,6 +1804,172 @@ class OrganizationModelConstraintTests(OrganizationFixtures):
             ranked.full_clean()
 
 
+class HistoricalAssignmentDateIntegrityTests(OrganizationFixtures):
+    def assignment_cases(self):
+        return (
+            (
+                CitizenshipRecord,
+                {
+                    "user": self.member,
+                    "citizenship_class": self.citizenship,
+                    "chapter": self.chapter,
+                },
+            ),
+            (
+                UserSocialRank,
+                {"user": self.member, "social_rank": self.social_rank},
+            ),
+            (
+                UserOffice,
+                {
+                    "user": self.member,
+                    "office": self.office,
+                    "chapter": self.chapter,
+                },
+            ),
+            (
+                HouseholdMembership,
+                {"user": self.member, "household": self.household},
+            ),
+            (
+                HouseholdLeadership,
+                {
+                    "user": self.member,
+                    "household": self.household,
+                    "leadership_type": self.leadership_type,
+                },
+            ),
+            (
+                GovernanceMembership,
+                {"user": self.member, "governance_body": self.governance},
+            ),
+            (
+                OrderMembership,
+                {"user": self.member, "order": self.unranked_order},
+            ),
+            (
+                GroupMembership,
+                {"user": self.member, "community_group": self.group},
+            ),
+            (
+                InitiateSponsorship,
+                {
+                    "initiate": self.member,
+                    "sponsor": self.other_member,
+                    "sponsor_type": InitiateSponsorship.SponsorType.PRIMARY,
+                },
+            ),
+        )
+
+    def test_ongoing_assignments_allow_empty_end_dates(self):
+        for model, fields in self.assignment_cases():
+            with self.subTest(model=model.__name__):
+                assignment = model(
+                    **fields,
+                    started_at=self.today,
+                    changed_by=self.admin,
+                )
+                assignment.full_clean()
+                assignment.save()
+                self.assertIsNone(assignment.ended_at)
+
+    def test_same_day_end_dates_are_valid(self):
+        for model, fields in self.assignment_cases():
+            with self.subTest(model=model.__name__):
+                assignment = model(
+                    **fields,
+                    started_at=self.today,
+                    ended_at=self.today,
+                    changed_by=self.admin,
+                )
+                assignment.full_clean()
+                assignment.save()
+                self.assertEqual(assignment.ended_at, assignment.started_at)
+
+    def test_future_dated_assignments_remain_valid(self):
+        future = self.today + timedelta(days=7)
+        for model, fields in self.assignment_cases():
+            with self.subTest(model=model.__name__):
+                assignment = model(
+                    **fields,
+                    started_at=future,
+                    changed_by=self.admin,
+                )
+                assignment.full_clean()
+                assignment.save()
+                self.assertEqual(assignment.started_at, future)
+
+    def test_invalid_date_ranges_fail_model_validation(self):
+        from django.core.exceptions import ValidationError
+
+        for model, fields in self.assignment_cases():
+            with self.subTest(model=model.__name__):
+                assignment = model(
+                    **fields,
+                    started_at=self.today,
+                    ended_at=self.today - timedelta(days=1),
+                    changed_by=self.admin,
+                )
+                with self.assertRaises(ValidationError) as context:
+                    assignment.full_clean()
+                self.assertIn("ended_at", context.exception.message_dict)
+                self.assertFalse(model.objects.filter(**fields).exists())
+
+    def test_invalid_date_ranges_fail_database_constraints(self):
+        for model, fields in self.assignment_cases():
+            with self.subTest(model=model.__name__):
+                with self.assertRaises(IntegrityError):
+                    with transaction.atomic():
+                        model.objects.create(
+                            **fields,
+                            started_at=self.today,
+                            ended_at=self.today - timedelta(days=1),
+                            changed_by=self.admin,
+                        )
+                self.assertFalse(model.objects.filter(**fields).exists())
+
+    def test_invalid_date_updates_fail_database_constraints(self):
+        for model, fields in self.assignment_cases():
+            with self.subTest(model=model.__name__):
+                assignment = model.objects.create(
+                    **fields,
+                    started_at=self.today,
+                    ended_at=self.today + timedelta(days=1),
+                    changed_by=self.admin,
+                )
+                with self.assertRaises(IntegrityError):
+                    with transaction.atomic():
+                        model.objects.filter(pk=assignment.pk).update(
+                            ended_at=self.today - timedelta(days=1),
+                        )
+                assignment.refresh_from_db()
+                self.assertEqual(
+                    assignment.ended_at,
+                    self.today + timedelta(days=1),
+                )
+
+    def test_invalid_dates_are_rejected_by_django_model_forms(self):
+        from django.forms import modelform_factory
+
+        for model, fields in self.assignment_cases():
+            with self.subTest(model=model.__name__):
+                form_class = modelform_factory(model, fields="__all__")
+                data = {
+                    name: value.pk if hasattr(value, "pk") else value
+                    for name, value in fields.items()
+                }
+                data.update({
+                    "started_at": self.today.isoformat(),
+                    "ended_at": (
+                        self.today - timedelta(days=1)
+                    ).isoformat(),
+                    "changed_by": self.admin.pk,
+                })
+                form = form_class(data=data)
+                self.assertFalse(form.is_valid())
+                self.assertIn("ended_at", form.errors)
+
+
 class SponsorshipManagementTests(OrganizationFixtures):
     def sponsorship_data(
         self, *, initiate=None, sponsor=None, sponsor_type="PRIMARY",
