@@ -406,4 +406,3 @@ class InitiateSponsorshipAdmin(HistoricalAssignmentAdmin):
         "sponsor__username",
         "sponsor__display_name",
     )
-s
