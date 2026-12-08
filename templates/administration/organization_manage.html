@@ -1,18 +1,12 @@
-
 {% extends "app/base_desktop.html" %}
 
-{% block title %}
-    {{ title }} | Organization | EldVatten
-{% endblock %}
-
+{% block title %}{{ title }} | Organization | EldVatten{% endblock %}
 {% block nav_administration %}active{% endblock %}
 {% block app_shell_class %}app-two-column{% endblock %}
 {% block app_right_rail %}{% endblock %}
 
 {% block app_content %}
-
-<div class="administration-page administration-audit-page">
-
+<div class="administration-page administration-audit-page organization-registry-page">
     <nav class="administration-breadcrumb" aria-label="Breadcrumb">
         <a href="{% url 'administration:index' %}">Administration</a>
         <span aria-hidden="true">/</span>
@@ -21,363 +15,285 @@
         <span aria-current="page">{{ title }}</span>
     </nav>
 
-    <header class="administration-header">
-        <h1 class="section-heading">{{ title }}</h1>
-        {% if description %}
-            <p class="administration-description">{{ description }}</p>
+    <header class="organization-registry-heading">
+        <div>
+            <p class="organization-registry-kicker">Organization management</p>
+            <h1 class="section-heading">{{ title }}</h1>
+            {% if description %}
+                <p class="administration-description">{{ description }}</p>
+            {% endif %}
+        </div>
+        {% if can_add and not assignments_only %}
+            <a class="administration-audit-button organization-registry-primary" href="{{ create_url }}#organization-form">
+                Add {{ singular_title }}
+            </a>
+        {% elif assignments_only and can_assign %}
+            <a class="administration-audit-button organization-registry-primary" href="{{ manage_url }}?assignment=create#assignment-form">
+                {{ assignment_create_action|default:"New Sponsorship" }}
+            </a>
         {% endif %}
     </header>
 
     {% if messages %}
-        <div class="administration-audit-results" role="status">
-            {% for message in messages %}
-                <p>{{ message }}</p>
-            {% endfor %}
+        <div class="organization-registry-messages" role="status">
+            {% for message in messages %}<p>{{ message }}</p>{% endfor %}
         </div>
     {% endif %}
 
-    {% if tabs %}
-        <nav class="administration-audit-filter-actions" aria-label="{{ title }} sections">
+    {% if tabs|length > 1 %}
+        <nav class="organization-registry-tabs" aria-label="{{ title }} sections">
             {% for tab in tabs %}
-                <a
-                    href="{{ tab.url }}"
-                    class="administration-audit-button"
-                    {% if tab.active %}aria-current="page"{% endif %}
-                >
+                <a href="{{ tab.url }}" {% if tab.active %}aria-current="page"{% endif %}>
                     {{ tab.title }}
                 </a>
             {% endfor %}
         </nav>
     {% endif %}
 
-    <section class="administration-audit-filters" aria-labelledby="organization-filter-heading">
-        <h2 id="organization-filter-heading">Find {{ title }}</h2>
-
-        <form method="get" action="{{ manage_url }}" class="administration-audit-filter-form">
-            <div class="administration-audit-filter-grid">
-                <div class="administration-audit-filter-field">
-                    <label for="organization-search">{{ search_field_label|default:"Search" }}</label>
-                    <input
-                        id="organization-search"
-                        type="search"
-                        name="search"
-                        value="{{ search }}"
-                        maxlength="150"
-                        placeholder="{{ search_placeholder|default:'Search by name' }}"
-                    >
+    <section class="organization-registry-search" aria-labelledby="organization-filter-heading">
+        <h2 id="organization-filter-heading" class="organization-registry-visually-hidden">Find {{ title }}</h2>
+        <form method="get" action="{{ manage_url }}" class="organization-registry-search-form" role="search">
+            <div class="administration-audit-filter-field">
+                <label for="organization-search">{{ search_field_label|default:"Search" }}</label>
+                <input
+                    id="organization-search"
+                    type="search"
+                    name="search"
+                    value="{{ search }}"
+                    maxlength="150"
+                    placeholder="{{ search_placeholder|default:'Search by name' }}"
+                >
+            </div>
+            {% if status_filters %}
+                <div class="administration-audit-filter-field organization-registry-status-filter">
+                    <label for="organization-status">{{ status_filter_label|default:"Status" }}</label>
+                    <select id="organization-status" name="{{ status_filter_name|default:'status' }}">
+                        <option value="">{{ status_filter_default|default:"All statuses" }}</option>
+                        {% for option in status_filters %}
+                            <option value="{{ option.value }}" {% if option.selected %}selected{% endif %}>{{ option.label }}</option>
+                        {% endfor %}
+                    </select>
                 </div>
-
-                {% if status_filters %}
-                    <div class="administration-audit-filter-field">
-                        <label for="organization-status">{{ status_filter_label|default:"Status" }}</label>
-                        <select id="organization-status" name="{{ status_filter_name|default:'status' }}">
-                            <option value="">{{ status_filter_default|default:"All statuses" }}</option>
-                            {% for option in status_filters %}
-                                <option
-                                    value="{{ option.value }}"
-                                    {% if option.selected %}selected{% endif %}
-                                >
-                                    {{ option.label }}
-                                </option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                {% endif %}
-            </div>
-
-            <div class="administration-audit-filter-actions">
-                <button type="submit" class="administration-audit-button">Search</button>
-                <a href="{{ manage_url }}" class="administration-audit-clear-link">Clear Filters</a>
-            </div>
+            {% endif %}
+            <button class="administration-audit-button" type="submit">Search</button>
+            <a href="{{ manage_url }}" class="administration-audit-clear-link organization-registry-clear">Clear</a>
         </form>
     </section>
 
-    {% if form and form_mode %}
-        <section class="administration-audit-filters" aria-labelledby="organization-form-heading" id="organization-form">
-            <h2 id="organization-form-heading">
-                {% if form_mode == "edit" %}Edit{% else %}Create{% endif %} {{ singular_title }}
-            </h2>
-
-            <form method="post" action="{{ form_action }}" class="administration-audit-filter-form">
-                {% csrf_token %}
-
-                {% if form.non_field_errors %}
-                    <div class="form-errors" role="alert">{{ form.non_field_errors }}</div>
-                {% endif %}
-
-                <div class="administration-audit-filter-grid">
-                    {% for field in form.visible_fields %}
-                        <div class="administration-audit-filter-field">
-                            {{ field.label_tag }}
-                            {{ field }}
-                            {% if field.help_text %}
-                                <p class="administration-audit-secondary">{{ field.help_text }}</p>
-                            {% endif %}
-                            {% if field.errors %}
-                                <div class="form-errors" role="alert">{{ field.errors }}</div>
-                            {% endif %}
-                        </div>
-                    {% endfor %}
-                </div>
-
-                {% for field in form.hidden_fields %}{{ field }}{% endfor %}
-
-                <div class="administration-audit-filter-actions">
-                    <button type="submit" class="administration-audit-button">
-                        {% if form_mode == "edit" %}Save Changes{% else %}Create {{ singular_title }}{% endif %}
-                    </button>
-                    <a href="{{ manage_url }}" class="administration-audit-clear-link">Cancel</a>
-                </div>
-            </form>
-        </section>
-    {% endif %}
-
-    {% if not assignments_only %}
-    <section class="administration-audit-results" aria-labelledby="organization-records-heading">
-        <div class="administration-audit-results-header">
-            <h2 id="organization-records-heading">{{ title }}</h2>
-
-            {% if page %}
-                <span class="administration-audit-results-count">
-                    {{ page.paginator.count }} record{{ page.paginator.count|pluralize }}
-                </span>
-            {% endif %}
-
-            {% if can_add and not form_mode %}
-                <a class="administration-audit-button" href="{{ create_url }}#organization-form">
-                    Add {{ singular_title }}
-                </a>
-            {% endif %}
-        </div>
-
-        {% if records %}
-            <div class="administration-audit-table-wrapper">
-                <table class="administration-audit-table">
+    <div class="organization-registry-layout">
+        <section class="organization-registry-register" aria-labelledby="{% if assignments_only %}organization-initiates-heading{% else %}organization-records-heading{% endif %}">
+            <div class="organization-registry-panel-header">
+                <h2 id="{% if assignments_only %}organization-initiates-heading{% else %}organization-records-heading{% endif %}">
+                    {% if assignments_only %}Initiates{% else %}{{ singular_title }} register{% endif %}
+                </h2>
+                <span class="organization-registry-count">{{ registry.count }} record{{ registry.count|pluralize }}</span>
+            </div>
+            <div class="administration-audit-table-wrapper organization-registry-table-scroller">
+                <table class="administration-audit-table organization-registry-table">
                     <thead>
                         <tr>
-                            <th scope="col">Name</th>
+                            <th scope="col">{% if assignments_only %}Initiate{% else %}{{ singular_title }}{% endif %}</th>
+                            {% if registry.show_count %}<th scope="col">Current</th>{% endif %}
                             <th scope="col">Status</th>
-                            <th scope="col">Description</th>
-                            <th scope="col">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
-                        {% for row in records %}
-                            <tr>
-                                <td>
-                                    <span class="administration-audit-target">{{ row.name }}</span>
-                                </td>
-                                <td>{{ row.status_label|default:"—" }}</td>
-                                <td>{{ row.description|default:"—"|truncatechars:140 }}</td>
-                                <td>
-                                    {% if row.detail_url %}
-                                        <a href="{{ row.detail_url }}">View</a>
-                                    {% endif %}
-                                    {% if row.can_edit and row.edit_url %}
-                                        <a href="{{ row.edit_url }}#organization-form">Edit</a>
-                                    {% endif %}
-                                    {% if not row.detail_url and not row.can_edit %}
-                                        —
-                                    {% endif %}
-                                </td>
+                        {% for row in registry.items %}
+                            <tr class="{% if row.selected %}organization-registry-row-selected{% endif %}">
+                                <th scope="row">
+                                    <a href="{{ row.url }}#organization-inspector"
+                                       class="organization-registry-select-link"
+                                       {% if row.selected %}aria-current="true"{% endif %}>
+                                        {{ row.name }}
+                                    </a>
+                                </th>
+                                {% if registry.show_count %}
+                                    <td class="organization-registry-number">{{ row.count|default_if_none:"0" }}</td>
+                                {% endif %}
+                                <td><span class="organization-registry-status">{{ row.status|default:"—" }}</span></td>
                             </tr>
+                        {% empty %}
+                            <tr><td colspan="3" class="organization-registry-empty">No matching records found.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
-        {% else %}
-            <div class="administration-empty-state">
-                <p>No matching records found.</p>
-            </div>
-        {% endif %}
+            {% if registry.page.paginator.num_pages > 1 %}
+                <nav class="organization-registry-pagination" aria-label="Register pagination">
+                    {% if registry.previous %}<a href="{{ registry.previous }}">Previous</a>{% endif %}
+                    <span>{{ registry.page_label }}</span>
+                    {% if registry.next %}<a href="{{ registry.next }}">Next</a>{% endif %}
+                </nav>
+            {% endif %}
+            <p class="organization-registry-hint">Select a record to inspect its details.</p>
+        </section>
 
-        {% if page and page.paginator.num_pages > 1 %}
-            <nav class="administration-audit-filter-actions" aria-label="Results pagination">
-                {% if page.has_previous %}
-                    <a href="?page={{ page.previous_page_number }}{% if filter_query %}&amp;{{ filter_query }}{% endif %}">Previous</a>
-                {% endif %}
-                <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
-                {% if page.has_next %}
-                    <a href="?page={{ page.next_page_number }}{% if filter_query %}&amp;{{ filter_query }}{% endif %}">Next</a>
-                {% endif %}
-            </nav>
-        {% endif %}
-    </section>
+        <section class="organization-registry-inspector" id="organization-inspector" aria-labelledby="organization-inspector-heading">
+            {% if inspector %}
+                <div class="organization-registry-inspector-header">
+                    <p class="organization-registry-kicker">Selected {% if assignments_only %}initiate{% else %}{{ singular_title|lower }}{% endif %}</p>
+                    <h2 id="organization-inspector-heading">{{ inspector.name }}</h2>
+                    {% if inspector.description %}
+                        <p class="organization-registry-inspector-description">{{ inspector.description }}</p>
+                    {% endif %}
+                    {% if inspector.facts %}
+                        <dl class="organization-registry-facts">
+                            {% for fact in inspector.facts %}
+                                <div><dt>{{ fact.label }}</dt><dd>{{ fact.value }}</dd></div>
+                            {% endfor %}
+                        </dl>
+                    {% endif %}
+                    <div class="organization-registry-actions">
+                        {% if can_assign and inspector.can_accept %}
+                            <a class="administration-audit-button" href="{{ inspector.assign_url }}">
+                                {{ assignment_create_action|default:"New Assignment" }}
+                            </a>
+                        {% endif %}
+                        {% if can_edit and not assignments_only %}
+                            <a href="{{ inspector.edit_url }}" class="organization-registry-secondary-button">Edit</a>
+                        {% endif %}
+                        {% if inspector.detail_url %}
+                            <a href="{{ inspector.detail_url }}" class="organization-registry-secondary-button">Full Details</a>
+                        {% endif %}
+                    </div>
+                </div>
+            {% else %}
+                <div class="organization-registry-inspector-header">
+                    <p class="organization-registry-kicker">Inspector</p>
+                    <h2 id="organization-inspector-heading">No record selected</h2>
+                    <p class="organization-registry-inspector-description">Choose a record in the register to view its information.</p>
+                </div>
+            {% endif %}
 
-    {% endif %}
-
-    {% if can_view_assignments %}
-        <section class="administration-audit-results" aria-labelledby="organization-assignments-heading">
-            <div class="administration-audit-results-header">
-                <h2 id="organization-assignments-heading">{{ assignment_title }}s</h2>
-                {% if current_page %}
-                    <span class="administration-audit-results-count">
-                        {{ current_page.paginator.count }} record{{ current_page.paginator.count|pluralize }}
-                    </span>
-                {% endif %}
-                {% if can_assign %}
-                    <a class="administration-audit-button" href="{{ manage_url }}?assignment=create#assignment-form">
-                        {{ assignment_create_action|default:"New Assignment" }}
-                    </a>
-                {% endif %}
-            </div>
+            {% if form and form_mode %}
+                <section class="organization-registry-editor" id="organization-form" aria-labelledby="organization-form-heading">
+                    <h3 id="organization-form-heading">{% if form_mode == 'edit' %}Edit{% else %}Create{% endif %} {{ singular_title }}</h3>
+                    <form method="post" action="{{ registry_form_action }}#organization-form" class="administration-audit-filter-form">
+                        {% csrf_token %}
+                        {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+                        <div class="organization-registry-form-fields">
+                            {% for field in form.visible_fields %}
+                                <div class="administration-audit-filter-field">
+                                    {{ field.label_tag }}
+                                    {{ field }}
+                                    {% if field.help_text %}<p class="administration-audit-secondary">{{ field.help_text }}</p>{% endif %}
+                                    {% if field.errors %}<div class="form-errors" role="alert">{{ field.errors }}</div>{% endif %}
+                                </div>
+                            {% endfor %}
+                        </div>
+                        {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+                        <div class="organization-registry-form-actions">
+                            <button type="submit" class="administration-audit-button">{% if form_mode == 'edit' %}Save Changes{% else %}Create {{ singular_title }}{% endif %}</button>
+                            <a href="{% if inspector %}{{ inspector.selected_url }}{% else %}{{ manage_url }}{% endif %}" class="administration-audit-clear-link">Cancel</a>
+                        </div>
+                    </form>
+                </section>
+            {% endif %}
 
             {% if show_assignment_form and assignment_form %}
-                <div class="administration-audit-filters" id="assignment-form">
-                    <h3>Record {{ assignment_title }}</h3>
-                    <form method="post" action="{{ manage_url }}?assignment=create#assignment-form" class="administration-audit-filter-form">
+                <section class="organization-registry-editor" id="assignment-form" aria-labelledby="assignment-form-heading">
+                    <h3 id="assignment-form-heading">{{ assignment_form_title|default:"Record Assignment" }}</h3>
+                    <form method="post" action="{{ registry_assignment_form_action }}#assignment-form" class="administration-audit-filter-form">
                         {% csrf_token %}
                         <input type="hidden" name="operation" value="assign">
-                        {% if assignment_form.non_field_errors %}
-                            <div class="form-errors" role="alert">{{ assignment_form.non_field_errors }}</div>
-                        {% endif %}
-                        <div class="administration-audit-filter-grid">
+                        {% if assignment_form.non_field_errors %}<div class="form-errors" role="alert">{{ assignment_form.non_field_errors }}</div>{% endif %}
+                        <div class="organization-registry-form-fields">
                             {% for field in assignment_form.visible_fields %}
                                 <div class="administration-audit-filter-field">
                                     {{ field.label_tag }}
                                     {{ field }}
-                                    {% if field.help_text %}
-                                        <p class="administration-audit-secondary">{{ field.help_text }}</p>
-                                    {% endif %}
-                                    {% if field.errors %}
-                                        <div class="form-errors" role="alert">{{ field.errors }}</div>
-                                    {% endif %}
+                                    {% if field.help_text %}<p class="administration-audit-secondary">{{ field.help_text }}</p>{% endif %}
+                                    {% if field.errors %}<div class="form-errors" role="alert">{{ field.errors }}</div>{% endif %}
                                 </div>
                             {% endfor %}
                         </div>
                         {% for field in assignment_form.hidden_fields %}{{ field }}{% endfor %}
-                        <div class="administration-audit-filter-actions">
-                            <button class="administration-audit-button" type="submit">{{ assignment_submit_label|default:"Record Assignment" }}</button>
-                            <a class="administration-audit-clear-link" href="{{ manage_url }}">Cancel</a>
+                        <div class="organization-registry-form-actions">
+                            <button type="submit" class="administration-audit-button">{{ assignment_submit_label|default:"Record Assignment" }}</button>
+                            <a href="{% if inspector %}{{ inspector.selected_url }}{% else %}{{ manage_url }}{% endif %}" class="administration-audit-clear-link">Cancel</a>
                         </div>
                     </form>
-                </div>
+                </section>
             {% endif %}
 
-            <h3>{{ assignment_current_title|default:"Current Assignments" }}</h3>
-            {% if current_assignments %}
-                <div class="administration-audit-table-wrapper">
-                    <table class="administration-audit-table">
-                        <thead>
-                            <tr>
-                                <th scope="col">{{ assignment_primary_heading|default:"Member" }}</th>
-                                {% if assignment_extra_headers %}
-                                    {% for heading in assignment_extra_headers %}
-                                        <th scope="col">{{ heading }}</th>
-                                    {% endfor %}
-                                {% else %}
-                                    <th scope="col">Assignment</th>
-                                {% endif %}
-                                <th scope="col">Start Date</th>
-                                <th scope="col">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for item in current_assignments %}
-                                <tr>
-                                    <td>{{ item.name }}</td>
-                                    {% if assignment_extra_headers %}
-                                        {% for value in item.extra_values %}
-                                            <td>{{ value }}</td>
-                                        {% endfor %}
-                                    {% else %}
-                                        <td>{{ item.details }}</td>
-                                    {% endif %}
-                                    <td>{{ item.started_at|date:"M j, Y" }}</td>
-                                    <td>
-                                        {% if can_end %}
-                                            <form method="post" action="{{ manage_url }}">
-                                                {% csrf_token %}
-                                                <input type="hidden" name="operation" value="end">
-                                                <input type="hidden" name="assignment_id" value="{{ item.id }}">
-                                                <button type="submit" class="administration-audit-button">
-                                                    {{ assignment_end_label|default:"End Assignment" }}
-                                                </button>
-                                            </form>
-                                        {% else %}
-                                            &mdash;
+            {% if inspector %}
+                {% for group in inspector.groups %}
+                    <section class="organization-registry-relationships" aria-labelledby="registry-group-{{ forloop.counter }}">
+                        <div class="organization-registry-subheading">
+                            <h3 id="registry-group-{{ forloop.counter }}">{{ group.current_title }}</h3>
+                            <span class="organization-registry-count">{{ group.current_count }}</span>
+                        </div>
+                        {% if group.current %}
+                            <ul class="organization-registry-member-list">
+                                {% for member in group.current %}
+                                    <li>
+                                        <div class="organization-registry-member">
+                                            <strong>{{ member.name }}</strong>
+                                            {% if group.has_details and member.details %}<span>{{ member.details }}</span>{% endif %}
+                                            <small>Since {{ member.started_at|date:"M j, Y" }}</small>
+                                        </div>
+                                        {% if group.can_end %}
+                                            <details class="organization-registry-confirm">
+                                                <summary>Manage</summary>
+                                                <form method="post" action="{{ manage_url }}?selected={{ inspector.id }}">
+                                                    {% csrf_token %}
+                                                    <input type="hidden" name="operation" value="end">
+                                                    <input type="hidden" name="assignment_id" value="{{ member.id }}">
+                                                    <p>End this record for {{ member.name }}? Its history will be preserved.</p>
+                                                    <button type="submit" class="organization-registry-end-button">{{ group.end_label }}</button>
+                                                </form>
+                                            </details>
                                         {% endif %}
-                                    </td>
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            {% else %}
-                <p class="administration-description">No current assignments recorded.</p>
-            {% endif %}
-
-            {% if current_page and current_page.paginator.num_pages > 1 %}
-                <nav class="administration-audit-filter-actions" aria-label="Current assignments pagination">
-                    {% if current_page.has_previous %}
-                        <a href="?current_page={{ current_page.previous_page_number }}{% if filter_query %}&amp;{{ filter_query }}{% endif %}">Previous</a>
-                    {% endif %}
-                    <span>Page {{ current_page.number }} of {{ current_page.paginator.num_pages }}</span>
-                    {% if current_page.has_next %}
-                        <a href="?current_page={{ current_page.next_page_number }}{% if filter_query %}&amp;{{ filter_query }}{% endif %}">Next</a>
-                    {% endif %}
-                </nav>
-            {% endif %}
-
-            <h3>{{ assignment_history_title|default:"Assignment History" }}</h3>
-            {% if assignment_history %}
-                <div class="administration-audit-table-wrapper">
-                    <table class="administration-audit-table">
-                        <thead>
-                            <tr>
-                                <th scope="col">{{ assignment_primary_heading|default:"Member" }}</th>
-                                {% if assignment_extra_headers %}
-                                    {% for heading in assignment_extra_headers %}
-                                        <th scope="col">{{ heading }}</th>
+                                    </li>
+                                {% endfor %}
+                            </ul>
+                        {% else %}
+                            <p class="organization-registry-empty">No current records for this selection.</p>
+                        {% endif %}
+                        {% if group.current_prev or group.current_next %}
+                            <nav class="organization-registry-pagination" aria-label="{{ group.title }} pagination">
+                                {% if group.current_prev %}<a href="{{ group.current_prev }}#registry-group-{{ forloop.counter }}">Previous</a>{% endif %}
+                                <span>{{ group.current_page_label }}</span>
+                                {% if group.current_next %}<a href="{{ group.current_next }}#registry-group-{{ forloop.counter }}">Next</a>{% endif %}
+                            </nav>
+                        {% endif %}
+                        <details class="organization-registry-history" id="registry-history-{{ forloop.counter }}" {% if group.history_open %}open{% endif %}>
+                            <summary>{{ group.history_title }} <span class="organization-registry-count">{{ group.history_count }}</span></summary>
+                            {% if group.history %}
+                                <ul class="organization-registry-member-list organization-registry-past-list">
+                                    {% for member in group.history %}
+                                        <li>
+                                            <div class="organization-registry-member">
+                                                <strong>{{ member.name }}</strong>
+                                                {% if group.has_details and member.details %}<span>{{ member.details }}</span>{% endif %}
+                                                <small>{{ member.started_at|date:"M j, Y" }} – {{ member.ended_at|date:"M j, Y" }}</small>
+                                            </div>
+                                        </li>
                                     {% endfor %}
-                                {% else %}
-                                    <th scope="col">Assignment</th>
-                                {% endif %}
-                                <th scope="col">Start Date</th>
-                                <th scope="col">End Date</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for item in assignment_history %}
-                                <tr>
-                                    <td>{{ item.name }}</td>
-                                    {% if assignment_extra_headers %}
-                                        {% for value in item.extra_values %}
-                                            <td>{{ value }}</td>
-                                        {% endfor %}
-                                    {% else %}
-                                        <td>{{ item.details }}</td>
-                                    {% endif %}
-                                    <td>{{ item.started_at|date:"M j, Y" }}</td>
-                                    <td>{{ item.ended_at|date:"M j, Y" }}</td>
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-                {% if history_page and history_page.paginator.num_pages > 1 %}
-                    <nav class="administration-audit-filter-actions" aria-label="Assignment history pagination">
-                        {% if history_page.has_previous %}
-                            <a href="?history_page={{ history_page.previous_page_number }}{% if filter_query %}&amp;{{ filter_query }}{% endif %}">Previous</a>
-                        {% endif %}
-                        <span>History page {{ history_page.number }} of {{ history_page.paginator.num_pages }}</span>
-                        {% if history_page.has_next %}
-                            <a href="?history_page={{ history_page.next_page_number }}{% if filter_query %}&amp;{{ filter_query }}{% endif %}">Next</a>
-                        {% endif %}
-                    </nav>
-                {% endif %}
-            {% else %}
-                <p class="administration-description">No former assignments recorded.</p>
+                                </ul>
+                            {% else %}
+                                <p class="organization-registry-empty">No former records for this selection.</p>
+                            {% endif %}
+                            {% if group.history_prev or group.history_next %}
+                                <nav class="organization-registry-pagination" aria-label="{{ group.title }} history pagination">
+                                    {% if group.history_prev %}<a href="{{ group.history_prev }}#registry-history-{{ forloop.counter }}">Previous</a>{% endif %}
+                                    <span>{{ group.history_page_label }}</span>
+                                    {% if group.history_next %}<a href="{{ group.history_next }}#registry-history-{{ forloop.counter }}">Next</a>{% endif %}
+                                </nav>
+                            {% endif %}
+                        </details>
+                    </section>
+                {% empty %}
+                    <p class="organization-registry-empty organization-registry-no-relationships">No relationship records are available to your role for this selection.</p>
+                {% endfor %}
+            {% elif not form_mode and not show_assignment_form %}
+                <p class="organization-registry-empty organization-registry-no-relationships">Choose an item in the register to begin.</p>
             {% endif %}
         </section>
-    {% endif %}
+    </div>
 
     <footer class="administration-section-footer">
-        <a class="administration-back-link" href="{% url 'organization:index' %}">
-            &larr; Back to Organization
-        </a>
+        <a class="administration-back-link" href="{% url 'organization:index' %}">&larr; Back to Organization</a>
     </footer>
-
 </div>
-
 {% endblock %}

@@ -2349,3 +2349,209 @@ class SponsorshipManagementTests(OrganizationFixtures):
                 self.create_sponsorship(sponsor=self.member)
 
 
+
+
+class RegistryInspectorTests(OrganizationFixtures):
+    """Shared Registry & Inspector UI: selection is read-only and permission-aware."""
+
+    MANAGEMENT_ROUTES = (
+        "chapter_manage", "chapter_status_manage", "household_manage",
+        "household_leadership_manage", "citizenship_manage",
+        "social_rank_manage", "office_manage", "governance_manage",
+        "order_manage", "order_rank_manage", "community_group_manage",
+        "sponsorship_manage",
+    )
+
+    def test_all_management_pages_render_registry_without_changing_global_shell(self):
+        for route in self.MANAGEMENT_ROUTES:
+            with self.subTest(route=route):
+                response = self.client.get(reverse(f"organization:{route}"))
+                self.assertEqual(response.status_code, 200)
+                self.assertTemplateUsed(response, "administration/organization_manage.html")
+                self.assertContains(response, 'class="organization-registry-layout"')
+                self.assertContains(response, 'id="organization-inspector"')
+                self.assertContains(response, 'class="administration-breadcrumb"')
+                self.assertContains(response, "Organization management")
+
+    def test_selecting_household_scopes_current_member_list_and_counts(self):
+        second_household = Household.objects.create(name="Another Household")
+        HouseholdMembership.objects.create(
+            user=self.member, household=self.household,
+            started_at=self.today, changed_by=self.admin,
+        )
+        HouseholdMembership.objects.create(
+            user=self.other_member, household=second_household,
+            started_at=self.today, changed_by=self.admin,
+        )
+        url = reverse("organization:household_manage")
+        response = self.client.get(url, {"selected": self.household.pk})
+        self.assertEqual(response.context["inspector"]["name"], self.household.name)
+        members = response.context["inspector"]["groups"][0]["current"]
+        self.assertEqual([member["name"] for member in members], [self.member.community_name])
+        self.assertEqual(
+            {row["name"]: row["count"] for row in response.context["registry"]["items"]},
+            {self.household.name: 1, second_household.name: 1},
+        )
+        self.assertContains(response, 'aria-current="true"')
+        # The inspector must not show another household's members.
+        content = response.content.decode().split('id="organization-inspector"', 1)[1]
+        self.assertIn(self.member.community_name, content)
+        self.assertNotIn(self.other_member.community_name, content)
+
+    def test_household_history_is_scoped_and_collapsible(self):
+        second_household = Household.objects.create(name="Other House")
+        HouseholdMembership.objects.create(
+            user=self.member, household=self.household,
+            started_at=self.today - timedelta(days=5), ended_at=self.today,
+            changed_by=self.admin,
+        )
+        HouseholdMembership.objects.create(
+            user=self.other_member, household=second_household,
+            started_at=self.today - timedelta(days=5), ended_at=self.today,
+            changed_by=self.admin,
+        )
+        response = self.client.get(reverse("organization:household_manage"), {
+            "selected": self.household.pk,
+        })
+        groups = response.context["inspector"]["groups"]
+        self.assertEqual(groups[0]["history_count"], 1)
+        self.assertEqual(groups[0]["history"][0]["name"], self.member.community_name)
+        self.assertContains(response, "Membership History")
+        self.assertContains(response, '<details class="organization-registry-history"')
+
+    def test_explicit_invalid_selection_does_not_fall_back_to_first_record(self):
+        url = reverse("organization:household_manage")
+        for value in ("not-a-number", "99999999", "-1"):
+            with self.subTest(value=value):
+                response = self.client.get(url, {"selected": value})
+                self.assertEqual(response.status_code, 200)
+                self.assertIsNone(response.context["inspector"])
+                self.assertContains(response, "No record selected")
+
+    def test_add_member_form_preselects_inspected_household(self):
+        response = self.client.get(reverse("organization:household_manage"), {
+            "selected": self.household.pk, "assignment": "create",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.context["assignment_form"].initial["household"],
+            self.household.pk,
+        )
+        self.assertContains(response, 'id="assignment-form"')
+
+    def test_explicit_selected_parameter_is_kept_after_audited_add(self):
+        url = reverse("organization:household_manage")
+        response = self.client.post(
+            url + f"?assignment=create&selected={self.household.pk}",
+            {
+                "operation": "assign", "user": self.member.pk,
+                "household": self.household.pk,
+                "started_at": self.today.isoformat(),
+            },
+        )
+        self.assertRedirects(response, url + f"?selected={self.household.pk}")
+        self.assertTrue(HouseholdMembership.objects.filter(
+            user=self.member, household=self.household,
+        ).exists())
+        self.assertEqual(self.audit(AuditLog.Action.ASSIGN).count(), 1)
+
+    def test_household_membership_read_only_user_cannot_end_records(self):
+        HouseholdMembership.objects.create(
+            user=self.member, household=self.household,
+            started_at=self.today, changed_by=self.admin,
+        )
+        self.grant(self.other_member, "view_householdmembership")
+        self.client.force_login(self.other_member)
+        response = self.client.get(reverse("organization:household_manage"), {
+            "selected": self.household.pk,
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["inspector"]["groups"][0]["current_count"], 1)
+        self.assertFalse(response.context["inspector"]["groups"][0]["can_end"])
+        self.assertNotContains(response, 'name="operation" value="end"')
+
+    def test_definition_only_viewer_cannot_inspect_member_names(self):
+        GroupMembership.objects.create(
+            user=self.member, community_group=self.group,
+            started_at=self.today, changed_by=self.admin,
+        )
+        self.grant(self.other_member, "view_communitygroup")
+        self.client.force_login(self.other_member)
+        response = self.client.get(reverse("organization:community_group_manage"), {
+            "selected": self.group.pk,
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["inspector"]["groups"], [])
+        self.assertNotContains(response, self.member.community_name)
+
+    def test_inspector_current_relationships_paginate_25_per_selection(self):
+        users = [User.objects.create_user(username=f"reg_member_{index:02}") for index in range(27)]
+        HouseholdMembership.objects.bulk_create([
+            HouseholdMembership(
+                user=user, household=self.household,
+                started_at=self.today, changed_by=self.admin,
+            ) for user in users
+        ])
+        url = reverse("organization:household_manage")
+        first = self.client.get(url, {"selected": self.household.pk})
+        group = first.context["inspector"]["groups"][0]
+        self.assertEqual(group["current_count"], 27)
+        self.assertEqual(len(group["current"]), 25)
+        second = self.client.get(url, {
+            "selected": self.household.pk, "reg_0_current": 2,
+        })
+        self.assertEqual(len(second.context["inspector"]["groups"][0]["current"]), 2)
+
+    def test_chapter_relationships_respect_independent_permissions(self):
+        CitizenshipRecord.objects.create(
+            user=self.member, chapter=self.chapter,
+            citizenship_class=self.citizenship, started_at=self.today,
+            changed_by=self.admin,
+        )
+        UserOffice.objects.create(
+            user=self.other_member, chapter=self.chapter,
+            office=self.office, started_at=self.today,
+            changed_by=self.admin,
+        )
+        self.grant(self.third_member, "view_chapter", "view_citizenshiprecord")
+        self.client.force_login(self.third_member)
+        response = self.client.get(reverse("organization:chapter_manage"), {
+            "selected": self.chapter.pk,
+        })
+        groups = response.context["inspector"]["groups"]
+        self.assertEqual([group["title"] for group in groups], ["Citizens"])
+        self.assertContains(response, self.member.community_name)
+        self.assertNotContains(response, self.other_member.community_name)
+
+    def test_sponsorship_register_selects_initiates_and_preserves_search(self):
+        InitiateSponsorship.objects.create(
+            initiate=self.member, sponsor=self.admin,
+            sponsor_type="PRIMARY", started_at=self.today, changed_by=self.admin,
+        )
+        InitiateSponsorship.objects.create(
+            initiate=self.other_member, sponsor=self.admin,
+            sponsor_type="SECONDARY", started_at=self.today, changed_by=self.admin,
+        )
+        url = reverse("organization:sponsorship_manage")
+        response = self.client.get(url, {
+            "selected": self.member.pk, "type": "PRIMARY",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["registry"]["count"], 1)
+        self.assertEqual(response.context["inspector"]["name"], self.member.community_name)
+        self.assertEqual(response.context["inspector"]["groups"][0]["current_count"], 1)
+        self.assertNotContains(response, self.other_member.community_name)
+
+    def test_selected_record_and_filters_survive_form_navigation_on_later_page(self):
+        extra = [Household(name=f"ZZ House {index:02}") for index in range(26)]
+        Household.objects.bulk_create(extra)
+        later = Household.objects.order_by("name", "pk")[25]
+        url = reverse("organization:household_manage")
+        response = self.client.get(url, {
+            "page": 2, "selected": later.pk, "assignment": "create",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["inspector"]["id"], later.pk)
+        self.assertEqual(response.context["assignment_form"].initial["household"], later.pk)
+        self.assertIn("page=2", response.context["registry_assignment_form_action"])
+        self.assertIn(f"selected={later.pk}", response.context["registry_assignment_form_action"])

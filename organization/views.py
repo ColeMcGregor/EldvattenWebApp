@@ -1,9 +1,10 @@
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.http import Http404
 from django.utils import timezone
 from django.shortcuts import (
@@ -120,6 +121,296 @@ def chapter_audit_values(chapter):
         "description": chapter.description,
         "status": chapter.status.name,
     }
+
+
+# The registry/inspector UI is a read-only layer over the existing audited views.
+# Keeping it here avoids a new app, module, URL route, or JavaScript dependency.
+REGISTRY_RELATIONS = {
+    "chapter_manage": (
+        (CitizenshipRecord, "chapter", "Citizens", ("citizenship_class",)),
+        (UserOffice, "chapter", "Officers", ("office",)),
+    ),
+    "household_manage": (
+        (HouseholdMembership, "household", "Members", ()),
+        (HouseholdLeadership, "household", "Leaders", ("leadership_type",)),
+    ),
+    "household_leadership_manage": (
+        (HouseholdLeadership, "leadership_type", "Leaders", ("household",)),
+    ),
+    "citizenship_manage": (
+        (CitizenshipRecord, "citizenship_class", "Citizens", ("chapter",)),
+    ),
+    "social_rank_manage": (
+        (UserSocialRank, "social_rank", "Rank Holders", ()),
+    ),
+    "office_manage": (
+        (UserOffice, "office", "Officers", ("chapter",)),
+    ),
+    "governance_manage": (
+        (GovernanceMembership, "governance_body", "Members", ()),
+    ),
+    "order_manage": (
+        (OrderMembership, "order", "Members", ("order_rank",)),
+    ),
+    "order_rank_manage": (
+        (OrderMembership, "order_rank", "Rank Holders", ("order",)),
+    ),
+    "community_group_manage": (
+        (GroupMembership, "community_group", "Members", ()),
+    ),
+    "sponsorship_manage": (
+        (InitiateSponsorship, "initiate", "Sponsorships", ("sponsor",)),
+    ),
+}
+
+
+def _registry_link(request, **updates):
+    """Build bookmarkable selection/pagination URLs while preserving filters."""
+    parameters = request.GET.copy()
+    for key in ("action", "edit", "assignment"):
+        parameters.pop(key, None)
+    for key, value in updates.items():
+        if value is None:
+            parameters.pop(key, None)
+        else:
+            parameters[key] = str(value)
+    query = parameters.urlencode()
+    return f"{request.path}?{query}" if query else request.path
+
+
+def _registry_selected(request, items):
+    """Only select a record present on the current, already-filtered page."""
+    raw = request.GET.get("selected")
+    if raw is None:
+        return items[0] if items else None
+    if not raw.isdecimal() or len(raw) > 18:
+        return None
+    selected_id = int(raw)
+    return next((item for item in items if item.pk == selected_id), None)
+
+
+def _registry_can_read_relationship(user, model):
+    name = model._meta.model_name
+    return has_any_permission(user, (
+        f"organization.view_{name}",
+        f"organization.add_{name}",
+        f"organization.change_{name}",
+    ))
+
+
+def _registry_status(record):
+    if hasattr(record, "status"):
+        return str(record.status)
+    if hasattr(record, "is_selectable"):
+        return "Selectable" if record.is_selectable else "Not selectable"
+    if hasattr(record, "is_assignable"):
+        return "Accepting" if record.is_assignable else "Unavailable"
+    return ""
+
+
+def _registry_relationships(request, context, selected, source=None):
+    """Get paginated relationships for one record, never for the entire register."""
+    route = request.resolver_match.url_name
+    results = []
+    relations = REGISTRY_RELATIONS.get(route, ())
+    for index, (model, foreign_key, title, extra_fields) in enumerate(relations):
+        if not _registry_can_read_relationship(request.user, model):
+            continue
+
+        queryset = (source if model is InitiateSponsorship else model.objects.all())
+        queryset = queryset.filter(**{f"{foreign_key}_id": selected.pk})
+        person_field = "initiate" if model is InitiateSponsorship else "user"
+        queryset = queryset.select_related(person_field, *extra_fields).order_by(
+            "-started_at", "-pk"
+        )
+
+        current_key = f"reg_{index}_current"
+        history_key = f"reg_{index}_history"
+        current_page = Paginator(queryset.filter(ended_at__isnull=True), 25).get_page(
+            request.GET.get(current_key)
+        )
+        history_page = Paginator(queryset.filter(ended_at__isnull=False), 25).get_page(
+            request.GET.get(history_key)
+        )
+
+        def serialize(page):
+            records = []
+            for item in page.object_list:
+                person = getattr(item, person_field)
+                details = [
+                    value.community_name if name == "sponsor" else str(value)
+                    for name in extra_fields
+                    if (value := getattr(item, name)) is not None
+                ]
+                if model is InitiateSponsorship:
+                    details.append(item.get_sponsor_type_display())
+                records.append({
+                    "id": item.pk,
+                    "name": person.community_name,
+                    "details": " · ".join(details),
+                    "started_at": item.started_at,
+                    "ended_at": item.ended_at,
+                })
+            return records
+
+        current_title = (context.get("assignment_current_title")
+                         if index == 0 and route not in ("chapter_manage", "order_rank_manage")
+                         else None) or f"Current {title}"
+        history_title = (context.get("assignment_history_title")
+                         if index == 0 and route not in ("chapter_manage", "order_rank_manage")
+                         else None) or f"{title} History"
+        end_allowed = (index == 0 and route not in ("chapter_manage", "order_rank_manage")
+                       and context.get("can_end", False))
+        results.append({
+            "title": title,
+            "current_title": current_title,
+            "history_title": history_title,
+            "current": serialize(current_page),
+            "history": serialize(history_page),
+            "current_count": current_page.paginator.count,
+            "history_count": history_page.paginator.count,
+            "has_details": bool(extra_fields) or model is InitiateSponsorship,
+            "details_title": "Sponsor / Type" if model is InitiateSponsorship else "Details",
+            "can_end": end_allowed,
+            "end_label": context.get("assignment_end_label", "End Record"),
+            "current_prev": (_registry_link(request, **{current_key: current_page.previous_page_number()})
+                             if current_page.has_previous() else ""),
+            "current_next": (_registry_link(request, **{current_key: current_page.next_page_number()})
+                             if current_page.has_next() else ""),
+            "history_prev": (_registry_link(request, history_open=1, **{history_key: history_page.previous_page_number()})
+                             if history_page.has_previous() else ""),
+            "history_next": (_registry_link(request, history_open=1, **{history_key: history_page.next_page_number()})
+                             if history_page.has_next() else ""),
+            "current_page_label": f"Page {current_page.number} of {current_page.paginator.num_pages}",
+            "history_page_label": f"Page {history_page.number} of {history_page.paginator.num_pages}",
+            "history_open": request.GET.get("history_open") == "1",
+        })
+    return results
+
+
+def render_organization_register(request, context):
+    """Compose Registry & Inspector without changing existing write handlers."""
+    route = request.resolver_match.url_name
+    sponsorships = context.pop("_registry_sponsorship_source", None)
+
+    if route == "sponsorship_manage":
+        # Sponsorships have no definition model; use initiates as the register.
+        User = get_user_model()
+        initiates = User.objects.filter(
+            pk__in=sponsorships.order_by().values("initiate_id")
+        ).order_by("username", "pk")
+        page = Paginator(initiates, 25).get_page(request.GET.get("page"))
+        items = list(page.object_list)
+    else:
+        page = context["page"]
+        items = list(page.object_list)
+
+    selected = _registry_selected(request, items)
+    relations = REGISTRY_RELATIONS.get(route, ())
+    counts = {}
+    if items and relations and _registry_can_read_relationship(request.user, relations[0][0]):
+        model, field, _, _ = relations[0]
+        source = sponsorships if model is InitiateSponsorship else model.objects.all()
+        counts = {
+            row[field]: row["total"]
+            for row in source.filter(
+                ended_at__isnull=True, **{f"{field}_id__in": [item.pk for item in items]}
+            ).order_by().values(field).annotate(total=Count("pk"))
+        }
+
+    register = []
+    for idx, item in enumerate(items):
+        old = (context.get("records") or [])
+        row = old[idx] if idx < len(old) and route != "sponsorship_manage" else {}
+        register.append({
+            "id": item.pk,
+            "name": item.community_name if route == "sponsorship_manage" else item.name,
+            "status": row.get("status_label") or (
+                "Initiate" if route == "sponsorship_manage" else _registry_status(item)
+            ),
+            "count": counts.get(item.pk),
+            "selected": selected is not None and item.pk == selected.pk,
+            "url": _registry_link(
+                request, selected=item.pk, history_open=None, reg_0_current=None, reg_0_history=None,
+                reg_1_current=None, reg_1_history=None,
+            ),
+        })
+
+    inspector = None
+    if selected is not None:
+        facts = []
+        if route != "sponsorship_manage":
+            for key, label in (
+                ("status", "Chapter status"), ("is_assignable", "Accepting new entries"),
+                ("is_selectable", "Selectable"),
+                ("allows_new_citizens", "Accepts new citizens"),
+                ("uses_ranks", "Uses ranks"), ("rank_order", "Display order"),
+            ):
+                if hasattr(selected, key):
+                    value = getattr(selected, key)
+                    facts.append({"label": label, "value": (
+                        "Yes" if value else "No") if isinstance(value, bool) else str(value)})
+        groups = _registry_relationships(request, context, selected, sponsorships)
+        inspector = {
+            "id": selected.pk,
+            "name": selected.community_name if route == "sponsorship_manage" else selected.name,
+            "description": getattr(selected, "description", ""),
+            "status": "" if route == "sponsorship_manage" else _registry_status(selected),
+            "facts": facts,
+            "groups": groups,
+            "count": counts.get(selected.pk),
+            "can_accept": getattr(selected, "is_assignable", True),
+            "edit_url": _registry_link(request, edit=selected.pk, selected=selected.pk) + "#organization-form",
+            "assign_url": _registry_link(request, assignment="create", selected=selected.pk) + "#assignment-form",
+            "selected_url": _registry_link(request, selected=selected.pk),
+            "detail_url": "",
+        }
+        if route != "sponsorship_manage":
+            for row in context.get("records", []):
+                if row.get("id") == selected.pk:
+                    inspector["detail_url"] = row.get("detail_url", "")
+                    break
+        # The forms remain bound to their existing POST endpoints. Selecting a
+        # definition preselects it only for a new (unbound) relationship form.
+        form = context.get("assignment_form")
+        if form is not None and not form.is_bound and groups and relations:
+            selected_field = relations[0][1]
+            if selected_field in form.fields:
+                form.initial[selected_field] = selected.pk
+
+    # Keep all register filters/page context when entering a form or submitting it.
+    context["registry_form_action"] = _registry_link(
+        request,
+        **({"edit": request.GET.get("edit")} if context.get("form_mode") == "edit"
+           else {"action": "create"} if context.get("form_mode") == "create"
+           else {}),
+    )
+    context["registry_assignment_form_action"] = _registry_link(request, assignment="create")
+
+    context["registry"] = {
+        "items": register,
+        "page": page,
+        "count": page.paginator.count,
+        "previous": (_registry_link(request, page=page.previous_page_number(), selected=None)
+                     if page.has_previous() else ""),
+        "next": (_registry_link(request, page=page.next_page_number(), selected=None)
+                 if page.has_next() else ""),
+        "page_label": f"Page {page.number} of {page.paginator.num_pages}",
+        "show_count": bool(relations) and bool(counts or any(
+            _registry_can_read_relationship(request.user, relation[0])
+            for relation in relations[:1]
+        )),
+    }
+    context["inspector"] = inspector
+    return render(request, "administration/organization_manage.html", context)
+
+
+def _redirect_to_registry(request, manage_url):
+    """Preserve an explicit inspector selection after a successful POST."""
+    selected = request.GET.get("selected", "")
+    if selected.isdecimal() and len(selected) <= 18:
+        return redirect(_registry_link(request, selected=selected))
+    return redirect(manage_url)
 
 
 @login_required
@@ -245,9 +536,7 @@ def chapter_manage(request):
                 ),
             )
 
-            return redirect(
-                "organization:chapter_manage",
-            )
+            return _redirect_to_registry(request, manage_url)
 
     elif form_mode:
         form = ChapterForm(
@@ -292,6 +581,7 @@ def chapter_manage(request):
 
     for item in page.object_list:
         records.append({
+            "id": item.pk,
             "name": item.name,
             "status_label": item.status.name,
             "description": item.description,
@@ -334,9 +624,8 @@ def chapter_manage(request):
             None,
         )
 
-    return render(
+    return render_organization_register(
         request,
-        "administration/organization_manage.html",
         {
             "title": "Chapters",
             "singular_title": "Chapter",
@@ -438,7 +727,7 @@ def chapter_status_manage(request):
                     else "Chapter status created successfully."
                 ),
             )
-            return redirect(manage_url)
+            return _redirect_to_registry(request, manage_url)
     elif form_mode:
         form = ChapterStatusForm(instance=status_instance)
 
@@ -465,6 +754,7 @@ def chapter_status_manage(request):
 
     records = [
         {
+            "id": item.pk,
             "name": item.name,
             "status_label": (
                 ("Selectable" if item.is_selectable else "Not selectable")
@@ -489,16 +779,15 @@ def chapter_status_manage(request):
     for parameter in ("page", "action", "edit"):
         query_parameters.pop(parameter, None)
 
-    return render(
+    return render_organization_register(
         request,
-        "administration/organization_manage.html",
         {
             "title": "Chapter Statuses",
             "singular_title": "Chapter Status",
             "description": (
                 "Manage which statuses can be assigned to chapters and "
                 "whether chapters with each status may receive new citizens. "
-                "Existing chapter assignments are preserved."
+                "Existing chapters retain their current status."
             ),
             "manage_url": manage_url,
             "create_url": f"{manage_url}?action=create",
@@ -894,7 +1183,7 @@ def household_manage(request):
                     raise
             else:
                 messages.success(request, "Household membership recorded.")
-                return redirect(manage_url)
+                return _redirect_to_registry(request, manage_url)
 
     elif request.method == "POST" and request.POST.get("operation") == "end":
         if not can_end:
@@ -944,7 +1233,7 @@ def household_manage(request):
                     "Household membership ended. The history was preserved.",
                 )
 
-        return redirect(manage_url)
+        return _redirect_to_registry(request, manage_url)
 
     elif request.method == "POST":
         if form_mode is None:
@@ -978,7 +1267,7 @@ def household_manage(request):
                     else "Household created successfully."
                 ),
             )
-            return redirect(manage_url)
+            return _redirect_to_registry(request, manage_url)
 
     elif form_mode:
         form = HouseholdForm(instance=household)
@@ -1008,11 +1297,12 @@ def household_manage(request):
     can_view_details = can_view_households(request.user)
     records = [
         {
+            "id": item.pk,
             "name": item.name,
             "status_label": (
-                "Available for assignments"
+                "Accepting new members"
                 if item.is_assignable
-                else "Not accepting new assignments"
+                else "Not accepting new members"
             ),
             "description": item.description,
             "detail_url": (
@@ -1068,15 +1358,14 @@ def household_manage(request):
     for parameter in ("page", "history_page", "action", "edit", "assignment"):
         query_parameters.pop(parameter, None)
 
-    return render(
+    return render_organization_register(
         request,
-        "administration/organization_manage.html",
         {
             "title": "Households",
             "singular_title": "Household",
             "description": (
                 "Manage EldVatten households and their "
-                "availability for new assignments."
+                "availability for new members."
             ),
             "manage_url": manage_url,
             "create_url": f"{manage_url}?action=create",
@@ -1111,6 +1400,16 @@ def household_manage(request):
                 if route in get_organization_accessible_routes(request.user)
             ],
             "assignment_title": "Household Membership",
+            "assignment_list_title": "Household Members",
+            "assignment_create_action": "Add Member",
+            "assignment_form_title": "Add Household Member",
+            "assignment_submit_label": "Add Member",
+            "assignment_end_label": "End Membership",
+            "assignment_current_title": "Current Members",
+            "assignment_history_title": "Membership History",
+            "assignment_secondary_heading": "Household",
+            "assignment_empty_current": "No current household members recorded.",
+            "assignment_empty_history": "No former household members recorded.",
             "assignment_form": assignment_form,
             "show_assignment_form": show_assignment_form,
             "can_assign": can_assign,
@@ -1293,6 +1592,19 @@ def household_leadership_manage(request):
         "singular_title": "Household Leadership Type",
         "assignment_title": "Household Leadership Appointment",
         "assignment_fields": ("household", "leadership_type"),
+        "assignment_labels": {
+            "assignment_list_title": "Household Leaders",
+            "assignment_create_action": "Appoint Leader",
+            "assignment_form_title": "Appoint Household Leader",
+            "assignment_submit_label": "Appoint Leader",
+            "assignment_end_label": "End Appointment",
+            "assignment_current_title": "Current Leaders",
+            "assignment_history_title": "Leadership History",
+            "assignment_primary_heading": "Leader",
+            "assignment_secondary_heading": "Household / Position",
+            "assignment_empty_current": "No current household leaders recorded.",
+            "assignment_empty_history": "No former household leaders recorded.",
+        },
         "tabs": HOUSEHOLD_TABS,
     }
 
@@ -1316,7 +1628,7 @@ def organization_definition_manage(
     request, *, model, form_class, assignment_model, assignment_form_class,
     route_name, title, singular_title, assignment_title,
     assignment_fields, tabs=None, detail_route=None, detail_kwarg=None,
-    extra_definition_fields=(),
+    extra_definition_fields=(), assignment_labels=None,
 ):
     model_name = model._meta.model_name
     assignment_name = assignment_model._meta.model_name
@@ -1412,14 +1724,14 @@ def organization_definition_manage(
                 ).exists():
                     assignment_form.add_error(
                         "user",
-                        "A current assignment already exists for this member "
-                        "and selection. End it before creating another.",
+                        "This member already has an active record for this "
+                        "selection. End it before adding another.",
                     )
                 else:
                     raise
             else:
                 messages.success(request, f"{assignment_title} recorded.")
-                return redirect(manage_url)
+                return _redirect_to_registry(request, manage_url)
 
     elif request.method == "POST" and request.POST.get("operation") == "end":
         if not can_end:
@@ -1464,7 +1776,7 @@ def organization_definition_manage(
                     request,
                     f"{assignment_title} ended. The history was preserved.",
                 )
-        return redirect(manage_url)
+        return _redirect_to_registry(request, manage_url)
 
     elif request.method == "POST":
         if form_mode is None:
@@ -1501,7 +1813,7 @@ def organization_definition_manage(
                 request,
                 f"{singular_title} {'updated' if instance is not None else 'created'} successfully.",
             )
-            return redirect(manage_url)
+            return _redirect_to_registry(request, manage_url)
 
     elif form_mode:
         form = form_class(instance=instance)
@@ -1525,8 +1837,9 @@ def organization_definition_manage(
     )
     records = [
         {
+            "id": item.pk,
             "name": item.name,
-            "status_label": "Available for assignments" if item.is_assignable else "Not accepting new assignments",
+            "status_label": "Available" if item.is_assignable else "Unavailable",
             "description": item.description,
             "detail_url": (
                 reverse(detail_route, kwargs={detail_kwarg: item.pk})
@@ -1572,13 +1885,12 @@ def organization_definition_manage(
     for key in ("page", "history_page", "action", "edit", "assignment"):
         filters.pop(key, None)
 
-    return render(
+    return render_organization_register(
         request,
-        "administration/organization_manage.html",
         {
             "title": title,
             "singular_title": singular_title,
-            "description": f"Manage {title.lower()}, assignment availability, and historical records.",
+            "description": f"Manage {title.lower()}, eligibility, and historical records.",
             "manage_url": manage_url,
             "create_url": f"{manage_url}?action=create",
             "can_add": can_add,
@@ -1590,8 +1902,8 @@ def organization_definition_manage(
             "page": page,
             "search": search,
             "status_filters": [
-                {"value": "assignable", "label": "Available for assignments", "selected": status == "assignable"},
-                {"value": "unavailable", "label": "Not accepting new assignments", "selected": status == "unavailable"},
+                {"value": "assignable", "label": "Available", "selected": status == "assignable"},
+                {"value": "unavailable", "label": "Unavailable", "selected": status == "unavailable"},
             ],
             "filter_query": filters.urlencode(),
             "tabs": [
@@ -1603,6 +1915,7 @@ def organization_definition_manage(
                 if url_name in get_organization_accessible_routes(request.user)
             ],
             "assignment_title": assignment_title,
+            **(assignment_labels or {}),
             "assignment_form": assignment_form,
             "show_assignment_form": show_assignment_form,
             "can_assign": can_assign,
@@ -1629,6 +1942,19 @@ def citizenship_manage(request):
         singular_title="Citizenship Class",
         assignment_title="Citizenship Assignment",
         assignment_fields=("citizenship_class", "chapter"),
+        assignment_labels={
+            "assignment_list_title": "Citizens",
+            "assignment_create_action": "Add Citizen",
+            "assignment_form_title": "Add Citizen",
+            "assignment_submit_label": "Add Citizen",
+            "assignment_end_label": "End Citizenship",
+            "assignment_current_title": "Current Citizens",
+            "assignment_history_title": "Citizenship History",
+            "assignment_primary_heading": "Citizen",
+            "assignment_secondary_heading": "Citizenship Class / Chapter",
+            "assignment_empty_current": "No current citizens recorded.",
+            "assignment_empty_history": "No former citizens recorded.",
+        },
     )
 
 
@@ -1646,6 +1972,18 @@ def social_rank_manage(request):
         singular_title="Social Rank",
         assignment_title="Social Rank Assignment",
         assignment_fields=("social_rank",),
+        assignment_labels={
+            "assignment_list_title": "Rank Holders",
+            "assignment_create_action": "Assign Rank",
+            "assignment_form_title": "Assign Rank",
+            "assignment_submit_label": "Assign Rank",
+            "assignment_end_label": "End Rank Holding",
+            "assignment_current_title": "Current Rank Holders",
+            "assignment_history_title": "Rank History",
+            "assignment_secondary_heading": "Rank",
+            "assignment_empty_current": "No current rank holders recorded.",
+            "assignment_empty_history": "No former rank holders recorded.",
+        },
     )
 
 
@@ -1669,6 +2007,19 @@ def office_manage(request):
         singular_title="Office",
         assignment_title="Office Appointment",
         assignment_fields=("office", "chapter"),
+        assignment_labels={
+            "assignment_list_title": "Officeholders",
+            "assignment_create_action": "Appoint Officer",
+            "assignment_form_title": "Appoint Officer",
+            "assignment_submit_label": "Appoint Officer",
+            "assignment_end_label": "End Appointment",
+            "assignment_current_title": "Current Officers",
+            "assignment_history_title": "Appointment History",
+            "assignment_primary_heading": "Officer",
+            "assignment_secondary_heading": "Office / Chapter",
+            "assignment_empty_current": "No current officers recorded.",
+            "assignment_empty_history": "No past officer appointments recorded.",
+        },
         tabs=OFFICES_GOVERNANCE_TABS,
     )
 
@@ -1687,6 +2038,18 @@ def governance_manage(request):
         singular_title="Governance Body",
         assignment_title="Governance Membership",
         assignment_fields=("governance_body",),
+        assignment_labels={
+            "assignment_list_title": "Council Members",
+            "assignment_create_action": "Add Member",
+            "assignment_form_title": "Add Council Member",
+            "assignment_submit_label": "Add Member",
+            "assignment_end_label": "End Membership",
+            "assignment_current_title": "Current Members",
+            "assignment_history_title": "Membership History",
+            "assignment_secondary_heading": "Governance Body",
+            "assignment_empty_current": "No current council members recorded.",
+            "assignment_empty_history": "No former council members recorded.",
+        },
         tabs=OFFICES_GOVERNANCE_TABS,
         detail_route="organization:governance_detail",
         detail_kwarg="body_id",
@@ -1802,6 +2165,18 @@ def order_manage(request):
         singular_title="Order",
         assignment_title="Order Membership",
         assignment_fields=("order", "order_rank"),
+        assignment_labels={
+            "assignment_list_title": "Order Members",
+            "assignment_create_action": "Add Member",
+            "assignment_form_title": "Add Order Member",
+            "assignment_submit_label": "Add Member",
+            "assignment_end_label": "End Membership",
+            "assignment_current_title": "Current Members",
+            "assignment_history_title": "Membership History",
+            "assignment_secondary_heading": "Order / Rank",
+            "assignment_empty_current": "No current order members recorded.",
+            "assignment_empty_history": "No former order members recorded.",
+        },
         tabs=ORDERS_TABS,
         detail_route="organization:order_detail",
         detail_kwarg="order_id",
@@ -1874,7 +2249,7 @@ def order_rank_manage(request):
                     method=AuditLog.Method.MANUAL,
                 )
             messages.success(request, "Order rank saved successfully.")
-            return redirect(manage_url)
+            return _redirect_to_registry(request, manage_url)
     elif form_mode:
         form = OrderRankForm(instance=instance)
 
@@ -1893,10 +2268,11 @@ def order_rank_manage(request):
     ).get_page(request.GET.get("page"))
     records = [
         {
+            "id": rank.pk,
             "name": rank.name,
             "status_label": (
-                "Available for assignments" if rank.is_assignable
-                else "Not accepting new assignments"
+                "Available" if rank.is_assignable
+                else "Unavailable"
             ),
             "description": f"Display order: {rank.rank_order}",
             "detail_url": "",
@@ -1909,9 +2285,8 @@ def order_rank_manage(request):
     for key in ("page", "action", "edit"):
         query_parameters.pop(key, None)
 
-    return render(
+    return render_organization_register(
         request,
-        "administration/organization_manage.html",
         {
             "title": "Order Ranks",
             "singular_title": "Order Rank",
@@ -1927,8 +2302,8 @@ def order_rank_manage(request):
             "page": page,
             "search": search,
             "status_filters": [
-                {"value": "assignable", "label": "Available for assignments", "selected": status == "assignable"},
-                {"value": "unavailable", "label": "Not accepting new assignments", "selected": status == "unavailable"},
+                {"value": "assignable", "label": "Available", "selected": status == "assignable"},
+                {"value": "unavailable", "label": "Unavailable", "selected": status == "unavailable"},
             ],
             "filter_query": query_parameters.urlencode(),
             "tabs": [
@@ -2040,6 +2415,18 @@ def community_group_manage(request):
         singular_title="Community Group",
         assignment_title="Group Membership",
         assignment_fields=("community_group",),
+        assignment_labels={
+            "assignment_list_title": "Members",
+            "assignment_secondary_heading": "Group",
+            "assignment_create_action": "New Member",
+            "assignment_form_title": "Add Member",
+            "assignment_current_title": "Current Members",
+            "assignment_history_title": "Membership History",
+            "assignment_submit_label": "Add Member",
+            "assignment_end_label": "End Membership",
+            "assignment_empty_current": "No current members recorded.",
+            "assignment_empty_history": "No former members recorded.",
+        },
         tabs=(("Community Groups", "organization:community_group_manage"),),
         detail_route="organization:community_group_detail",
         detail_kwarg="group_id",
@@ -2207,7 +2594,7 @@ def sponsorship_manage(request):
                         raise
                 else:
                     messages.success(request, "Sponsorship recorded.")
-                    return redirect(manage_url)
+                    return _redirect_to_registry(request, manage_url)
 
         elif operation == "end":
             if not can_end:
@@ -2252,7 +2639,7 @@ def sponsorship_manage(request):
                         request,
                         "Sponsorship ended. Its history was preserved.",
                     )
-            return redirect(manage_url)
+            return _redirect_to_registry(request, manage_url)
 
         else:
             raise PermissionDenied
@@ -2315,10 +2702,10 @@ def sponsorship_manage(request):
     for key in ("current_page", "history_page", "assignment"):
         filters.pop(key, None)
 
-    return render(
+    return render_organization_register(
         request,
-        "administration/organization_manage.html",
         {
+            "_registry_sponsorship_source": sponsorships,
             "title": "Initiate Sponsorships",
             "description": (
                 "Record primary and secondary sponsors, manage active "
@@ -2329,8 +2716,9 @@ def sponsorship_manage(request):
             "assignment_title": "Sponsorship",
             "assignment_primary_heading": "Initiate",
             "assignment_extra_headers": ("Sponsor", "Type"),
-            "assignment_create_action": "New Sponsorship",
-            "assignment_submit_label": "Record Sponsorship",
+            "assignment_create_action": "Assign Sponsor",
+            "assignment_form_title": "Assign Sponsor",
+            "assignment_submit_label": "Assign Sponsor",
             "assignment_end_label": "End Sponsorship",
             "assignment_current_title": "Current Sponsorships",
             "assignment_history_title": "Sponsorship History",
@@ -2371,4 +2759,3 @@ def sponsorship_manage(request):
             "filter_query": filters.urlencode(),
         },
     )
-
