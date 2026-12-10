@@ -883,7 +883,7 @@ a.administration-card:focus-visible {
 
 .organization-registry-layout {
     display: grid;
-    grid-template-columns: minmax(0, 1.25fr) minmax(345px, 0.85fr);
+    grid-template-columns: minmax(0, 9fr) minmax(0, 11fr);
     gap: 1rem;
     align-items: stretch;
 }
