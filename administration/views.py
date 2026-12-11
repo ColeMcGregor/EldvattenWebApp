@@ -1,19 +1,21 @@
 
 from datetime import date
+import csv
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db.models import Q
-from django.http import Http404
+from django.db.models import Prefetch, Q
+from django.http import Http404, HttpResponse
 from django.shortcuts import (
     get_object_or_404,
     redirect,
     render,
 )
-from django.views.decorators.http import require_http_methods
+from django.views.decorators.http import require_GET, require_http_methods
+from django.utils import timezone
 
 from accounts.forms import (
     AccountActivationForm,
@@ -30,6 +32,16 @@ from audit.models import AuditLog
 from feedback.forms import BugReportManagementForm
 from feedback.models import BugReport
 from feedback.services import update_bug_report
+from organization.models import (
+    CitizenshipRecord,
+    GovernanceMembership,
+    GroupMembership,
+    HouseholdLeadership,
+    HouseholdMembership,
+    OrderMembership,
+    UserOffice,
+    UserSocialRank,
+)
 
 from .permissions import (
     can_access_administration,
@@ -425,6 +437,169 @@ def bug_report_detail(request, report_id):
             "form": form,
         },
     )
+
+
+@login_required
+@require_GET
+def member_roster_export(request):
+    if not has_any_permission(request.user, ("accounts.change_user",)):
+        raise PermissionDenied
+
+    search = request.GET.get("search", "").strip()[:150]
+    role = request.GET.get("role", "").strip()
+
+    members = User.objects.filter(
+        account_status=AccountStatus.MEMBER,
+        is_active=True,
+    )
+
+    if search:
+        members = members.filter(
+            Q(username__icontains=search)
+            | Q(eldvatten_name__icontains=search)
+            | Q(display_name__icontains=search)
+            | Q(first_name__icontains=search)
+            | Q(last_name__icontains=search)
+            | Q(email__icontains=search)
+        )
+
+    if role == "member":
+        members = members.filter(is_staff=False, is_superuser=False)
+    elif role == "staff":
+        members = members.filter(is_staff=True, is_superuser=False)
+    elif role == "superuser":
+        members = members.filter(is_superuser=True)
+
+    def current(model, *related):
+        return model.objects.filter(
+            ended_at__isnull=True,
+        ).select_related(*related)
+
+    members = members.prefetch_related(
+        Prefetch(
+            "citizenship_records",
+            queryset=current(CitizenshipRecord, "citizenship_class", "chapter"),
+            to_attr="roster_citizenships",
+        ),
+        Prefetch(
+            "social_rank_records",
+            queryset=current(UserSocialRank, "social_rank"),
+            to_attr="roster_ranks",
+        ),
+        Prefetch(
+            "household_memberships",
+            queryset=current(HouseholdMembership, "household"),
+            to_attr="roster_households",
+        ),
+        Prefetch(
+            "household_leadership_records",
+            queryset=current(HouseholdLeadership, "household", "leadership_type"),
+            to_attr="roster_leadership",
+        ),
+        Prefetch(
+            "office_records",
+            queryset=current(UserOffice, "office", "chapter"),
+            to_attr="roster_offices",
+        ),
+        Prefetch(
+            "governance_memberships",
+            queryset=current(GovernanceMembership, "governance_body"),
+            to_attr="roster_governance",
+        ),
+        Prefetch(
+            "order_memberships",
+            queryset=current(OrderMembership, "order", "order_rank"),
+            to_attr="roster_orders",
+        ),
+        Prefetch(
+            "community_group_memberships",
+            queryset=current(GroupMembership, "community_group"),
+            to_attr="roster_groups",
+        ),
+    ).order_by("username", "pk")
+
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = (
+        f'attachment; filename="eldvatten-member-roster-{timezone.localdate():%Y-%m-%d}.csv"'
+    )
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+
+    response.write("\ufeff")
+    writer = csv.writer(response)
+    writer.writerow((
+        "EldVatten Name",
+        "Username",
+        "Citizenship Class",
+        "Chapter",
+        "Social Rank",
+        "Households",
+        "Household Leadership",
+        "Offices",
+        "Governance Bodies",
+        "Orders",
+        "Community Groups",
+    ))
+
+    def join_names(values):
+        return "; ".join(sorted(set(values), key=str.casefold))
+
+    def safe_cell(value):
+        value = str(value) if value is not None else ""
+        if value.lstrip().startswith(("=", "+", "-", "@")) or value.startswith(
+            ("\t", "\r", "\n")
+        ):
+            return "'" + value
+        return value
+
+    for member in members.iterator(chunk_size=200):
+        writer.writerow([
+            safe_cell(value)
+            for value in (
+                member.community_name,
+                member.username,
+                join_names(
+                    record.citizenship_class.name
+                    for record in member.roster_citizenships
+                ),
+                join_names(
+                    record.chapter.name
+                    for record in member.roster_citizenships
+                ),
+                join_names(
+                    record.social_rank.name
+                    for record in member.roster_ranks
+                ),
+                join_names(
+                    record.household.name
+                    for record in member.roster_households
+                ),
+                join_names(
+                    f"{record.leadership_type.name} ({record.household.name})"
+                    for record in member.roster_leadership
+                ),
+                join_names(
+                    f"{record.office.name} ({record.chapter.name})"
+                    for record in member.roster_offices
+                ),
+                join_names(
+                    record.governance_body.name
+                    for record in member.roster_governance
+                ),
+                join_names(
+                    f"{record.order.name} ({record.order_rank.name})"
+                    if record.order_rank_id
+                    else record.order.name
+                    for record in member.roster_orders
+                ),
+                join_names(
+                    record.community_group.name
+                    for record in member.roster_groups
+                ),
+            )
+        ])
+
+    return response
 
 
 @login_required

@@ -19,6 +19,11 @@ urlpatterns = [
         name="account_list",
     ),
     path(
+        "accounts/members/export/",
+        views.member_roster_export,
+        name="member_roster_export",
+    ),
+    path(
         "accounts/members/<int:user_id>/",
         views.account_detail,
         name="account_detail",

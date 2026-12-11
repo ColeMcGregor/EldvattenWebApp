@@ -235,6 +235,16 @@
                 account{{ page.paginator.count|pluralize }}
             </span>
 
+            {% if perms.accounts.change_user %}
+                <a
+                    class="administration-audit-button"
+                    href="{% url 'administration:member_roster_export' %}?search={{ filters.search|urlencode }}&amp;role={{ filters.role|urlencode }}"
+                    aria-label="Export current approved members as a CSV file"
+                >
+                    Export Current Members (CSV)
+                </a>
+            {% endif %}
+
         </div>
 
 
