@@ -1,9 +1,13 @@
 
+from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
 from django.http import HttpResponse
-from django.shortcuts import redirect, render
-from django.views.decorators.http import require_http_methods
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET, require_http_methods
 
 from .forms import BugReportForm
+from .models import BugReport
 from .rate_limiting import SubmissionRateLimitExceeded
 from .services import create_bug_report
 
@@ -71,4 +75,46 @@ def report_received(request):
     return render(
         request,
         "feedback/report_received.html",
+    )
+
+
+@login_required
+@require_GET
+@never_cache
+def my_reports(request):
+    reports = BugReport.objects.filter(
+        reporter=request.user,
+    ).order_by(
+        "-created_at",
+        "-pk",
+    )
+
+    paginator = Paginator(reports, 20)
+    page = paginator.get_page(request.GET.get("page"))
+
+    return render(
+        request,
+        "feedback/my_reports.html",
+        {
+            "page": page,
+            "reports": page.object_list,
+        },
+    )
+
+
+@login_required
+@require_GET
+@never_cache
+def my_report_detail(request, report_id):
+    report = get_object_or_404(
+        BugReport.objects.filter(reporter=request.user),
+        pk=report_id,
+    )
+
+    return render(
+        request,
+        "feedback/my_report_detail.html",
+        {
+            "report": report,
+        },
     )

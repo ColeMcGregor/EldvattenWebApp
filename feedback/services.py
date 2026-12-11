@@ -154,4 +154,23 @@ def update_bug_report(
         ),
     )
 
+    if status_changed and report.reporter_id is not None:
+        recipient = User.objects.filter(
+            pk=report.reporter_id,
+            is_active=True,
+        )
+
+        create_notifications(
+            recipients=recipient,
+            notification_type=Notification.Type.SYSTEM,
+            title=f"Bug Report #{report.pk} Updated",
+            message=f"Status changed to {report.get_status_display()}.",
+            source_type="BugReport",
+            source_id=report.pk,
+            target_url=reverse(
+                "feedback:my_report_detail",
+                args=[report.pk],
+            ),
+        )
+
     return report

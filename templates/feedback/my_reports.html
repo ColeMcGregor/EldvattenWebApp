@@ -1,0 +1,130 @@
+
+{% extends "base.html" %}
+
+{% block title %}My Bug Reports | EldVatten{% endblock %}
+
+{% block content %}
+
+<section class="page-section feedback-reports-page">
+    <div class="site-width">
+        <div class="feedback-reports-container">
+
+            <header class="feedback-reports-header">
+                <div class="feedback-reports-header-text">
+                    <h1 class="section-heading">My Bug Reports</h1>
+                    <p class="feedback-reports-description">
+                        Track your submitted reports and their current status.
+                    </p>
+                </div>
+
+                <a
+                    href="{% url 'feedback:report_bug' %}"
+                    class="button button-primary feedback-reports-create"
+                >
+                    Submit a Bug Report
+                </a>
+            </header>
+
+            {% if reports %}
+                <div class="feedback-reports-list">
+                    {% for report in reports %}
+                        <article class="feedback-report-card">
+                            <div class="feedback-report-card-heading">
+                                <h2 class="feedback-report-card-title">
+                                    <a href="{% url 'feedback:my_report_detail' report.pk %}">
+                                        Bug Report #{{ report.pk }}
+                                    </a>
+                                </h2>
+
+                                <span class="feedback-report-status{% if report.status == 'INVESTIGATING' %} feedback-report-status-investigating{% elif report.status == 'RESOLVED' %} feedback-report-status-resolved{% elif report.status == 'DUPLICATE' %} feedback-report-status-duplicate{% elif report.status == 'CLOSED' %} feedback-report-status-closed{% endif %}">
+                                    {{ report.get_status_display }}
+                                </span>
+                            </div>
+
+                            <p class="feedback-report-card-description">
+                                {{ report.description|truncatechars:150 }}
+                            </p>
+
+                            <div class="feedback-report-card-footer">
+                                <div class="feedback-report-dates">
+                                    <span>
+                                        Submitted
+                                        <time datetime="{{ report.created_at|date:'c' }}">
+                                            {{ report.created_at|date:"M j, Y" }}
+                                        </time>
+                                    </span>
+
+                                    <span class="feedback-report-date-divider" aria-hidden="true">·</span>
+
+                                    <span>
+                                        Updated
+                                        <time datetime="{{ report.updated_at|date:'c' }}">
+                                            {{ report.updated_at|date:"M j, Y" }}
+                                        </time>
+                                    </span>
+                                </div>
+
+                                <a
+                                    href="{% url 'feedback:my_report_detail' report.pk %}"
+                                    class="feedback-report-detail-link"
+                                    aria-label="View details for Bug Report #{{ report.pk }}"
+                                >
+                                    View Details &rarr;
+                                </a>
+                            </div>
+                        </article>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="feedback-reports-empty">
+                    <p>
+                        You haven't submitted any bug reports while signed in.
+                    </p>
+
+                    <a
+                        href="{% url 'feedback:report_bug' %}"
+                        class="button button-secondary"
+                    >
+                        Submit Your First Report
+                    </a>
+                </div>
+            {% endif %}
+
+            {% if page.paginator.num_pages > 1 %}
+                <nav
+                    class="feedback-reports-pagination"
+                    aria-label="Bug report pages"
+                >
+                    {% if page.has_previous %}
+                        <a
+                            href="?page={{ page.previous_page_number }}"
+                            class="button button-secondary"
+                        >
+                            Previous
+                        </a>
+                    {% endif %}
+
+                    <span class="feedback-reports-page-count">
+                        Page {{ page.number }} of {{ page.paginator.num_pages }}
+                    </span>
+
+                    {% if page.has_next %}
+                        <a
+                            href="?page={{ page.next_page_number }}"
+                            class="button button-secondary"
+                        >
+                            Next
+                        </a>
+                    {% endif %}
+                </nav>
+            {% endif %}
+
+            <p class="feedback-reports-privacy-note">
+                Reports submitted anonymously are not included in this list.
+            </p>
+
+        </div>
+    </div>
+</section>
+
+{% endblock %}

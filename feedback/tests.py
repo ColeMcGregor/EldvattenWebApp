@@ -1393,3 +1393,238 @@ class BugReportRateLimitConcurrencyTests(TransactionTestCase):
             ).submission_count,
             1,
         )
+
+class BugReportFollowUpTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser(
+            username="followup_admin",
+            email="admin@example.test",
+            password="TestPassword123!",
+        )
+        self.owner = User.objects.create_user(
+            username="followup_owner",
+            email="owner@example.test",
+            password="TestPassword123!",
+            account_status=AccountStatus.MEMBER,
+        )
+        self.other_user = User.objects.create_user(
+            username="followup_other",
+            email="other@example.test",
+            password="TestPassword123!",
+            account_status=AccountStatus.MEMBER,
+        )
+        self.report = BugReport.objects.create(
+            reporter=self.owner,
+            contact_email="owner@example.test",
+            description="The menu does not open when clicked.",
+            expected_behavior="The menu should open.",
+            steps_to_reproduce="Click the navigation menu.",
+            page_url="https://example.test/community/",
+            admin_notes="Private investigation notes are not public.",
+        )
+        self.list_url = reverse("feedback:my_reports")
+        self.detail_url = reverse(
+            "feedback:my_report_detail",
+            args=[self.report.pk],
+        )
+        self.admin_url = reverse(
+            "administration:bug_report_detail",
+            args=[self.report.pk],
+        )
+        self.client.force_login(self.owner)
+
+    def test_report_list_only_contains_owned_reports(self):
+        other = BugReport.objects.create(
+            reporter=self.other_user,
+            description="Another member's private report.",
+        )
+        anonymous = BugReport.objects.create(
+            contact_email=self.owner.email,
+            description="Anonymous report with the owner's email.",
+        )
+
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "feedback/my_reports.html")
+        self.assertEqual(response.context["page"].paginator.count, 1)
+        self.assertContains(response, f"Bug Report #{self.report.pk}")
+        self.assertNotContains(response, f"Bug Report #{other.pk}")
+        self.assertNotContains(response, f"Bug Report #{anonymous.pk}")
+        self.assertNotContains(response, other.description)
+        self.assertNotContains(response, anonymous.description)
+        self.assertIn("no-store", response["Cache-Control"])
+
+    def test_report_list_paginates_at_twenty(self):
+        BugReport.objects.bulk_create([
+            BugReport(
+                reporter=self.owner,
+                description=f"Another owned report number {i}.",
+            )
+            for i in range(21)
+        ])
+
+        first_page = self.client.get(self.list_url)
+        second_page = self.client.get(self.list_url, {"page": "2"})
+
+        self.assertEqual(first_page.context["page"].paginator.count, 22)
+        self.assertEqual(len(first_page.context["reports"]), 20)
+        self.assertEqual(len(second_page.context["reports"]), 2)
+
+    def test_report_detail_shows_public_fields_not_administrative_notes(self):
+        response = self.client.get(self.detail_url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "feedback/my_report_detail.html")
+        self.assertContains(response, self.report.description)
+        self.assertContains(response, self.report.expected_behavior)
+        self.assertContains(response, self.report.steps_to_reproduce)
+        self.assertContains(response, self.report.page_url)
+        self.assertContains(response, "New")
+        self.assertNotContains(response, self.report.admin_notes)
+        self.assertNotContains(response, self.report.contact_email)
+        self.assertIn("no-store", response["Cache-Control"])
+
+    def test_non_owner_cannot_open_report_by_id(self):
+        self.client.force_login(self.other_user)
+        self.assertEqual(self.client.get(self.detail_url).status_code, 404)
+        self.assertEqual(
+            self.client.get(self.list_url).context["page"].paginator.count,
+            0,
+        )
+
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(self.detail_url).status_code, 404)
+
+    def test_anonymous_user_must_log_in_to_track_reports(self):
+        self.client.logout()
+        self.assertEqual(self.client.get(self.list_url).status_code, 302)
+        self.assertEqual(self.client.get(self.detail_url).status_code, 302)
+
+    def test_tracking_pages_accept_only_get_requests(self):
+        self.assertEqual(self.client.post(self.list_url).status_code, 405)
+        self.assertEqual(self.client.post(self.detail_url).status_code, 405)
+
+    def test_report_form_and_receipt_link_to_tracking_only_when_logged_in(self):
+        form_url = reverse("feedback:report_bug")
+        received_url = reverse("feedback:report_received")
+
+        self.assertContains(self.client.get(form_url), self.list_url)
+        self.assertContains(self.client.get(received_url), self.list_url)
+
+        self.client.logout()
+        self.assertNotContains(self.client.get(form_url), self.list_url)
+        self.assertNotContains(self.client.get(received_url), self.list_url)
+
+    def test_status_change_notifies_reporter_with_private_link(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(self.admin_url, {
+            "status": BugReport.Status.RESOLVED,
+            "admin_notes": "Secret details never belong in notifications.",
+        })
+
+        self.assertRedirects(response, self.admin_url)
+        notification = Notification.objects.get(
+            user=self.owner,
+            source_type="BugReport",
+            source_id=str(self.report.pk),
+        )
+        self.assertEqual(
+            notification.notification_type,
+            Notification.Type.SYSTEM,
+        )
+        self.assertEqual(notification.target_url, self.detail_url)
+        self.assertIn("Resolved", notification.message)
+        self.assertNotIn(self.report.description, notification.message)
+        self.assertNotIn("Secret details", notification.message)
+        self.assertNotIn(self.report.contact_email, notification.message)
+
+    def test_notes_only_edit_does_not_notify_reporter(self):
+        self.client.force_login(self.admin)
+        self.client.post(self.admin_url, {
+            "status": BugReport.Status.NEW,
+            "admin_notes": "Notes changed privately.",
+        })
+        self.assertFalse(
+            Notification.objects.filter(user=self.owner).exists()
+        )
+        self.assertTrue(
+            AuditLog.objects.filter(target_type="BugReport").exists()
+        )
+
+    def test_noop_update_does_not_notify_reporter(self):
+        self.client.force_login(self.admin)
+        self.client.post(self.admin_url, {
+            "status": BugReport.Status.NEW,
+            "admin_notes": self.report.admin_notes,
+        })
+        self.assertFalse(
+            Notification.objects.filter(user=self.owner).exists()
+        )
+
+    def test_anonymous_report_does_not_create_reporter_notification(self):
+        anonymous = BugReport.objects.create(
+            description="An anonymous issue without any account.",
+        )
+        url = reverse(
+            "administration:bug_report_detail",
+            args=[anonymous.pk],
+        )
+        self.client.force_login(self.admin)
+        self.client.post(url, {
+            "status": BugReport.Status.INVESTIGATING,
+            "admin_notes": "Internal investigation only.",
+        })
+        self.assertFalse(
+            Notification.objects.filter(
+                source_type="BugReport",
+                source_id=str(anonymous.pk),
+            ).exists()
+        )
+
+    def test_inactive_reporter_does_not_receive_new_notification(self):
+        self.owner.is_active = False
+        self.owner.save(update_fields=["is_active"])
+        self.client.force_login(self.admin)
+        self.client.post(self.admin_url, {
+            "status": BugReport.Status.INVESTIGATING,
+            "admin_notes": self.report.admin_notes,
+        })
+        self.assertFalse(
+            Notification.objects.filter(user=self.owner).exists()
+        )
+
+    def test_push_disabled_still_receives_in_app_notification(self):
+        NotificationPreference.objects.create(
+            user=self.owner,
+            system_push=False,
+        )
+        self.client.force_login(self.admin)
+        self.client.post(self.admin_url, {
+            "status": BugReport.Status.RESOLVED,
+            "admin_notes": self.report.admin_notes,
+        })
+        notification = Notification.objects.get(user=self.owner)
+        self.assertFalse(notification.push_requested)
+        self.assertFalse(notification.is_read)
+
+    def test_notification_failure_rolls_back_status_and_audit(self):
+        self.client.force_login(self.admin)
+        with patch(
+            "feedback.services.create_notifications",
+            side_effect=IntegrityError("Simulated notification failure"),
+        ):
+            with self.assertRaises(IntegrityError):
+                self.client.post(self.admin_url, {
+                    "status": BugReport.Status.CLOSED,
+                    "admin_notes": self.report.admin_notes,
+                })
+
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.status, BugReport.Status.NEW)
+        self.assertFalse(
+            AuditLog.objects.filter(target_type="BugReport").exists()
+        )
+        self.assertFalse(
+            Notification.objects.filter(user=self.owner).exists()
+        )

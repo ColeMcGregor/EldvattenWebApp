@@ -1,0 +1,91 @@
+
+{% extends "base.html" %}
+
+{% block title %}Bug Report #{{ report.pk }} | EldVatten{% endblock %}
+
+{% block content %}
+
+<section class="page-section feedback-report-view-page">
+    <div class="site-width">
+        <div class="feedback-report-view-container">
+
+            <nav class="feedback-report-view-navigation" aria-label="Bug report navigation">
+                <a
+                    href="{% url 'feedback:my_reports' %}"
+                    class="feedback-report-view-back"
+                >
+                    &larr; My Bug Reports
+                </a>
+            </nav>
+
+            <header class="feedback-report-view-header">
+                <div class="feedback-report-view-heading">
+                    <h1 class="section-heading">Bug Report #{{ report.pk }}</h1>
+
+                    <div class="feedback-report-dates feedback-report-view-dates">
+                        <span>
+                            Submitted
+                            <time datetime="{{ report.created_at|date:'c' }}">
+                                {{ report.created_at|date:"M j, Y, g:i A T" }}
+                            </time>
+                        </span>
+
+                        <span class="feedback-report-date-divider" aria-hidden="true">&middot;</span>
+
+                        <span>
+                            Updated
+                            <time datetime="{{ report.updated_at|date:'c' }}">
+                                {{ report.updated_at|date:"M j, Y, g:i A T" }}
+                            </time>
+                        </span>
+                    </div>
+                </div>
+
+                <span class="feedback-report-status{% if report.status == 'INVESTIGATING' %} feedback-report-status-investigating{% elif report.status == 'RESOLVED' %} feedback-report-status-resolved{% elif report.status == 'DUPLICATE' %} feedback-report-status-duplicate{% elif report.status == 'CLOSED' %} feedback-report-status-closed{% endif %}">
+                    {{ report.get_status_display }}
+                </span>
+            </header>
+
+            <article class="feedback-report-view-card" aria-label="Report information">
+                <section class="feedback-report-view-description" aria-labelledby="report-description-heading">
+                    <h2 id="report-description-heading">Description</h2>
+                    <p>{{ report.description|linebreaksbr }}</p>
+                </section>
+
+                {% if report.expected_behavior or report.steps_to_reproduce %}
+                    <div class="feedback-report-view-details">
+                        {% if report.expected_behavior %}
+                            <section aria-labelledby="report-expected-heading">
+                                <h2 id="report-expected-heading">Expected Behavior</h2>
+                                <p>{{ report.expected_behavior|linebreaksbr }}</p>
+                            </section>
+                        {% endif %}
+
+                        {% if report.steps_to_reproduce %}
+                            <section aria-labelledby="report-steps-heading">
+                                <h2 id="report-steps-heading">Steps to Reproduce</h2>
+                                <p>{{ report.steps_to_reproduce|linebreaksbr }}</p>
+                            </section>
+                        {% endif %}
+                    </div>
+                {% endif %}
+
+                {% if report.page_url %}
+                    <section class="feedback-report-view-page-url" aria-labelledby="report-url-heading">
+                        <h2 id="report-url-heading">Page URL</h2>
+                        <a
+                            href="{{ report.page_url }}"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                        >
+                            {{ report.page_url }}
+                        </a>
+                    </section>
+                {% endif %}
+            </article>
+
+        </div>
+    </div>
+</section>
+
+{% endblock %}

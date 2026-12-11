@@ -17,4 +17,14 @@ urlpatterns = [
         views.report_received,
         name="report_received",
     ),
+    path(
+        "reports/",
+        views.my_reports,
+        name="my_reports",
+    ),
+    path(
+        "reports/<int:report_id>/",
+        views.my_report_detail,
+        name="my_report_detail",
+    ),
 ]

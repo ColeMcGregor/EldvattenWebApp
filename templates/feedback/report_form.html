@@ -23,6 +23,14 @@
                     an administrator can investigate.
                 </p>
 
+                {% if request.user.is_authenticated %}
+                    <p>
+                        <a href="{% url 'feedback:my_reports' %}">
+                            View My Bug Reports
+                        </a>
+                    </p>
+                {% endif %}
+
             </div>
 
             <form
