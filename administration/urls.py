@@ -1,7 +1,7 @@
 
 from django.urls import path
 
-from . import views
+from . import reporting, views
 
 
 app_name = "administration"
@@ -27,6 +27,11 @@ urlpatterns = [
         "accounts/members/<int:user_id>/",
         views.account_detail,
         name="account_detail",
+    ),
+    path(
+        "system/reports/",
+        reporting.reporting_dashboard,
+        name="reporting_dashboard",
     ),
     path(
         "system/logs/",

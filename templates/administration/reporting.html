@@ -1,0 +1,163 @@
+
+{% extends "app/base_desktop.html" %}
+
+{% block title %}
+    Reporting | Administration | EldVatten
+{% endblock %}
+
+{% block nav_administration %}active{% endblock %}
+{% block app_shell_class %}app-two-column{% endblock %}
+{% block app_right_rail %}{% endblock %}
+
+
+{% block app_content %}
+
+<div class="administration-page administration-audit-page administration-report-page">
+
+    <nav class="administration-breadcrumb" aria-label="Breadcrumb">
+        <a href="{% url 'administration:index' %}">Administration</a>
+        <span aria-hidden="true">/</span>
+        <a href="{% url 'administration:section' 'system' %}">Audit &amp; System</a>
+        <span aria-hidden="true">/</span>
+        <span aria-current="page">Reporting</span>
+    </nav>
+
+    <header class="administration-header">
+        <h1 class="section-heading">Administrative Reporting</h1>
+        <p class="administration-description">
+            Database counts as of
+            <time datetime="{{ generated_at|date:'c' }}">
+                {{ generated_at|date:"M j, Y, g:i A T" }}
+            </time>.
+        </p>
+    </header>
+
+    <section class="administration-report-summaries" aria-label="Key reporting metrics">
+        {% for section in sections %}
+            {% if section.title == "Accounts" %}
+                {% for label, value in section.metrics %}
+                    {% if label == "Total accounts" or label == "Approved members" %}
+                        <div class="administration-report-summary">
+                            <span class="administration-report-summary-category">
+                                {% if label == "Total accounts" %}Accounts{% else %}Members{% endif %}
+                            </span>
+                            <strong class="administration-report-summary-value">{{ value }}</strong>
+                            <span class="administration-report-summary-label">{{ label }}</span>
+                        </div>
+                    {% endif %}
+                {% endfor %}
+            {% elif section.title == "Actions" %}
+                {% for label, value in section.metrics %}
+                    {% if label == "Overdue incomplete assignments" %}
+                        <div class="administration-report-summary administration-report-summary-attention">
+                            <span class="administration-report-summary-category">Actions</span>
+                            <strong class="administration-report-summary-value">{{ value }}</strong>
+                            <span class="administration-report-summary-label">Overdue assignments</span>
+                        </div>
+                    {% endif %}
+                {% endfor %}
+            {% elif section.title == "Events" %}
+                {% for label, value in section.metrics %}
+                    {% if label == "Upcoming active events" %}
+                        <div class="administration-report-summary">
+                            <span class="administration-report-summary-category">Events</span>
+                            <strong class="administration-report-summary-value">{{ value }}</strong>
+                            <span class="administration-report-summary-label">Upcoming events</span>
+                        </div>
+                    {% endif %}
+                {% endfor %}
+            {% elif section.title == "Voting" %}
+                {% for label, value in section.metrics %}
+                    {% if label == "Open votes" %}
+                        <div class="administration-report-summary">
+                            <span class="administration-report-summary-category">Voting</span>
+                            <strong class="administration-report-summary-value">{{ value }}</strong>
+                            <span class="administration-report-summary-label">Open votes</span>
+                        </div>
+                    {% endif %}
+                {% endfor %}
+            {% endif %}
+        {% endfor %}
+    </section>
+
+    <div class="administration-report-panels">
+        {% for section in sections %}
+            <section
+                class="administration-report-panel {% if section.title == 'Accounts' or section.title == 'Organization' %}administration-report-panel-wide{% else %}administration-report-panel-compact{% endif %}"
+                aria-labelledby="report-section-{{ forloop.counter }}"
+            >
+                <header class="administration-report-panel-header">
+                    <h2 id="report-section-{{ forloop.counter }}">{{ section.title }}</h2>
+                    {% if section.title == "Organization" %}
+                        <span class="administration-report-panel-caption">Current records</span>
+                    {% elif section.title == "Accounts" %}
+                        <span class="administration-report-panel-caption">Membership snapshot</span>
+                    {% endif %}
+                </header>
+
+                {% if section.title == "Accounts" %}
+                    <div class="administration-report-panel-body administration-report-account-layout">
+                        <div class="administration-report-lead">
+                            {% for label, value in section.metrics %}
+                                {% if label == "Approved members" %}
+                                    <strong>{{ value }}</strong>
+                                    <span>Approved members</span>
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+
+                        <dl class="administration-report-metric-list">
+                            {% for label, value in section.metrics %}
+                                {% if label != "Total accounts" and label != "Approved members" %}
+                                    <div class="administration-report-metric">
+                                        <dt>{{ label }}</dt>
+                                        <dd>{{ value }}</dd>
+                                    </div>
+                                {% endif %}
+                            {% endfor %}
+                        </dl>
+                    </div>
+
+                {% elif section.title == "Organization" %}
+                    <dl class="administration-report-panel-body administration-report-organization-grid">
+                        {% for label, value in section.metrics %}
+                            <div class="administration-report-organization-metric">
+                                <dt>{{ label }}</dt>
+                                <dd>{{ value }}</dd>
+                            </div>
+                        {% endfor %}
+                    </dl>
+
+                {% else %}
+                    <dl class="administration-report-panel-body administration-report-metric-list">
+                        {% for label, value in section.metrics %}
+                            <div class="administration-report-metric">
+                                <dt>{{ label }}</dt>
+                                <dd>{{ value }}</dd>
+                            </div>
+                        {% endfor %}
+                    </dl>
+                {% endif %}
+            </section>
+        {% endfor %}
+    </div>
+
+    <p class="administration-audit-secondary administration-report-footnote">
+        Current organizational records have no recorded end date and may include
+        suspended or inactive accounts. Overdue assignments are active and
+        incomplete assignments past their deadline. Inactive accounts are also
+        included in their respective membership-status totals.
+    </p>
+
+    <footer class="administration-section-footer">
+        <a
+            class="administration-back-link"
+            href="{% url 'administration:section' 'system' %}"
+        >
+            &larr; Back to Audit &amp; System
+        </a>
+    </footer>
+
+</div>
+
+{% endblock %}

@@ -1,3 +1,4 @@
+
 from django.urls import reverse
 
 from .permissions import has_any_permission
@@ -390,6 +391,17 @@ def get_section_links(user, section_slug):
             })
 
         if user.is_staff and user.is_superuser:
+            links.append({
+                "title": "Administrative Reporting",
+                "description": (
+                    "Counts for accounts, organization, events, "
+                    "actions, and voting."
+                ),
+                "url": reverse(
+                    "administration:reporting_dashboard"
+                ),
+            })
+
             links.append({
                 "title": "Bug Reports",
                 "description": (
