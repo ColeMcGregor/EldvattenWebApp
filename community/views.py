@@ -18,6 +18,7 @@ from django.views.decorators.http import require_POST
 from accounts.needs_attention import (
     get_needs_attention_items,
 )
+from announcements.services import get_pending_announcements
 from audit.models import AuditLog
 from audit.services import record_audit_event
 
@@ -484,6 +485,10 @@ def forum_index(request):
                 ),
             "needs_attention_items":
                 get_needs_attention_items(
+                    request.user
+                ),
+            "pending_announcements":
+                get_pending_announcements(
                     request.user
                 ),
         },

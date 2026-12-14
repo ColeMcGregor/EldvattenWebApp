@@ -1,0 +1,489 @@
+
+{% extends "app/base_desktop.html" %}
+
+{% block title %}Publish Announcement | EldVatten{% endblock %}
+{% block nav_tavern %}active{% endblock %}
+{% block app_shell_class %}app-two-column{% endblock %}
+{% block app_right_rail %}{% endblock %}
+
+{% block app_content %}
+
+<section
+    class="announcement-page announcement-form-page"
+    aria-labelledby="announcement-form-heading"
+>
+
+    <nav class="announcement-breadcrumb" aria-label="Breadcrumb">
+        <a href="{% url 'community:forum_index' %}">
+            The Tavern
+        </a>
+
+        <span aria-hidden="true">/</span>
+
+        <span aria-current="page">
+            Publish Announcement
+        </span>
+    </nav>
+
+    <header class="announcement-page-header">
+        <h1 class="section-heading" id="announcement-form-heading">
+            Publish Announcement
+        </h1>
+
+        <p class="announcement-page-subtitle">
+            Publish an official notice to selected EldVatten members.
+            Recipients will receive a notification and must
+            acknowledge the announcement.
+        </p>
+    </header>
+
+    {% if messages %}
+        <div class="announcement-messages" role="status">
+            {% for message in messages %}
+                <p>{{ message }}</p>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <div class="announcement-form-container">
+
+        <form
+            method="post"
+            class="announcement-editor-form"
+            data-announcement-form
+        >
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+                <div class="announcement-form-errors" role="alert">
+                    {{ form.non_field_errors }}
+                </div>
+            {% endif %}
+
+            <section
+                class="announcement-detail-card"
+                aria-labelledby="announcement-information-heading"
+            >
+
+                <h2 id="announcement-information-heading">
+                    Announcement Details
+                </h2>
+
+                <div class="announcement-editor-grid">
+
+                    <div class="announcement-form-field">
+
+                        <label for="{{ form.title.id_for_label }}">
+                            Title
+                        </label>
+
+                        {{ form.title }}
+                        {{ form.title.errors }}
+
+                    </div>
+
+                    <div class="announcement-form-field">
+
+                        <label for="{{ form.body.id_for_label }}">
+                            Message
+                        </label>
+
+                        {{ form.body }}
+                        {{ form.body.errors }}
+
+                    </div>
+
+                </div>
+
+            </section>
+
+            <section
+                class="announcement-detail-card"
+                aria-labelledby="announcement-audience-heading"
+            >
+
+                <h2 id="announcement-audience-heading">
+                    Audience
+                </h2>
+
+                <p class="announcement-muted">
+                    Choose whether this announcement should reach all
+                    approved members or only selected members and groups.
+                </p>
+
+                <div class="announcement-form-field">
+
+                    <label for="{{ form.audience.id_for_label }}">
+                        Recipients
+                    </label>
+
+                    {{ form.audience }}
+                    {{ form.audience.errors }}
+
+                </div>
+
+            </section>
+
+            {{ target_formset.management_form }}
+
+            <section
+                class="announcement-detail-card announcement-target-section"
+                aria-labelledby="announcement-targets-heading"
+                data-announcement-target-section
+            >
+
+                <div class="announcement-section-title-row">
+
+                    <div>
+                        <h2 id="announcement-targets-heading">
+                            Audience Targets
+                        </h2>
+
+                        <p class="announcement-muted">
+                            Select one member or a combination of
+                            organizational criteria within each target.
+                            All selected criteria within a target must
+                            match. Separate targets are alternatives.
+                        </p>
+                    </div>
+
+                    <button
+                        type="button"
+                        class="announcement-button"
+                        data-add-announcement-target
+                    >
+                        Add Target
+                    </button>
+
+                </div>
+
+                {% if target_formset.non_form_errors %}
+                    <div class="announcement-form-errors" role="alert">
+                        {{ target_formset.non_form_errors }}
+                    </div>
+                {% endif %}
+
+                <div
+                    class="announcement-target-list"
+                    data-announcement-target-list
+                >
+
+                    {% for target_form in target_formset.forms %}
+
+                        <fieldset
+                            class="announcement-target-row"
+                            data-announcement-target-row
+                        >
+
+                            <legend>
+                                Audience Target
+                            </legend>
+
+                            {{ target_form.non_field_errors }}
+
+                            {% for hidden_field in target_form.hidden_fields %}
+                                {{ hidden_field }}
+                            {% endfor %}
+
+                            <div class="announcement-target-fields">
+
+                                {% for field in target_form.visible_fields %}
+
+                                    {% if field.name == "DELETE" %}
+
+                                        <div
+                                            class="announcement-target-delete"
+                                            hidden
+                                        >
+                                            {{ field }}
+                                        </div>
+
+                                    {% else %}
+
+                                        <div class="announcement-form-field">
+
+                                            <label for="{{ field.id_for_label }}">
+                                                {{ field.label }}
+                                            </label>
+
+                                            {{ field }}
+                                            {{ field.errors }}
+
+                                        </div>
+
+                                    {% endif %}
+
+                                {% endfor %}
+
+                            </div>
+
+                            <button
+                                type="button"
+                                class="announcement-target-remove-button"
+                                data-remove-announcement-target
+                            >
+                                Remove Target
+                            </button>
+
+                        </fieldset>
+
+                    {% endfor %}
+
+                </div>
+
+                <template id="announcement-target-empty-form">
+
+                    {% with target_form=target_formset.empty_form %}
+
+                        <fieldset
+                            class="announcement-target-row"
+                            data-announcement-target-row
+                        >
+
+                            <legend>
+                                Audience Target
+                            </legend>
+
+                            {{ target_form.non_field_errors }}
+
+                            {% for hidden_field in target_form.hidden_fields %}
+                                {{ hidden_field }}
+                            {% endfor %}
+
+                            <div class="announcement-target-fields">
+
+                                {% for field in target_form.visible_fields %}
+
+                                    {% if field.name == "DELETE" %}
+
+                                        <div
+                                            class="announcement-target-delete"
+                                            hidden
+                                        >
+                                            {{ field }}
+                                        </div>
+
+                                    {% else %}
+
+                                        <div class="announcement-form-field">
+
+                                            <label for="{{ field.id_for_label }}">
+                                                {{ field.label }}
+                                            </label>
+
+                                            {{ field }}
+                                            {{ field.errors }}
+
+                                        </div>
+
+                                    {% endif %}
+
+                                {% endfor %}
+
+                            </div>
+
+                            <button
+                                type="button"
+                                class="announcement-target-remove-button"
+                                data-remove-announcement-target
+                            >
+                                Remove Target
+                            </button>
+
+                        </fieldset>
+
+                    {% endwith %}
+
+                </template>
+
+            </section>
+
+            <section
+                class="announcement-detail-card"
+                aria-labelledby="announcement-publication-heading"
+            >
+
+                <h2 id="announcement-publication-heading">
+                    Publication
+                </h2>
+
+                <p class="announcement-muted">
+                    Publishing will immediately create this announcement
+                    and notify all eligible recipients.
+                </p>
+
+                <p class="announcement-muted">
+                    Recipients are determined at publication time.
+                    Reading the notification does not acknowledge
+                    the announcement.
+                </p>
+
+                <div class="announcement-form-actions">
+
+                    <a
+                        class="announcement-button"
+                        href="{% url 'community:forum_index' %}"
+                    >
+                        Cancel
+                    </a>
+
+                    <button
+                        type="submit"
+                        class="announcement-button announcement-button-primary"
+                    >
+                        Publish Announcement
+                    </button>
+
+                </div>
+
+            </section>
+
+        </form>
+
+    </div>
+
+</section>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const form = document.querySelector(
+        "[data-announcement-form]"
+    );
+
+    if (!form) {
+        return;
+    }
+
+    const audienceSelect = form.querySelector(
+        '[name="audience"]'
+    );
+
+    const targetSection = form.querySelector(
+        "[data-announcement-target-section]"
+    );
+
+    const targetList = form.querySelector(
+        "[data-announcement-target-list]"
+    );
+
+    const addButton = form.querySelector(
+        "[data-add-announcement-target]"
+    );
+
+    const emptyForm = document.getElementById(
+        "announcement-target-empty-form"
+    );
+
+    const prefix = "{{ target_formset.prefix|escapejs }}";
+
+    const totalForms = form.elements.namedItem(
+        `${prefix}-TOTAL_FORMS`
+    );
+
+    const maxForms = form.elements.namedItem(
+        `${prefix}-MAX_NUM_FORMS`
+    );
+
+    if (
+        !audienceSelect ||
+        !targetSection ||
+        !targetList ||
+        !addButton ||
+        !emptyForm ||
+        !totalForms
+    ) {
+        return;
+    }
+
+    function updateAudienceVisibility() {
+        const isTargeted = audienceSelect.value === "TARGETED";
+
+        targetSection.hidden = !isTargeted;
+
+        // Leave the formset management fields enabled.
+        // Disabled target fields are omitted from an all-members submission.
+        targetSection.querySelectorAll(
+            "input, select, textarea"
+        ).forEach((field) => {
+            field.disabled = !isTargeted;
+        });
+    }
+
+    audienceSelect.addEventListener(
+        "change",
+        updateAudienceVisibility
+    );
+
+    addButton.addEventListener("click", () => {
+        const index = Number(totalForms.value);
+        const maximum = Number(maxForms?.value);
+
+        if (!Number.isSafeInteger(index) || index < 0) {
+            return;
+        }
+
+        if (
+            Number.isSafeInteger(maximum) &&
+            maximum > 0 &&
+            index >= maximum
+        ) {
+            return;
+        }
+
+        const wrapper = document.createElement("div");
+
+        wrapper.innerHTML = emptyForm.innerHTML.replaceAll(
+            "__prefix__",
+            String(index)
+        );
+
+        const newRow = wrapper.firstElementChild;
+
+        if (!newRow) {
+            return;
+        }
+
+        targetList.appendChild(newRow);
+        totalForms.value = String(index + 1);
+
+        newRow.querySelector(
+            "select, input:not([type='hidden'])"
+        )?.focus();
+    });
+
+    targetList.addEventListener("click", (event) => {
+        const removeButton = event.target.closest(
+            "[data-remove-announcement-target]"
+        );
+
+        if (!removeButton) {
+            return;
+        }
+
+        const row = removeButton.closest(
+            "[data-announcement-target-row]"
+        );
+
+        if (!row) {
+            return;
+        }
+
+        const deleteField = row.querySelector(
+            'input[name$="-DELETE"]'
+        );
+
+        if (!deleteField) {
+            return;
+        }
+
+        deleteField.checked = true;
+        row.hidden = true;
+
+        addButton.focus();
+    });
+
+    updateAudienceVisibility();
+});
+</script>
+
+{% endblock %}

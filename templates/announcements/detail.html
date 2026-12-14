@@ -1,0 +1,216 @@
+
+{% extends "app/base_desktop.html" %}
+
+{% block title %}{{ announcement.title }} | EldVatten{% endblock %}
+{% block nav_tavern %}active{% endblock %}
+{% block app_shell_class %}app-two-column{% endblock %}
+{% block app_right_rail %}{% endblock %}
+
+{% block app_content %}
+
+<section
+    class="announcement-page announcement-detail-page"
+    aria-labelledby="announcement-detail-heading"
+>
+
+    <nav class="announcement-breadcrumb" aria-label="Breadcrumb">
+
+        <a href="{% url 'community:forum_index' %}">
+            The Tavern
+        </a>
+
+        <span aria-hidden="true">/</span>
+
+        <span aria-current="page">
+            Announcement
+        </span>
+
+    </nav>
+
+    <header class="announcement-page-header">
+
+        <div class="announcement-page-heading">
+
+            <p class="announcement-eyebrow">
+                Official EldVatten Announcement
+            </p>
+
+            <h1
+                class="section-heading"
+                id="announcement-detail-heading"
+            >
+                {{ announcement.title }}
+            </h1>
+
+            <div class="announcement-meta">
+
+                <span>
+                    Published by
+                    <strong>
+                        {{ announcement.created_by.community_name }}
+                    </strong>
+                </span>
+
+                <span>
+                    <time datetime="{{ announcement.published_at|date:'c' }}">
+                        {{ announcement.published_at|date:"M j, Y, g:i a" }}
+                    </time>
+                </span>
+
+            </div>
+
+        </div>
+
+        <div class="announcement-detail-status">
+
+            {% if not announcement.is_active %}
+
+                <span class="announcement-status announcement-status-inactive">
+                    Inactive
+                </span>
+
+            {% elif recipient and recipient.acknowledged_at %}
+
+                <span class="announcement-status announcement-status-acknowledged">
+                    Acknowledged
+                </span>
+
+            {% elif recipient %}
+
+                <span class="announcement-status announcement-status-pending">
+                    Acknowledgment Required
+                </span>
+
+            {% endif %}
+
+        </div>
+
+    </header>
+
+    {% if messages %}
+        <div class="announcement-messages" role="status">
+            {% for message in messages %}
+                <p>{{ message }}</p>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <div class="announcement-detail-container">
+
+        <article
+            class="announcement-detail-card"
+            aria-labelledby="announcement-message-heading"
+        >
+
+            <h2 id="announcement-message-heading">
+                Announcement
+            </h2>
+
+            <div class="announcement-message-body">
+                {{ announcement.body|linebreaksbr }}
+            </div>
+
+        </article>
+
+        <section
+            class="announcement-detail-card"
+            aria-labelledby="announcement-acknowledgment-heading"
+        >
+
+            <h2 id="announcement-acknowledgment-heading">
+                Acknowledgment
+            </h2>
+
+            {% if recipient and recipient.acknowledged_at %}
+
+                <p class="announcement-success">
+                    You acknowledged this announcement on
+                    <time datetime="{{ recipient.acknowledged_at|date:'c' }}">
+                        {{ recipient.acknowledged_at|date:"M j, Y, g:i a" }}
+                    </time>.
+                </p>
+
+                <p class="announcement-muted">
+                    No further acknowledgment is required.
+                </p>
+
+            {% elif can_acknowledge %}
+
+                <p class="announcement-muted">
+                    Please acknowledge that you have received
+                    and reviewed this announcement.
+                </p>
+
+                <form
+                    method="post"
+                    action="{% url 'announcements:acknowledge' announcement.pk %}"
+                    class="announcement-acknowledge-form"
+                >
+                    {% csrf_token %}
+
+                    <input
+                        type="hidden"
+                        name="return_to"
+                        value="detail"
+                    >
+
+                    <button
+                        type="submit"
+                        class="announcement-button announcement-button-primary"
+                    >
+                        Acknowledge Announcement
+                    </button>
+
+                </form>
+
+            {% elif not announcement.is_active %}
+
+                <p class="announcement-muted">
+                    This announcement is no longer active
+                    and cannot be acknowledged.
+                </p>
+
+            {% elif can_publish_announcements %}
+
+                <p class="announcement-muted">
+                    You are viewing this announcement as an administrator.
+                    Only assigned recipients can acknowledge it.
+                </p>
+
+            {% else %}
+
+                <p class="announcement-muted">
+                    No acknowledgment is required from your account.
+                </p>
+
+            {% endif %}
+
+        </section>
+
+        <div class="announcement-detail-actions">
+
+            <a
+                class="announcement-button"
+                href="{% url 'community:forum_index' %}"
+            >
+                Back to The Tavern
+            </a>
+
+            {% if can_publish_announcements %}
+
+                <a
+                    class="announcement-button"
+                    href="{% url 'announcements:create' %}"
+                >
+                    Publish Another Announcement
+                </a>
+
+            {% endif %}
+
+        </div>
+
+    </div>
+
+</section>
+
+{% endblock %}

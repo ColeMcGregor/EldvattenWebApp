@@ -1,0 +1,103 @@
+
+<section
+    class="app-rail-section announcement-rail"
+    aria-labelledby="announcement-rail-heading"
+>
+
+    <h2
+        class="app-rail-heading"
+        id="announcement-rail-heading"
+    >
+        Announcements
+    </h2>
+
+    <div class="announcement-rail-list">
+
+        {% for recipient in pending_announcements %}
+
+            <article class="announcement-rail-card">
+
+                {% if recipient.notification_id %}
+
+                    <a
+                        class="announcement-rail-link"
+                        href="{% url 'notifications:notification_open' recipient.notification_id %}"
+                    >
+
+                {% else %}
+
+                    <a
+                        class="announcement-rail-link"
+                        href="{% url 'announcements:detail' recipient.announcement_id %}"
+                    >
+
+                {% endif %}
+
+                    <span class="announcement-rail-source">
+                        Official Announcement
+                    </span>
+
+                    <span class="announcement-rail-title">
+                        {{ recipient.announcement.title }}
+                    </span>
+
+                    <span class="announcement-rail-date">
+                        <time datetime="{{ recipient.announcement.published_at|date:'c' }}">
+                            {{ recipient.announcement.published_at|date:"M j, Y" }}
+                        </time>
+                    </span>
+
+                    <span class="announcement-rail-excerpt">
+                        {{ recipient.announcement.body|truncatechars:140 }}
+                    </span>
+
+                </a>
+
+                <div class="announcement-rail-actions">
+
+                    <form
+                        method="post"
+                        action="{% url 'announcements:acknowledge' recipient.announcement_id %}"
+                    >
+                        {% csrf_token %}
+
+                        <button
+                            type="submit"
+                            class="announcement-rail-acknowledge"
+                            aria-label="Acknowledge {{ recipient.announcement.title }}"
+                        >
+                            Acknowledge
+                        </button>
+
+                    </form>
+
+                </div>
+
+            </article>
+
+        {% empty %}
+
+            <div class="announcement-rail-empty">
+                <p>
+                    There are no announcements left to acknowledge.
+                </p>
+            </div>
+
+        {% endfor %}
+
+    </div>
+
+    {% if request.user.is_active and request.user.is_superuser %}
+
+        <div class="announcement-rail-actions">
+            <a
+                class="announcement-button"
+                href="{% url 'announcements:create' %}"
+            >
+                Publish Announcement
+            </a>
+        </div>
+
+    {% endif %}
+
+</section>

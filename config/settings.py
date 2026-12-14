@@ -66,6 +66,7 @@ INSTALLED_APPS = [
     "resources",
     "audit",
     "administration",
+    "announcements",
     "feedback",
 ]
 

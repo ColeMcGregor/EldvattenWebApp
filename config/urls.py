@@ -58,6 +58,7 @@ urlpatterns = [
     path("votes/", include("voting.urls")),
     path("notifications/", include("notifications.urls")),
     path("resources/", include("resources.urls")),
+    path("announcements/", include("announcements.urls")),
     path(
     "directory/",
         include(
