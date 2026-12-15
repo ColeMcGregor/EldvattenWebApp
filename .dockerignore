@@ -1,0 +1,62 @@
+
+# Docker build exclusions.
+# These files are not required inside the application image.
+
+# Git and editor data
+.git/
+.vscode/
+.idea/
+*.code-workspace
+
+# Local configuration and secrets
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Private application data
+private_media/
+media/
+staticfiles/
+db.sqlite3
+db.sqlite3-journal
+
+# Database exports and local backups
+*.sql
+*.dump
+*.bak
+docker-data/
+postgres-data/
+
+# Python environments and cache files
+.venv/
+venv/
+env/
+ENV/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Node and browser testing
+node_modules/
+playwright/.auth/
+playwright/.cache/
+playwright-report/
+test-results/
+blob-report/
+
+# Temporary and generated files
+.cache/
+*.log
+*.tmp
+*.temp
+.DS_Store
+Thumbs.db
+Desktop.ini

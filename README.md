@@ -72,7 +72,7 @@ EldvattenWebApp/
 └── README.md
 ```
 
-The Compose configuration uses `build: .` and therefore requires a root `Dockerfile`. If it is absent from your checkout, obtain it from the maintainer before building.
+The Compose configuration builds the application image using the root `Dockerfile`. The `.dockerignore` file excludes local configuration, credentials, private uploads, development artifacts, and other files that must not be included in the image.
 
 ## Local development setup
 
