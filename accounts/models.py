@@ -71,3 +71,22 @@ class User(AbstractUser):
         permissions = [
             ("approve_membership", "Can approve membership"),
         ]
+
+
+class PasswordResetThrottle(models.Model):
+    # Keyed hash of an IP or email address; raw values are not stored.
+    identifier = models.CharField(
+        max_length=64,
+        unique=True,
+    )
+
+    request_count = models.PositiveIntegerField(
+        default=0,
+    )
+
+    window_started_at = models.DateTimeField(
+        db_index=True,
+    )
+
+    def __str__(self):
+        return f"Password reset quota ({self.pk})"

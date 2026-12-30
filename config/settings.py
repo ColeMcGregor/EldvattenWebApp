@@ -163,11 +163,88 @@ PRIVATE_MEDIA_ROOT = BASE_DIR / "private_media"
 
 
 # Email
-# https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
+# https://docs.djangoproject.com/en/5.2/topics/email/
+#
+# Local development writes messages to the console. Production uses SMTP.
+# Empty environment values fall back to the defaults below.
 
-MAILERS = {
-    'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
+EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND") or (
+    "django.core.mail.backends.console.EmailBackend"
+    if DEBUG
+    else "django.core.mail.backends.smtp.EmailBackend"
+)
+
+DEFAULT_FROM_EMAIL = (
+    os.environ.get("DEFAULT_FROM_EMAIL")
+    or "EldVatten <noreply@localhost>"
+)
+
+EMAIL_HOST = os.environ.get("EMAIL_HOST") or "localhost"
+
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT") or "587")
+
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+
+EMAIL_USE_SSL = (
+    (os.environ.get("EMAIL_USE_SSL") or "False").strip().lower()
+    in {"1", "true", "yes"}
+)
+
+EMAIL_USE_TLS = (
+    (
+        os.environ.get("EMAIL_USE_TLS")
+        or ("False" if EMAIL_USE_SSL else "True")
+    ).strip().lower()
+    in {"1", "true", "yes"}
+)
+
+EMAIL_TIMEOUT = int(os.environ.get("EMAIL_TIMEOUT") or "10")
+
+if EMAIL_USE_TLS and EMAIL_USE_SSL:
+    raise ValueError(
+        "EMAIL_USE_TLS and EMAIL_USE_SSL cannot both be enabled."
+    )
+
+
+# Password recovery
+
+# Reset links expire after one hour.
+PASSWORD_RESET_TIMEOUT = 60 * 60
+
+# Behind a reverse proxy the request can look like plain HTTP,
+# so production reset links always use HTTPS.
+PASSWORD_RESET_USE_HTTPS = not DEBUG
+
+
+# Logging
+#
+# Django hides password-reset delivery failures from visitors, and its
+# default logging only prints them when DEBUG is on. Always send them
+# to the console so they appear in the server logs.
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "simple": {
+            "format": "[{asctime}] {levelname} {name}: {message}",
+            "style": "{",
+        },
+    },
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "simple",
+        },
+    },
+    "loggers": {
+        "django.contrib.auth": {
+            "handlers": ["console"],
+            "level": "WARNING",
+            "propagate": False,
+        },
     },
 }
 

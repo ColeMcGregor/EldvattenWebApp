@@ -5,13 +5,18 @@ from django import forms
 from django.contrib.auth.forms import (
     AuthenticationForm,
     PasswordChangeForm,
+    PasswordResetForm,
+    SetPasswordForm,
     UserCreationForm,
 )
 from django.contrib.auth.models import Group
 from django.core.files.uploadedfile import UploadedFile
 
 from .models import AccountStatus, User
-from .services import get_allowed_account_statuses
+from .services import (
+    can_reset_password,
+    get_allowed_account_statuses,
+)
 
 
 class RegistrationForm(UserCreationForm):
@@ -195,6 +200,39 @@ class UserPasswordChangeForm(PasswordChangeForm):
                 "autocomplete": "new-password",
             }
         )
+
+
+class UserPasswordResetForm(PasswordResetForm):
+    email = forms.EmailField(
+        label="Email",
+        max_length=254,
+        widget=forms.EmailInput(
+            attrs={
+                "class": "form-input",
+                "autocomplete": "email",
+            }
+        ),
+    )
+
+    def get_users(self, email):
+        return (
+            user
+            for user in super().get_users(email)
+            if can_reset_password(user)
+        )
+
+
+class UserSetPasswordForm(SetPasswordForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        for field_name in ("new_password1", "new_password2"):
+            self.fields[field_name].widget.attrs.update(
+                {
+                    "class": "form-input",
+                    "autocomplete": "new-password",
+                }
+            )
 
 
 class AccountStatusForm(forms.ModelForm):

@@ -1,12 +1,14 @@
 
 from pathlib import Path
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import (
     login,
     logout,
     update_session_auth_hash,
 )
+from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.http import (
@@ -39,6 +41,8 @@ from .forms import (
     LoginForm,
     RegistrationForm,
     UserPasswordChangeForm,
+    UserPasswordResetForm,
+    UserSetPasswordForm,
 )
 from .models import User
 from .my_eldvatten import (
@@ -47,7 +51,12 @@ from .my_eldvatten import (
     get_my_eldvatten_template,
     get_profile_context,
 )
-from .services import register_account
+from .services import (
+    can_reset_password,
+    consume_password_reset_quota,
+    register_account,
+    reset_account_password,
+)
 
 
 def register(request):
@@ -331,6 +340,77 @@ def user_logout(request):
     logout(request)
 
     return redirect("home")
+
+
+class UserPasswordResetView(auth_views.PasswordResetView):
+    form_class = UserPasswordResetForm
+    template_name = "accounts/password_reset_form.html"
+    email_template_name = "accounts/password_reset_email.txt"
+    subject_template_name = "accounts/password_reset_subject.txt"
+
+    def form_valid(self, form):
+        if not consume_password_reset_quota(
+            email=form.cleaned_data["email"],
+            request=self.request,
+        ):
+            form.add_error(
+                None,
+                "Too many password reset requests. "
+                "Please try again in an hour.",
+            )
+
+            response = self.form_invalid(form)
+            response.status_code = 429
+
+            return response
+
+        form.save(
+            use_https=(
+                settings.PASSWORD_RESET_USE_HTTPS
+                or self.request.is_secure()
+            ),
+            token_generator=self.token_generator,
+            from_email=self.from_email,
+            email_template_name=self.email_template_name,
+            subject_template_name=self.subject_template_name,
+            request=self.request,
+            html_email_template_name=self.html_email_template_name,
+            extra_email_context=self.extra_email_context,
+        )
+
+        return redirect(self.get_success_url())
+
+
+class UserPasswordResetConfirmView(auth_views.PasswordResetConfirmView):
+    form_class = UserSetPasswordForm
+    template_name = "accounts/password_reset_confirm.html"
+
+    def get_user(self, uidb64):
+        user = super().get_user(uidb64)
+
+        return user if can_reset_password(user) else None
+
+    def form_valid(self, form):
+        token = self.request.session.pop(
+            auth_views.INTERNAL_RESET_SESSION_TOKEN,
+            None,
+        )
+
+        account = reset_account_password(
+            form=form,
+            token=token,
+            request=self.request,
+            token_generator=self.token_generator,
+        )
+
+        if account is None:
+            self.validlink = False
+
+            return self.render_to_response(
+                self.get_context_data()
+            )
+
+        return redirect(self.get_success_url())
 
 
 @login_required

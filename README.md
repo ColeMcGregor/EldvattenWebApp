@@ -270,6 +270,28 @@ EldVatten uses VAPID keys to authenticate browser push notifications. These keys
 
 **Optional:** Leave these variables empty if you do not need to test real Web Push notifications during local development.
 
+#### Optional: Configure email
+
+EldVatten sends email for password recovery. With `DJANGO_DEBUG=True`, leave the email variables empty. Emails are printed to the application log instead of being delivered:
+
+```powershell
+docker compose logs web --tail 100
+```
+
+To test password recovery locally, open **Forgot your password?** on the login page, enter the email address of an active Pending, Member, or Suspended account, and copy the link from the log. Links expire after one hour and work once. Each email address is limited to 3 requests per hour and each IP address to 10.
+
+| Variable | What it does | Default when empty |
+| --- | --- | --- |
+| `EMAIL_BACKEND` | Django email backend. | Console when `DJANGO_DEBUG=True`, otherwise SMTP. |
+| `DEFAULT_FROM_EMAIL` | Sender address, such as `EldVatten <noreply@example.com>`. | `EldVatten <noreply@localhost>` |
+| `EMAIL_HOST` | SMTP server hostname. | `localhost` |
+| `EMAIL_PORT` | SMTP server port. | `587` |
+| `EMAIL_HOST_USER` | SMTP username. | None |
+| `EMAIL_HOST_PASSWORD` | SMTP password or API key. | None |
+| `EMAIL_USE_TLS` | Use STARTTLS, usually on port 587. | `True`, or `False` when `EMAIL_USE_SSL=True` |
+| `EMAIL_USE_SSL` | Use implicit SSL, usually on port 465. | `False` |
+| `EMAIL_TIMEOUT` | Seconds to wait for the SMTP server. | `10` |
+
 #### Step 6: Save and verify your configuration
 
 Save the `.env` file using `Ctrl + S`.
@@ -375,6 +397,8 @@ The accounts have varied statuses, memberships, permissions, ranks, and leadersh
 | --- | --- |
 | `cleanup_orphaned_resource_files` | Identifies or cleans up files no longer associated with Resources |
 | `cleanup_submission_throttles` | Cleans up expired submission-throttling records |
+
+Expired password-reset throttling records are removed automatically as new reset requests arrive.
 
 Maintenance commands are not seeders. Review their available options and effects before running them.
 
@@ -506,6 +530,7 @@ Install these through the Extensions panel or `code --install-extension <extensi
 | Playwright login fails | Running app, seeded users, correct `.env.playwright`, matching passwords |
 | Browser binaries missing | `npx playwright install` |
 | Browser tests lack fixtures | Run appropriate seeders against disposable development data |
+| Password reset email missing | `docker compose logs web`, account status and `is_active`, hourly request limit, and SMTP settings |
 | Local files differ from GitHub | Use `git status` to identify uncommitted or unpushed changes |
 
 For real Web Push troubleshooting, check notification permission, service-worker registration, valid VAPID keys, browser push-service support, and outbound network connectivity. Simulated push tests do not verify delivery by external push services.
@@ -543,6 +568,28 @@ Browser → Cloudflare → nginx → Gunicorn → Django → PostgreSQL
 ```
 
 Deployment validation must include authentication, authorization, private file access, trusted-proxy configuration, browser compatibility, push delivery, and a tested backup restoration procedure.
+
+### Production email
+
+Before launch, configure a transactional email provider. With `DJANGO_DEBUG=False`, Django uses SMTP and password reset links always use HTTPS.
+
+```dotenv
+EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
+DEFAULT_FROM_EMAIL="EldVatten <noreply@example.com>"
+EMAIL_HOST=smtp.example.com
+EMAIL_PORT=587
+EMAIL_HOST_USER=your-smtp-username
+EMAIL_HOST_PASSWORD=your-smtp-password
+EMAIL_USE_TLS=True
+```
+
+- Use a sender address on a domain verified with the provider, including its SPF, DKIM, and DMARC records.
+- Keep `DJANGO_ALLOWED_HOSTS` limited to the site's real hostnames. Reset links are built from the requested hostname.
+- Set `AUDIT_TRUSTED_PROXY_CIDRS` to the proxy addresses and forward the client IP in `X-Forwarded-For`. Without this, every visitor shares the proxy's limit of 10 reset requests per hour.
+- Never use the console backend in production, because it writes live reset links to the logs.
+- Failed deliveries are written to the application log under `django.contrib.auth`. Visitors still see the normal confirmation page, so monitor the logs for these errors.
+
+### Deployment checks
 
 Run Django's deployment checks **under production settings**:
 

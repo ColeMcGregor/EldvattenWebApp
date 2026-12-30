@@ -1,17 +1,24 @@
 
+import unicodedata
+from datetime import timedelta
+
 from django.contrib.auth.models import Group
+from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.urls import reverse
+from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 from audit.models import AuditLog
-from audit.services import record_audit_event
+from audit.services import get_request_ip, record_audit_event
 from notifications.models import Notification
 from notifications.services import create_notifications
 
 from .models import (
     AccountStatus,
+    PasswordResetThrottle,
     User,
 )
 
@@ -37,6 +44,17 @@ ACCOUNT_STATUS_TRANSITIONS = {
         AccountStatus.PENDING,
     },
 }
+
+
+PASSWORD_RESET_ACCOUNT_STATUSES = {
+    AccountStatus.PENDING,
+    AccountStatus.MEMBER,
+    AccountStatus.SUSPENDED,
+}
+
+PASSWORD_RESET_WINDOW = timedelta(hours=1)
+PASSWORD_RESET_EMAIL_LIMIT = 3
+PASSWORD_RESET_IP_LIMIT = 10
 
 
 @transaction.atomic
@@ -443,5 +461,139 @@ def set_account_groups(
             source=AuditLog.Source.WEB_APP,
             method=AuditLog.Method.MANUAL,
         )
+
+    return account
+
+
+def can_reset_password(account):
+    return (
+        account is not None
+        and account.is_active
+        and account.account_status in PASSWORD_RESET_ACCOUNT_STATUSES
+        and account.has_usable_password()
+    )
+
+
+def _consume_password_reset_quota(*, identifier, limit, now):
+    identifier_hash = salted_hmac(
+        "accounts.password_reset_throttle",
+        identifier,
+        algorithm="sha256",
+    ).hexdigest()
+
+    quota = PasswordResetThrottle.objects.filter(
+        identifier=identifier_hash,
+    )
+
+    # Each statement is atomic, so concurrent requests cannot
+    # exceed the limit.
+    _, created = PasswordResetThrottle.objects.get_or_create(
+        identifier=identifier_hash,
+        defaults={
+            "request_count": 1,
+            "window_started_at": now,
+        },
+    )
+
+    if created:
+        return True
+
+    restarted = quota.filter(
+        window_started_at__lte=now - PASSWORD_RESET_WINDOW,
+    ).update(
+        request_count=1,
+        window_started_at=now,
+    )
+
+    if restarted:
+        return True
+
+    return bool(
+        quota.filter(
+            request_count__lt=limit,
+        ).update(
+            request_count=F("request_count") + 1,
+        )
+    )
+
+
+def consume_password_reset_quota(*, email, request):
+    """
+    Count one reset request and report whether it is allowed.
+
+    Every submitted address is counted, whether or not an account
+    uses it, so the limit does not reveal which accounts exist.
+    """
+    now = timezone.now()
+
+    PasswordResetThrottle.objects.filter(
+        window_started_at__lte=now - PASSWORD_RESET_WINDOW * 24,
+    ).delete()
+
+    client_ip = get_request_ip(request) or "unknown"
+
+    if not _consume_password_reset_quota(
+        identifier=f"ip:{client_ip}",
+        limit=PASSWORD_RESET_IP_LIMIT,
+        now=now,
+    ):
+        return False
+
+    normalized_email = unicodedata.normalize(
+        "NFKC",
+        email.strip(),
+    ).casefold()
+
+    return _consume_password_reset_quota(
+        identifier=f"email:{normalized_email}",
+        limit=PASSWORD_RESET_EMAIL_LIMIT,
+        now=now,
+    )
+
+
+@transaction.atomic
+def reset_account_password(
+    *,
+    form,
+    token,
+    request,
+    token_generator=default_token_generator,
+):
+    """
+    Save a recovered password and audit it.
+
+    Returns None if the account or token stopped being valid
+    after the request was first checked.
+    """
+    account = (
+        User.objects
+        .select_for_update()
+        .filter(pk=form.user.pk)
+        .first()
+    )
+
+    if not (
+        can_reset_password(account)
+        and token_generator.check_token(account, token)
+    ):
+        return None
+
+    form.user = account
+    account = form.save()
+
+    record_audit_event(
+        actor=account,
+        request=request,
+        action=AuditLog.Action.UPDATE,
+        target_type="user account",
+        target_id=account.pk,
+        target_label=str(account),
+        new_value={
+            "password": "reset",
+        },
+        source=AuditLog.Source.WEB_APP,
+        method=AuditLog.Method.MANUAL,
+        notes="Password reset through account recovery.",
+    )
 
     return account

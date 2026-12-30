@@ -1,11 +1,15 @@
 
-from datetime import timedelta
+import re
+from datetime import datetime, timedelta
 from unittest.mock import patch
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
+from django.contrib.auth.tokens import PasswordResetTokenGenerator
+from django.core import mail
 from django.core.exceptions import PermissionDenied
-from django.test import RequestFactory, TestCase
+from django.test import Client, RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import escape
@@ -16,8 +20,10 @@ from accounts.forms import (
     AccountStatusForm,
     RegistrationForm,
 )
-from accounts.models import AccountStatus
+from accounts.models import AccountStatus, PasswordResetThrottle
 from accounts.services import (
+    PASSWORD_RESET_EMAIL_LIMIT,
+    PASSWORD_RESET_IP_LIMIT,
     change_account_status,
     get_allowed_account_statuses,
     get_membership_approvers,
@@ -2358,3 +2364,344 @@ class CommunityNameRegistrationTests(TestCase):
         account = form.save()
         self.assertEqual(account.eldvatten_name, "")
         self.assertEqual(account.community_name, "New Applicant")
+
+
+class PasswordResetTests(TestCase):
+    old_password = "Copper!41Meadow#Otter"
+    new_password = "Violet!82Harbor#Falcon"
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.member = User.objects.create_user(
+            username="reset_member",
+            email="reset.member@example.com",
+            password=cls.old_password,
+            account_status=AccountStatus.MEMBER,
+        )
+
+    def setUp(self):
+        self.request_url = reverse("password_reset")
+        self.done_url = reverse("password_reset_done")
+
+    def request_reset(self, email=None, ip="203.0.113.10"):
+        return self.client.post(
+            self.request_url,
+            {"email": email or self.member.email},
+            REMOTE_ADDR=ip,
+        )
+
+    def reset_path(self, message=None):
+        message = message or mail.outbox[-1]
+        match = re.search(
+            r"https?://[^/\s]+(/accounts/password-reset/\S+)",
+            message.body,
+        )
+        self.assertIsNotNone(match)
+        return match.group(1)
+
+    def open_reset_form(self):
+        self.request_reset()
+        response = self.client.get(self.reset_path())
+        self.assertEqual(response.status_code, 302)
+        return response["Location"]
+
+    def submit_password(self, url, password=None, confirmation=None):
+        password = password or self.new_password
+        return self.client.post(
+            url,
+            {
+                "new_password1": password,
+                "new_password2": confirmation or password,
+            },
+            REMOTE_ADDR="203.0.113.20",
+        )
+
+    def set_status(self, status, **fields):
+        User.objects.filter(pk=self.member.pk).update(
+            account_status=status,
+            **fields,
+        )
+
+    def assert_password_unchanged(self):
+        self.member.refresh_from_db()
+        self.assertTrue(self.member.check_password(self.old_password))
+
+    def assert_invalid_link(self, response):
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context["validlink"])
+        self.assertContains(response, "Link No Longer Valid")
+
+    def test_login_page_links_to_password_reset(self):
+        response = self.client.get(reverse("login"))
+        self.assertContains(response, f'href="{self.request_url}"')
+
+        response = self.client.get(self.request_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "form-input")
+
+    def test_member_can_reset_password(self):
+        response = self.request_reset()
+        self.assertRedirects(response, self.done_url)
+
+        self.assertEqual(len(mail.outbox), 1)
+        message = mail.outbox[0]
+        self.assertEqual(message.to, [self.member.email])
+        self.assertEqual(message.from_email, settings.DEFAULT_FROM_EMAIL)
+        self.assertEqual(message.subject, "Reset your EldVatten password")
+        self.assertIn(self.member.username, message.body)
+
+        form_url = self.client.get(self.reset_path())["Location"]
+        self.assertTrue(form_url.endswith("/set-password/"))
+        self.assertContains(
+            self.client.get(form_url),
+            self.member.username,
+        )
+
+        response = self.submit_password(form_url)
+        self.assertRedirects(
+            response,
+            reverse("password_reset_complete"),
+        )
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+        self.assertFalse(
+            self.client.login(
+                username=self.member.username,
+                password=self.old_password,
+            )
+        )
+        self.assertTrue(
+            self.client.login(
+                username=self.member.username,
+                password=self.new_password,
+            )
+        )
+
+    def test_reset_ends_existing_sessions(self):
+        other_client = Client()
+        other_client.force_login(self.member)
+
+        self.submit_password(self.open_reset_form())
+
+        response = other_client.get(reverse("my_eldvatten"))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("login"), response["Location"])
+
+    def test_completed_reset_is_audited_without_secrets(self):
+        self.assertRedirects(self.request_reset(), self.done_url)
+        self.assertFalse(AuditLog.objects.exists())
+
+        form_url = self.client.get(self.reset_path())["Location"]
+        self.submit_password(form_url)
+
+        log = AuditLog.objects.get()
+        self.assertEqual(log.actor, self.member)
+        self.assertEqual(log.action, AuditLog.Action.UPDATE)
+        self.assertEqual(log.target_type, "user account")
+        self.assertEqual(log.target_id, str(self.member.pk))
+        self.assertEqual(log.ip_address, "203.0.113.20")
+        self.assertEqual(log.new_value, {"password": "reset"})
+        self.assertTrue(log.request_path.endswith("/set-password/"))
+
+    def test_reset_rolls_back_when_audit_fails(self):
+        form_url = self.open_reset_form()
+
+        with patch(
+            "accounts.services.record_audit_event",
+            side_effect=RuntimeError("audit failed"),
+        ):
+            with self.assertRaises(RuntimeError):
+                self.submit_password(form_url)
+
+        self.assert_password_unchanged()
+
+    def test_unknown_email_gets_same_response(self):
+        response = self.request_reset("nobody@example.com")
+        self.assertRedirects(response, self.done_url)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_eligible_statuses_receive_email(self):
+        for status in (
+            AccountStatus.PENDING,
+            AccountStatus.MEMBER,
+            AccountStatus.SUSPENDED,
+        ):
+            with self.subTest(status=status):
+                mail.outbox.clear()
+                self.set_status(status)
+                self.request_reset()
+                self.assertEqual(len(mail.outbox), 1)
+
+    def test_ineligible_accounts_receive_no_email(self):
+        cases = (
+            (AccountStatus.REJECTED, True),
+            (AccountStatus.DISABLED, True),
+            (AccountStatus.MEMBER, False),
+        )
+
+        for status, is_active in cases:
+            with self.subTest(status=status, is_active=is_active):
+                self.set_status(status, is_active=is_active)
+                self.assertRedirects(self.request_reset(), self.done_url)
+                self.assertEqual(len(mail.outbox), 0)
+
+    def test_link_stops_working_when_account_becomes_ineligible(self):
+        form_url = self.open_reset_form()
+        self.set_status(AccountStatus.DISABLED)
+
+        self.assert_invalid_link(self.client.get(self.reset_path()))
+        self.assert_invalid_link(self.submit_password(form_url))
+        self.assert_password_unchanged()
+
+    def test_eligibility_is_rechecked_when_saving(self):
+        form_url = self.open_reset_form()
+        self.set_status(AccountStatus.DISABLED)
+
+        with patch(
+            "accounts.views.can_reset_password",
+            return_value=True,
+        ):
+            response = self.submit_password(form_url)
+
+        self.assert_invalid_link(response)
+        self.assert_password_unchanged()
+        self.assertFalse(AuditLog.objects.exists())
+
+    def test_shared_email_sends_one_link_per_account(self):
+        User.objects.create_user(
+            username="reset_sibling",
+            email="Reset.Member@example.com",
+            password=self.old_password,
+            account_status=AccountStatus.MEMBER,
+        )
+
+        self.request_reset()
+
+        self.assertEqual(len(mail.outbox), 2)
+        bodies = "".join(message.body for message in mail.outbox)
+        self.assertIn("Username: reset_member", bodies)
+        self.assertIn("Username: reset_sibling", bodies)
+
+    def test_link_cannot_be_reused(self):
+        form_url = self.open_reset_form()
+        self.submit_password(form_url)
+
+        self.assert_invalid_link(self.client.get(self.reset_path()))
+        self.assert_invalid_link(self.client.get(form_url))
+
+    def test_link_expires_after_one_hour(self):
+        self.assertEqual(settings.PASSWORD_RESET_TIMEOUT, 3600)
+        self.request_reset()
+        path = self.reset_path()
+
+        with patch.object(
+            PasswordResetTokenGenerator,
+            "_now",
+            return_value=datetime.now() + timedelta(minutes=59),
+        ):
+            self.assertEqual(self.client.get(path).status_code, 302)
+
+        with patch.object(
+            PasswordResetTokenGenerator,
+            "_now",
+            return_value=datetime.now() + timedelta(minutes=61),
+        ):
+            self.assert_invalid_link(self.client.get(path))
+
+    def test_tampered_link_is_rejected(self):
+        self.request_reset()
+        path = self.reset_path()[:-1] + "x/"
+        self.assert_invalid_link(self.client.get(path))
+
+    def test_invalid_new_password_is_rejected(self):
+        form_url = self.open_reset_form()
+
+        response = self.submit_password(form_url, password="123")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["form"].errors)
+
+        response = self.submit_password(
+            form_url,
+            confirmation="Different!77Lantern#Heron",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["form"].errors)
+
+        self.assert_password_unchanged()
+
+    def test_email_limit_applies_across_ips_and_casing(self):
+        for index in range(PASSWORD_RESET_EMAIL_LIMIT):
+            self.request_reset(ip=f"203.0.113.{index + 1}")
+
+        response = self.request_reset(
+            self.member.email.upper(),
+            ip="198.51.100.1",
+        )
+
+        self.assertContains(
+            response,
+            "Too many password reset requests.",
+            status_code=429,
+        )
+        self.assertEqual(len(mail.outbox), PASSWORD_RESET_EMAIL_LIMIT)
+
+    def test_email_limit_also_applies_to_unknown_addresses(self):
+        for _ in range(PASSWORD_RESET_EMAIL_LIMIT):
+            self.request_reset("nobody@example.com")
+
+        response = self.request_reset("nobody@example.com")
+        self.assertEqual(response.status_code, 429)
+
+    def test_ip_limit_applies_across_addresses(self):
+        for index in range(PASSWORD_RESET_IP_LIMIT):
+            self.request_reset(f"person{index}@example.com")
+
+        self.assertEqual(self.request_reset().status_code, 429)
+        self.assertEqual(len(mail.outbox), 0)
+
+        self.assertRedirects(
+            self.request_reset(ip="198.51.100.1"),
+            self.done_url,
+        )
+
+    def test_limit_resets_and_old_records_are_removed(self):
+        for _ in range(PASSWORD_RESET_EMAIL_LIMIT):
+            self.request_reset()
+
+        PasswordResetThrottle.objects.update(
+            window_started_at=timezone.now() - timedelta(hours=1),
+        )
+        PasswordResetThrottle.objects.create(
+            identifier="stale",
+            request_count=1,
+            window_started_at=timezone.now() - timedelta(days=2),
+        )
+
+        self.assertRedirects(self.request_reset(), self.done_url)
+        self.assertFalse(
+            PasswordResetThrottle.objects.filter(
+                identifier="stale",
+            ).exists()
+        )
+        for quota in PasswordResetThrottle.objects.all():
+            self.assertNotIn("example.com", quota.identifier)
+            self.assertNotIn("203.0.113", quota.identifier)
+
+    def test_https_links_follow_configuration(self):
+        with override_settings(PASSWORD_RESET_USE_HTTPS=True):
+            self.request_reset()
+        self.assertIn("https://testserver/", mail.outbox[-1].body)
+
+        with override_settings(PASSWORD_RESET_USE_HTTPS=False):
+            self.request_reset()
+        self.assertIn("http://testserver/", mail.outbox[-1].body)
+
+    def test_delivery_failure_is_logged_and_hidden(self):
+        with patch(
+            "django.core.mail.EmailMultiAlternatives.send",
+            side_effect=OSError("smtp unavailable"),
+        ):
+            with self.assertLogs("django.contrib.auth", "ERROR"):
+                response = self.request_reset()
+
+        self.assertRedirects(response, self.done_url)
