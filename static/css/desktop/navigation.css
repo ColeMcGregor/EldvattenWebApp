@@ -91,25 +91,49 @@
     left: 28px;
 
     z-index: 10;
+
+    display: flex;
+    align-items: center;
+
+    gap: 1.25rem;
 }
 
-.app-report-bug-link {
-    display: inline-block;
+.app-left-rail-footer form {
+    display: block;
+    margin: 0;
+}
+
+.app-report-bug-link,
+.app-sign-out-button {
+    display: inline-flex;
+    align-items: center;
+
+    min-height: 24px;
 
     padding: 0.35rem 0;
 
+    background: none;
+    border: 0;
+
+    font-family: inherit;
     font-size: 0.8rem;
+    line-height: inherit;
     color: var(--text-muted, #777);
 
     text-decoration: none;
+    white-space: nowrap;
+
+    cursor: pointer;
 }
 
-.app-report-bug-link:hover {
+.app-report-bug-link:hover,
+.app-sign-out-button:hover {
     color: var(--eldvatten-red);
     text-decoration: underline;
 }
 
-.app-report-bug-link:focus-visible {
+.app-report-bug-link:focus-visible,
+.app-sign-out-button:focus-visible {
     color: var(--eldvatten-red);
     text-decoration: underline;
 

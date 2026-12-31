@@ -33,6 +33,13 @@
         rel="stylesheet"
         href="{% static 'css/events_mobile.css' %}"
     >
+
+    {% if request.user.is_authenticated %}
+        <script
+            src="{% static 'js/accounts/account-menu.js' %}"
+            defer
+        ></script>
+    {% endif %}
 </head>
 
 <body class="app-mobile-body">

@@ -475,6 +475,7 @@ npx playwright test e2e/tavern-suite.spec.ts --project=chromium
 
 | File | Covers |
 | --- | --- |
+| `e2e/account-suite.spec.ts` | Account menu and signing out |
 | `e2e/audit-verification-suite.spec.ts` | Audit records produced across the app and Django admin |
 | `e2e/feedback-suite.spec.ts` | Bug reports, triage, and member follow-up |
 | `e2e/notifications-suite.spec.ts` | Notification feed, preferences, and push devices |

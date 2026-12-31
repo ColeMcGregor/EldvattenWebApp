@@ -2935,3 +2935,48 @@ class TimeZoneTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("start_at", response.context["form"].errors)
         self.assertFalse(Event.objects.exists())
+
+
+class SignOutTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.member = User.objects.create_user(
+            username="sign_out_member",
+            password="test-password",
+            display_name="Sign Out Member",
+            account_status=AccountStatus.MEMBER,
+        )
+
+    def setUp(self):
+        self.client.force_login(self.member)
+        self.form = f'action="{reverse("logout")}"'
+
+    def test_app_shell_offers_menu_and_footer_sign_out(self):
+        response = self.client.get(reverse("my_eldvatten"))
+
+        self.assertContains(response, "Sign Out Member, account menu")
+        self.assertContains(response, self.form, count=2)
+        self.assertContains(response, "data-sign-out", count=2)
+        self.assertContains(response, "js/accounts/account-menu.js")
+
+    def test_settings_sign_out_uses_shared_handler(self):
+        response = self.client.get(reverse("my_eldvatten") + "?section=settings")
+
+        self.assertContains(response, "data-sign-out", count=3)
+
+    def test_pending_account_can_reach_sign_out(self):
+        User.objects.filter(pk=self.member.pk).update(
+            account_status=AccountStatus.PENDING,
+        )
+
+        response = self.client.get(reverse("my_eldvatten"))
+
+        self.assertContains(response, "data-sign-out", count=2)
+
+    def test_sign_out_ends_session(self):
+        self.assertEqual(self.client.get(reverse("logout")).status_code, 405)
+
+        response = self.client.post(reverse("logout"))
+
+        self.assertRedirects(response, reverse("home"), fetch_redirect_response=False)
+        self.assertNotIn("_auth_user_id", self.client.session)

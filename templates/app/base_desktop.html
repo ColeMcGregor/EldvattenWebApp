@@ -32,6 +32,13 @@
         src="{% static 'js/back_to_top.js' %}"
         defer
     ></script>
+
+    {% if request.user.is_authenticated %}
+        <script
+            src="{% static 'js/accounts/account-menu.js' %}"
+            defer
+        ></script>
+    {% endif %}
 </head>
 
 <body class="app-body">
@@ -139,6 +146,19 @@
                     Report a Bug
                 </a>
 
+                {% if request.user.is_authenticated %}
+                    <form
+                        method="post"
+                        action="{% url 'logout' %}"
+                        data-sign-out
+                    >
+                        {% csrf_token %}
+                        <button class="app-sign-out-button" type="submit">
+                            Sign Out
+                        </button>
+                    </form>
+                {% endif %}
+
             </div>
 
         </aside>
@@ -147,11 +167,10 @@
         <main class="app-main-content">
 
             {% if request.user.is_authenticated %}
-                <div class="app-account-identity">
-                    <a
+                <details class="app-account-identity" data-account-menu>
+                    <summary
                         class="app-account-identity-link"
-                        href="{% url 'my_eldvatten' %}"
-                        aria-label="My EldVatten profile: {{ request.user.community_name }}"
+                        aria-label="{{ request.user.community_name }}, account menu"
                     >
                         {% if request.user.profile_image %}
                             <img
@@ -174,8 +193,29 @@
                         <span class="app-account-name">
                             {{ request.user.community_name }}
                         </span>
-                    </a>
-                </div>
+                    </summary>
+
+                    <div class="app-account-menu">
+                        <a href="{% url 'my_eldvatten' %}?section=profile">
+                            My Profile
+                        </a>
+
+                        <a href="{% url 'my_eldvatten' %}?section=settings">
+                            Settings
+                        </a>
+
+                        <form
+                            method="post"
+                            action="{% url 'logout' %}"
+                            data-sign-out
+                        >
+                            {% csrf_token %}
+                            <button type="submit">
+                                Sign Out
+                            </button>
+                        </form>
+                    </div>
+                </details>
             {% endif %}
 
             {% block app_content %}
