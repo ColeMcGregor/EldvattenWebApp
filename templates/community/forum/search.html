@@ -1,0 +1,277 @@
+
+{% extends "app/base_desktop.html" %}
+
+{% block title %}Search | The Tavern | EldVatten{% endblock %}
+
+{% block nav_tavern %}active{% endblock %}
+
+{% block app_shell_class %}tavern-scroll-shell{% endblock %}
+
+
+{% block app_content %}
+
+<section class="forum-board-page forum-search-page">
+
+    <nav class="forum-breadcrumbs" aria-label="Breadcrumb">
+
+        <a href="{% url 'community:forum_index' %}">
+            The Tavern
+        </a>
+
+        <span aria-hidden="true">
+            /
+        </span>
+
+        <span aria-current="page">
+            Search
+        </span>
+
+    </nav>
+
+
+    <header class="forum-page-header">
+
+        <div class="forum-page-heading">
+
+            <div class="forum-page-title-line">
+                <h1 class="section-heading">
+                    Search
+                </h1>
+            </div>
+
+            {% if query %}
+                <p class="forum-page-description">
+                    Results for “{{ query }}”
+                </p>
+            {% endif %}
+
+        </div>
+
+    </header>
+
+
+    <div class="forum-index-toolbar">
+
+        <form
+            class="forum-search-form"
+            method="get"
+            action="{% url 'community:search' %}"
+            role="search"
+        >
+            <label
+                class="visually-hidden"
+                for="forum-search-input"
+            >
+                Search The Tavern
+            </label>
+
+            <input
+                id="forum-search-input"
+                type="search"
+                name="q"
+                value="{{ query }}"
+                maxlength="150"
+                placeholder="Search The Tavern"
+            >
+
+            <button type="submit">
+                Search
+            </button>
+        </form>
+
+    </div>
+
+
+    <div class="forum-search-results">
+
+        {% if not query %}
+
+            <div class="forum-category">
+                <div class="forum-empty-state">
+                    <p>
+                        Enter a word or name to search The Tavern.
+                    </p>
+                </div>
+            </div>
+
+        {% elif not threads and not posts %}
+
+            <div class="forum-category">
+                <div class="forum-empty-state">
+                    <p>
+                        No threads or posts match “{{ query }}”.
+                    </p>
+                </div>
+            </div>
+
+        {% else %}
+
+            <section class="forum-category" aria-labelledby="search-threads-heading">
+
+                <header class="forum-category-header">
+                    <div class="forum-category-title-line">
+                        <h2 id="search-threads-heading">
+                            Threads
+                        </h2>
+                    </div>
+                </header>
+
+                <div
+                    class="forum-thread-table-header forum-search-columns"
+                    aria-hidden="true"
+                >
+                    <span>Thread</span>
+                    <span>Started By</span>
+                    <span>Last Activity</span>
+                </div>
+
+                <div class="forum-thread-list">
+
+                    {% for thread in threads %}
+
+                        <article class="forum-thread-row forum-search-columns">
+
+                            <div class="forum-thread-primary">
+
+                                <div class="forum-thread-icon" aria-hidden="true"></div>
+
+                                <div class="forum-thread-copy">
+
+                                    <div class="forum-board-heading">
+
+                                        <h3>
+                                            <a href="{% url 'community:thread_detail' thread.id %}">
+                                                {{ thread.title }}
+                                            </a>
+                                        </h3>
+
+                                        <div class="forum-thread-statuses">
+                                            {% if thread.is_pinned %}
+                                                <span class="forum-status-label">Pinned</span>
+                                            {% endif %}
+                                            {% if thread.is_locked %}
+                                                <span class="forum-status-label">Locked</span>
+                                            {% endif %}
+                                        </div>
+
+                                    </div>
+
+                                    <p class="forum-board-description">
+                                        {{ thread.board.category.name }}
+                                        /
+                                        <a href="{% url 'community:board_detail' thread.board_id %}">{{ thread.board.name }}</a>
+                                    </p>
+
+                                </div>
+
+                            </div>
+
+                            <div class="forum-thread-starter">
+                                {% if thread.created_by %}
+                                    {{ thread.created_by.community_name }}
+                                {% else %}
+                                    Former member
+                                {% endif %}
+                            </div>
+
+                            <div class="forum-last-post-cell">
+                                {% with activity=thread.last_post_at|default:thread.created_at %}
+                                    <span>
+                                        {{ activity|date:"M j, Y" }}
+                                        at
+                                        {{ activity|date:"g:i a" }}
+                                    </span>
+                                {% endwith %}
+                            </div>
+
+                        </article>
+
+                    {% endfor %}
+
+                </div>
+
+                {% if more_threads %}
+                    <div class="forum-visibility-note">
+                        Showing the first {{ result_limit }} threads. Try a narrower search.
+                    </div>
+                {% endif %}
+
+            </section>
+
+
+            <section class="forum-category" aria-labelledby="search-posts-heading">
+
+                <header class="forum-category-header">
+                    <div class="forum-category-title-line">
+                        <h2 id="search-posts-heading">
+                            Posts
+                        </h2>
+                    </div>
+                </header>
+
+                <div class="forum-thread-list">
+
+                    {% for post in posts %}
+
+                        <article class="forum-search-post">
+
+                            <div class="forum-board-heading">
+                                <h3>
+                                    <a href="{% url 'community:thread_detail' post.thread_id %}#post-{{ post.id }}">
+                                        {{ post.thread.title }}
+                                    </a>
+                                </h3>
+                            </div>
+
+                            <p class="forum-board-description">
+                                {% if post.author %}
+                                    {{ post.author.community_name }}
+                                {% else %}
+                                    Former member
+                                {% endif %}
+                                ·
+                                {{ post.created_at|date:"M j, Y" }}
+                                at
+                                {{ post.created_at|date:"g:i a" }}
+                            </p>
+
+                            <p class="forum-search-excerpt">
+                                {{ post.excerpt }}
+                            </p>
+
+                        </article>
+
+                    {% empty %}
+
+                        <div class="forum-category-empty">
+                            <p>
+                                No individual posts match this search.
+                            </p>
+                        </div>
+
+                    {% endfor %}
+
+                </div>
+
+                {% if more_posts %}
+                    <div class="forum-visibility-note">
+                        Showing the first {{ result_limit }} posts. Try a narrower search.
+                    </div>
+                {% endif %}
+
+            </section>
+
+        {% endif %}
+
+    </div>
+
+</section>
+
+{% endblock %}
+
+
+{% block right_rail %}
+
+    {% include "community/tavern/_needs_attention.html" %}
+
+{% endblock %}

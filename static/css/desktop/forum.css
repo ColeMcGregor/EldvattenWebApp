@@ -827,6 +827,47 @@
 }
 
 
+/* Forum Search */
+
+.forum-search-page {
+    overflow-wrap: anywhere;
+}
+
+.forum-search-results {
+    padding: 1rem 1.5rem 1.5rem;
+}
+
+.forum-search-columns {
+    grid-template-columns:
+        minmax(0, 1fr)
+        minmax(8rem, 0.28fr)
+        minmax(11rem, 0.38fr);
+}
+
+.forum-thread-table-header.forum-search-columns {
+    border-top: 0;
+}
+
+.forum-search-post {
+    padding: 0.7rem 0.85rem;
+
+    border-bottom: 1px solid var(--border-color);
+}
+
+.forum-search-post:last-child {
+    border-bottom: 0;
+}
+
+.forum-search-excerpt {
+    margin: 0.4rem 0 0;
+
+    color: var(--text-main);
+
+    font-size: 0.88rem;
+    line-height: 1.45;
+}
+
+
 /* Forum Moderation */
 
 .forum-moderation-actions {

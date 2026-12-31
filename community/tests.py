@@ -5731,22 +5731,17 @@ class ForumSearchHardeningTests(
             + "ignored"
         )
 
-        with patch(
-            "community.views.render",
-            return_value=HttpResponse("Search rendered"),
-        ) as mocked_render:
-
-            response = self.client.get(
-                reverse("community:search"),
-                {"q": query},
-            )
+        response = self.client.get(
+            reverse("community:search"),
+            {"q": query},
+        )
 
         self.assertEqual(
             response.status_code,
             200,
         )
 
-        context = mocked_render.call_args.args[2]
+        context = response.context
 
         self.assertEqual(
             context["query"],
@@ -5757,6 +5752,119 @@ class ForumSearchHardeningTests(
             len(context["query"]),
             150,
         )
+
+    def get_search_page(self, query):
+        self.client.force_login(self.member)
+
+        response = self.client.get(
+            reverse("community:search"),
+            {"q": query},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "community/forum/search.html")
+
+        return response
+
+    def test_search_page_lists_threads_and_posts(self):
+        response = self.get_search_page("search regression")
+        thread_url = reverse(
+            "community:thread_detail",
+            args=[self.search_thread.pk],
+        )
+
+        self.assertContains(response, 'value="search regression"')
+        self.assertContains(response, f'href="{thread_url}"')
+        self.assertContains(
+            response,
+            f'href="{thread_url}#post-{self.search_post.pk}"',
+        )
+        self.assertContains(response, "Search Hardening Thread")
+        self.assertContains(response, "Search Hardening Board Category")
+        self.assertContains(response, "Visible search regression content.")
+        self.assertIn("needs_attention_items", response.context)
+
+    def test_search_page_handles_title_only_match(self):
+        response = self.get_search_page("Search Hardening Thread")
+
+        self.assertEqual(response.context["threads"], [self.search_thread])
+        self.assertContains(
+            response,
+            "No individual posts match this search.",
+        )
+
+    def test_search_page_excerpt_includes_match(self):
+        self.create_post(
+            self.search_thread,
+            body="filler " * 100 + "ExcerptSentinel " + "filler " * 100,
+        )
+
+        response = self.get_search_page("excerptsentinel")
+        excerpt = response.context["posts"][0].excerpt
+
+        self.assertIn("ExcerptSentinel", excerpt)
+        self.assertTrue(excerpt.startswith("…"))
+        self.assertTrue(excerpt.endswith("…"))
+        self.assertContains(response, "ExcerptSentinel")
+
+    def test_search_page_hides_inaccessible_results(self):
+        hidden_thread = self.create_thread(
+            self.search_board,
+            title="HiddenPageSentinel",
+            creator=self.other_member,
+        )
+        ForumThreadTarget.objects.create(
+            thread=hidden_thread,
+            user=self.other_member,
+        )
+        self.create_post(hidden_thread, body="HiddenPageSentinel")
+
+        response = self.get_search_page("HiddenPageSentinel")
+
+        self.assertEqual(response.context["threads"], [])
+        self.assertEqual(response.context["posts"], [])
+        self.assertNotContains(
+            response,
+            reverse("community:thread_detail", args=[hidden_thread.pk]),
+        )
+
+    def test_search_page_prompts_for_blank_query(self):
+        response = self.get_search_page("   ")
+
+        self.assertContains(
+            response,
+            "Enter a word or name to search The Tavern.",
+        )
+
+    def test_search_page_reports_no_matches(self):
+        response = self.get_search_page("<b>unmatched</b>")
+
+        self.assertContains(response, "No threads or posts match")
+        self.assertContains(response, "&lt;b&gt;unmatched&lt;/b&gt;")
+        self.assertNotContains(response, "<b>unmatched</b>")
+
+    def test_search_page_limits_results(self):
+        for number in range(2):
+            thread = self.create_thread(
+                self.search_board,
+                title=f"LimitSentinel {number}",
+            )
+            self.create_post(thread, body="LimitSentinel")
+
+        with patch("community.views.FORUM_SEARCH_RESULT_LIMIT", 2):
+            response = self.get_search_page("LimitSentinel")
+
+        self.assertFalse(response.context["more_threads"])
+        self.assertFalse(response.context["more_posts"])
+        self.assertNotContains(response, "Try a narrower search.")
+
+        with patch("community.views.FORUM_SEARCH_RESULT_LIMIT", 1):
+            response = self.get_search_page("LimitSentinel")
+
+        self.assertEqual(len(response.context["threads"]), 1)
+        self.assertEqual(len(response.context["posts"]), 1)
+        self.assertContains(response, "Showing the first 1 threads.")
+        self.assertContains(response, "Showing the first 1 posts.")
 
     def test_http_search_denies_suspended_member(self):
         self.client.force_login(

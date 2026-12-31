@@ -495,6 +495,39 @@ def forum_index(request):
     )
 
 
+FORUM_SEARCH_RESULT_LIMIT = 50
+FORUM_SEARCH_EXCERPT_LENGTH = 240
+
+
+def _forum_search_excerpt(body, query):
+    """Return a short excerpt of a post around the first match."""
+
+    text = " ".join(body.split())
+    length = FORUM_SEARCH_EXCERPT_LENGTH
+
+    if len(text) <= length:
+        return text
+
+    position = max(
+        text.lower().find(" ".join(query.split()).lower()),
+        0,
+    )
+    start = min(
+        max(position - length // 4, 0),
+        len(text) - length,
+    )
+    end = start + length
+    excerpt = text[start:end].strip()
+
+    if start > 0:
+        excerpt = f"…{excerpt}"
+
+    if end < len(text):
+        excerpt = f"{excerpt}…"
+
+    return excerpt
+
+
 @login_required
 def forum_search(request):
     if not user_can_read_forum(
@@ -514,13 +547,34 @@ def forum_search(request):
         query,
     )
 
+    limit = FORUM_SEARCH_RESULT_LIMIT
+
+    # One extra row shows whether more results exist.
+    threads = list(results["threads"][:limit + 1])
+    posts = list(results["posts"][:limit + 1])
+
+    more_threads = len(threads) > limit
+    more_posts = len(posts) > limit
+    threads = threads[:limit]
+    posts = posts[:limit]
+
+    for post in posts:
+        post.excerpt = _forum_search_excerpt(post.body, query)
+
     return render(
         request,
         "community/forum/search.html",
         {
             "query": query,
-            "threads": results["threads"],
-            "posts": results["posts"],
+            "threads": threads,
+            "posts": posts,
+            "more_threads": more_threads,
+            "more_posts": more_posts,
+            "result_limit": limit,
+            "needs_attention_items":
+                get_needs_attention_items(
+                    request.user
+                ),
         },
     )
 
