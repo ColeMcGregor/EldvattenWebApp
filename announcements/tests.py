@@ -27,6 +27,7 @@ from .services import (
     get_pending_announcements,
     publish_announcement,
     resolve_announcement_recipients,
+    set_announcement_active,
     user_can_publish_announcements,
 )
 
@@ -587,7 +588,7 @@ class AnnouncementViewTests(AnnouncementTestBase):
 
         self.assertRedirects(
             response,
-            self.detail_url(announcement),
+            reverse("announcements:manage_detail", args=[announcement.pk]),
             fetch_redirect_response=False,
         )
 
@@ -980,3 +981,229 @@ class AnnouncementAcknowledgmentTests(AnnouncementTestBase):
         self.assertTrue(
             get_pending_announcements(self.member_b).exists()
         )
+
+
+class AnnouncementManagementTests(AnnouncementTestBase):
+
+    def url(self, name, announcement=None):
+        args = [announcement.pk] if announcement else []
+        return reverse(f"announcements:{name}", args=args)
+
+    def set_active(self, announcement, is_active):
+        return set_announcement_active(
+            announcement_id=announcement.pk,
+            actor=self.admin,
+            is_active=is_active,
+        )
+
+    def notification_for(self, announcement, user):
+        return announcement.recipients.get(user=user).notification
+
+    def test_history_lists_only_the_members_announcements(self):
+        acknowledged = self.publish(title="Earlier Notice")
+        inactive = self.publish(title="Withdrawn Notice")
+        self.publish(
+            title="Someone Elses Notice",
+            audience=Announcement.Audience.TARGETED,
+            target_rows=[{"user": self.member_b}],
+        )
+        acknowledge_announcement(
+            announcement_id=acknowledged.pk,
+            user=self.member_a,
+        )
+        self.set_active(inactive, False)
+
+        self.client.force_login(self.member_a)
+        response = self.client.get(self.url("list"))
+
+        self.assertContains(response, "Earlier Notice")
+        self.assertContains(response, "Withdrawn Notice")
+        self.assertContains(response, "announcement-status-inactive")
+        self.assertNotContains(response, "Someone Elses Notice")
+        self.assertNotContains(response, self.url("manage_list"))
+
+    def test_history_empty_state_and_access(self):
+        self.assertEqual(self.client.get(self.url("list")).status_code, 302)
+
+        self.client.force_login(self.member_a)
+        self.assertContains(
+            self.client.get(self.url("list")),
+            "You have not received any announcements.",
+        )
+
+        self.client.force_login(self.pending_member)
+        self.assertEqual(self.client.get(self.url("list")).status_code, 403)
+
+    def test_tavern_sidebar_links_to_history(self):
+        self.client.force_login(self.member_a)
+        response = self.client.get(reverse("community:forum_index"))
+
+        self.assertContains(response, "My Announcements")
+        self.assertNotContains(response, "Manage Announcements")
+
+    def test_members_cannot_manage_announcements(self):
+        announcement = self.publish()
+        self.client.force_login(self.member_a)
+
+        for url in (self.url("manage_list"), self.url("manage_detail", announcement)):
+            self.assertEqual(self.client.get(url).status_code, 403)
+
+        for name in ("deactivate", "reactivate"):
+            self.assertEqual(
+                self.client.post(self.url(name, announcement)).status_code,
+                403,
+            )
+
+        with self.assertRaises(PermissionDenied):
+            set_announcement_active(
+                announcement_id=announcement.pk,
+                actor=self.member_a,
+                is_active=False,
+            )
+
+        announcement.refresh_from_db()
+        self.assertTrue(announcement.is_active)
+
+    def test_administration_links_to_management(self):
+        self.client.force_login(self.admin)
+        section = reverse("administration:section", args=["announcements"])
+
+        self.assertContains(
+            self.client.get(reverse("administration:index")),
+            section,
+        )
+        self.assertContains(self.client.get(section), self.url("manage_list"))
+
+        self.member_a.is_staff = True
+        self.member_a.save(update_fields=["is_staff"])
+        self.client.force_login(self.member_a)
+        self.assertEqual(self.client.get(section).status_code, 403)
+
+    def test_manage_list_shows_counts_and_filters(self):
+        active = self.publish(title="Current Notice")
+        inactive = self.publish(title="Withdrawn Notice")
+        acknowledge_announcement(announcement_id=active.pk, user=self.member_a)
+        self.set_active(inactive, False)
+        self.client.force_login(self.admin)
+
+        response = self.client.get(self.url("manage_list"))
+        self.assertContains(response, "1 of 3")
+        self.assertContains(response, "0 of 3")
+
+        response = self.client.get(self.url("manage_list"), {"status": "inactive"})
+        self.assertContains(response, "Withdrawn Notice")
+        self.assertNotContains(response, "Current Notice")
+
+        response = self.client.get(self.url("manage_list"), {"status": "active"})
+        self.assertContains(response, "Current Notice")
+        self.assertNotContains(response, "Withdrawn Notice")
+
+    def test_manage_detail_reports_recipients(self):
+        announcement = self.publish(
+            audience=Announcement.Audience.TARGETED,
+            target_rows=[
+                {"household": self.household, "community_group": self.group},
+                {"user": self.member_a},
+                {"user": self.member_c},
+            ],
+        )
+        acknowledge_announcement(
+            announcement_id=announcement.pk,
+            user=self.member_a,
+        )
+        User.objects.filter(pk=self.member_b.pk).update(
+            account_status=AccountStatus.SUSPENDED,
+        )
+        self.client.force_login(self.admin)
+
+        response = self.client.get(self.url("manage_detail", announcement))
+        report = response.context["report"]
+
+        self.assertContains(response, "1 of 3 acknowledged")
+        self.assertContains(
+            response,
+            "Household: Announcement Test Household and "
+            "Community group: Announcement Test Group",
+        )
+        self.assertContains(response, "No longer an active member")
+        self.assertEqual(
+            [recipient.user for recipient in report["recipients"]],
+            [self.member_c, self.member_b, self.member_a],
+        )
+
+    def test_deactivation_keeps_records_and_marks_notifications_read(self):
+        announcement = self.publish()
+        other = self.publish(title="Other Notice")
+        acknowledge_announcement(
+            announcement_id=announcement.pk,
+            user=self.member_a,
+        )
+        self.client.force_login(self.admin)
+
+        response = self.client.post(self.url("deactivate", announcement))
+        self.assertRedirects(response, self.url("manage_detail", announcement))
+
+        announcement.refresh_from_db()
+        self.assertFalse(announcement.is_active)
+        self.assertEqual(announcement.recipients.count(), 3)
+        self.assertIsNotNone(
+            announcement.recipients.get(user=self.member_a).acknowledged_at
+        )
+
+        notification = self.notification_for(announcement, self.member_b)
+        self.assertTrue(notification.is_read)
+        self.assertIsNotNone(notification.read_at)
+        self.assertFalse(self.notification_for(other, self.member_b).is_read)
+
+        audit = AuditLog.objects.get(
+            action=AuditLog.Action.ARCHIVE,
+            target_type="Announcement",
+            target_id=str(announcement.pk),
+        )
+        self.assertEqual(audit.actor, self.admin)
+        self.assertEqual(audit.new_value, {"is_active": False})
+
+    def test_reactivation_restores_only_pending_recipients(self):
+        announcement = self.publish()
+        acknowledge_announcement(
+            announcement_id=announcement.pk,
+            user=self.member_a,
+        )
+        self.set_active(announcement, False)
+        notification_count = Notification.objects.count()
+        self.client.force_login(self.admin)
+
+        self.client.post(self.url("reactivate", announcement))
+
+        self.assertFalse(get_pending_announcements(self.member_a).exists())
+        self.assertTrue(get_pending_announcements(self.member_b).exists())
+        self.assertEqual(Notification.objects.count(), notification_count)
+        self.assertTrue(
+            AuditLog.objects.filter(
+                action=AuditLog.Action.RESTORE,
+                target_type="Announcement",
+            ).exists()
+        )
+
+    def test_repeated_state_change_is_audited_once(self):
+        announcement = self.publish()
+        self.set_active(announcement, False)
+        self.set_active(announcement, False)
+
+        self.assertEqual(
+            AuditLog.objects.filter(
+                action=AuditLog.Action.ARCHIVE,
+                target_type="Announcement",
+            ).count(),
+            1,
+        )
+
+    def test_state_changes_require_post(self):
+        announcement = self.publish()
+        self.client.force_login(self.admin)
+
+        for name in ("deactivate", "reactivate"):
+            self.assertEqual(
+                self.client.get(self.url(name, announcement)).status_code,
+                405,
+            )

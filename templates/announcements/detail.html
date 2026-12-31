@@ -21,6 +21,14 @@
 
         <span aria-hidden="true">/</span>
 
+        {% if can_view_history %}
+            <a href="{% url 'announcements:list' %}">
+                My Announcements
+            </a>
+
+            <span aria-hidden="true">/</span>
+        {% endif %}
+
         <span aria-current="page">
             Announcement
         </span>
@@ -200,9 +208,9 @@
 
                 <a
                     class="announcement-button"
-                    href="{% url 'announcements:create' %}"
+                    href="{% url 'announcements:manage_detail' announcement.pk %}"
                 >
-                    Publish Another Announcement
+                    Manage This Announcement
                 </a>
 
             {% endif %}

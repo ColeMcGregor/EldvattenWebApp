@@ -1,0 +1,110 @@
+
+{% extends "app/base_desktop.html" %}
+
+{% block title %}My Announcements | EldVatten{% endblock %}
+{% block nav_tavern %}active{% endblock %}
+{% block app_shell_class %}app-two-column{% endblock %}
+{% block app_right_rail %}{% endblock %}
+
+{% block app_content %}
+
+<section class="announcement-page" aria-labelledby="announcement-list-heading">
+
+    <nav class="announcement-breadcrumb" aria-label="Breadcrumb">
+        <a href="{% url 'community:forum_index' %}">The Tavern</a>
+        <span aria-hidden="true">/</span>
+        <span aria-current="page">My Announcements</span>
+    </nav>
+
+    <header class="announcement-page-header">
+        <div class="announcement-page-heading">
+            <h1 class="section-heading" id="announcement-list-heading">
+                My Announcements
+            </h1>
+            <p class="announcement-page-subtitle">
+                Every official announcement sent to you, newest first.
+            </p>
+        </div>
+    </header>
+
+    <div class="announcement-detail-container">
+
+        {% if can_publish_announcements %}
+            <div class="announcement-toolbar">
+                <a class="announcement-button" href="{% url 'announcements:manage_list' %}">
+                    Manage Announcements
+                </a>
+            </div>
+        {% endif %}
+
+        {% for recipient in page %}
+
+            <article class="announcement-detail-card">
+
+                <div class="announcement-list-heading">
+                    <h2>
+                        <a href="{% url 'announcements:detail' recipient.announcement_id %}">
+                            {{ recipient.announcement.title }}
+                        </a>
+                    </h2>
+
+                    {% if not recipient.announcement.is_active %}
+                        <span class="announcement-status announcement-status-inactive">Inactive</span>
+                    {% elif recipient.acknowledged_at %}
+                        <span class="announcement-status announcement-status-acknowledged">Acknowledged</span>
+                    {% else %}
+                        <span class="announcement-status announcement-status-pending">Acknowledgment Required</span>
+                    {% endif %}
+                </div>
+
+                <div class="announcement-meta">
+                    <span>
+                        Published by
+                        <strong>{{ recipient.announcement.created_by.community_name }}</strong>
+                    </span>
+                    <time datetime="{{ recipient.announcement.published_at|date:'c' }}">
+                        {{ recipient.announcement.published_at|date:"M j, Y, g:i a" }}
+                    </time>
+                    {% if recipient.acknowledged_at %}
+                        <span>
+                            Acknowledged
+                            <time datetime="{{ recipient.acknowledged_at|date:'c' }}">
+                                {{ recipient.acknowledged_at|date:"M j, Y" }}
+                            </time>
+                        </span>
+                    {% endif %}
+                </div>
+
+                <p class="announcement-list-excerpt">
+                    {{ recipient.announcement.body|truncatechars:240 }}
+                </p>
+
+            </article>
+
+        {% empty %}
+
+            <div class="announcement-detail-card">
+                <p class="announcement-list-excerpt">
+                    You have not received any announcements.
+                </p>
+            </div>
+
+        {% endfor %}
+
+        {% if page.has_other_pages %}
+            <nav class="announcement-pagination" aria-label="Pages">
+                {% if page.has_previous %}
+                    <a class="announcement-button" href="?page={{ page.previous_page_number }}">Previous</a>
+                {% endif %}
+                <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+                {% if page.has_next %}
+                    <a class="announcement-button" href="?page={{ page.next_page_number }}">Next</a>
+                {% endif %}
+            </nav>
+        {% endif %}
+
+    </div>
+
+</section>
+
+{% endblock %}

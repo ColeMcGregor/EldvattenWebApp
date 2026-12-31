@@ -2,7 +2,7 @@
 {% extends "app/base_desktop.html" %}
 
 {% block title %}Publish Announcement | EldVatten{% endblock %}
-{% block nav_tavern %}active{% endblock %}
+{% block nav_administration %}active{% endblock %}
 {% block app_shell_class %}app-two-column{% endblock %}
 {% block app_right_rail %}{% endblock %}
 
@@ -14,8 +14,14 @@
 >
 
     <nav class="announcement-breadcrumb" aria-label="Breadcrumb">
-        <a href="{% url 'community:forum_index' %}">
-            The Tavern
+        <a href="{% url 'administration:index' %}">
+            Administration
+        </a>
+
+        <span aria-hidden="true">/</span>
+
+        <a href="{% url 'announcements:manage_list' %}">
+            Manage Announcements
         </a>
 
         <span aria-hidden="true">/</span>
@@ -322,7 +328,7 @@
 
                     <a
                         class="announcement-button"
-                        href="{% url 'community:forum_index' %}"
+                        href="{% url 'announcements:manage_list' %}"
                     >
                         Cancel
                     </a>

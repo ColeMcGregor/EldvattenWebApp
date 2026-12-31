@@ -1,0 +1,178 @@
+
+{% extends "app/base_desktop.html" %}
+
+{% block title %}{{ announcement.title }} | Manage Announcements | EldVatten{% endblock %}
+{% block nav_administration %}active{% endblock %}
+{% block app_shell_class %}app-two-column{% endblock %}
+{% block app_right_rail %}{% endblock %}
+
+{% block app_content %}
+
+<section class="announcement-page" aria-labelledby="announcement-detail-heading">
+
+    <nav class="announcement-breadcrumb" aria-label="Breadcrumb">
+        <a href="{% url 'administration:index' %}">Administration</a>
+        <span aria-hidden="true">/</span>
+        <a href="{% url 'announcements:manage_list' %}">Manage Announcements</a>
+        <span aria-hidden="true">/</span>
+        <span aria-current="page">Announcement</span>
+    </nav>
+
+    <header class="announcement-page-header">
+
+        <div class="announcement-page-heading">
+            <p class="announcement-eyebrow">Manage Announcement</p>
+
+            <h1 class="section-heading" id="announcement-detail-heading">
+                {{ announcement.title }}
+            </h1>
+
+            <div class="announcement-meta">
+                <span>
+                    Published by
+                    <strong>{{ announcement.created_by.community_name }}</strong>
+                </span>
+                <time datetime="{{ announcement.published_at|date:'c' }}">
+                    {{ announcement.published_at|date:"M j, Y, g:i a" }}
+                </time>
+            </div>
+        </div>
+
+        <div class="announcement-detail-status">
+            {% if announcement.is_active %}
+                <span class="announcement-status announcement-status-acknowledged">Active</span>
+            {% else %}
+                <span class="announcement-status announcement-status-inactive">Inactive</span>
+            {% endif %}
+        </div>
+
+    </header>
+
+    {% if messages %}
+        <div class="announcement-messages" role="status">
+            {% for message in messages %}
+                <p>{{ message }}</p>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <div class="announcement-detail-container">
+
+        <article class="announcement-detail-card" aria-labelledby="announcement-message-heading">
+            <h2 id="announcement-message-heading">Announcement</h2>
+            <div class="announcement-message-body">
+                {{ announcement.body|linebreaksbr }}
+            </div>
+        </article>
+
+        <section class="announcement-detail-card" aria-labelledby="announcement-status-heading">
+            <h2 id="announcement-status-heading">Status</h2>
+
+            {% if announcement.is_active %}
+                <p class="announcement-muted">
+                    Deactivating removes this announcement from members' sidebars and stops
+                    further acknowledgments. Recipients can still read it, and existing
+                    acknowledgments are kept.
+                </p>
+                <form
+                    method="post"
+                    action="{% url 'announcements:deactivate' announcement.pk %}"
+                    onsubmit="return confirm('Deactivate this announcement?');"
+                >
+                    {% csrf_token %}
+                    <button type="submit" class="announcement-button">
+                        Deactivate Announcement
+                    </button>
+                </form>
+            {% else %}
+                <p class="announcement-muted">
+                    Reactivating asks recipients who have not acknowledged to do so.
+                    No new notifications are sent.
+                </p>
+                <form
+                    method="post"
+                    action="{% url 'announcements:reactivate' announcement.pk %}"
+                    onsubmit="return confirm('Reactivate this announcement?');"
+                >
+                    {% csrf_token %}
+                    <button type="submit" class="announcement-button">
+                        Reactivate Announcement
+                    </button>
+                </form>
+            {% endif %}
+        </section>
+
+        <section class="announcement-detail-card" aria-labelledby="announcement-report-heading">
+            <h2 id="announcement-report-heading">Acknowledgments</h2>
+
+            <p class="announcement-report-total">
+                {{ report.acknowledged_count }} of {{ report.recipient_count }} acknowledged
+            </p>
+            <progress
+                class="announcement-progress"
+                value="{{ report.acknowledged_count }}"
+                max="{{ report.recipient_count|default:1 }}"
+                aria-label="Acknowledgment progress"
+            ></progress>
+
+            <h3 class="announcement-subheading">Audience</h3>
+            {% if report.audience %}
+                <ul class="announcement-audience">
+                    {% for target in report.audience %}
+                        <li>{{ target }}</li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p class="announcement-muted">{{ announcement.get_audience_display }}</p>
+            {% endif %}
+
+            <h3 class="announcement-subheading">Recipients</h3>
+            <table class="announcement-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Member</th>
+                        <th scope="col">Acknowledgment</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for recipient in report.recipients %}
+                        <tr>
+                            <td>
+                                {{ recipient.user.community_name }}
+                                {% if recipient.is_former_member %}
+                                    <span class="announcement-table-note">No longer an active member</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if recipient.acknowledged_at %}
+                                    <time datetime="{{ recipient.acknowledged_at|date:'c' }}">
+                                        {{ recipient.acknowledged_at|date:"M j, Y, g:i a" }}
+                                    </time>
+                                {% elif announcement.is_active and not recipient.is_former_member %}
+                                    <span class="announcement-status announcement-status-pending">Pending</span>
+                                {% else %}
+                                    <span class="announcement-status">Not acknowledged</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+
+        <div class="announcement-detail-actions">
+            <a class="announcement-button" href="{% url 'announcements:manage_list' %}">
+                Back to Manage Announcements
+            </a>
+            {% if is_recipient %}
+                <a class="announcement-button" href="{% url 'announcements:detail' announcement.pk %}">
+                    Open My Member View
+                </a>
+            {% endif %}
+        </div>
+
+    </div>
+
+</section>
+
+{% endblock %}

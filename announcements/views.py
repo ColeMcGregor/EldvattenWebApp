@@ -2,6 +2,7 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.paginator import Paginator
 from django.shortcuts import (
     get_object_or_404,
     redirect,
@@ -17,7 +18,11 @@ from .forms import (
 from .models import Announcement, AnnouncementRecipient
 from .services import (
     acknowledge_announcement,
+    get_announcement_report,
+    get_managed_announcements,
+    get_member_announcements,
     publish_announcement,
+    set_announcement_active,
     user_can_publish_announcements,
     user_is_approved_member,
 )
@@ -82,7 +87,7 @@ def announcement_create(request):
                 )
 
                 return redirect(
-                    "announcements:detail",
+                    "announcements:manage_detail",
                     announcement_id=published.pk,
                 )
 
@@ -154,6 +159,7 @@ def announcement_detail(request, announcement_id):
             "recipient": recipient,
             "can_acknowledge": can_acknowledge,
             "can_publish_announcements": can_publish,
+            "can_view_history": user_is_approved_member(request.user),
             "page_title": announcement.title,
         },
     )
@@ -187,3 +193,128 @@ def announcement_acknowledge(request, announcement_id):
     return redirect(
         "community:forum_index",
     )
+
+
+ANNOUNCEMENTS_PER_PAGE = 20
+
+
+def _require_manager(user):
+    if not user_can_publish_announcements(user):
+        raise PermissionDenied(
+            "You do not have permission to manage announcements."
+        )
+
+
+@login_required
+@require_GET
+def announcement_list(request):
+    """Show the member every announcement sent to them."""
+    if not user_is_approved_member(request.user):
+        raise PermissionDenied(
+            "You do not have access to announcements."
+        )
+
+    page = Paginator(
+        get_member_announcements(request.user),
+        ANNOUNCEMENTS_PER_PAGE,
+    ).get_page(request.GET.get("page"))
+
+    return render(
+        request,
+        "announcements/list.html",
+        {
+            "page": page,
+            "can_publish_announcements": user_can_publish_announcements(
+                request.user
+            ),
+            "page_title": "My Announcements",
+        },
+    )
+
+
+@login_required
+@require_GET
+def announcement_manage_list(request):
+    _require_manager(request.user)
+
+    announcements = get_managed_announcements(request.user)
+    status = request.GET.get("status", "")
+
+    if status in ("active", "inactive"):
+        announcements = announcements.filter(is_active=status == "active")
+    else:
+        status = ""
+
+    page = Paginator(
+        announcements,
+        ANNOUNCEMENTS_PER_PAGE,
+    ).get_page(request.GET.get("page"))
+
+    return render(
+        request,
+        "announcements/manage_list.html",
+        {
+            "page": page,
+            "status": status,
+            "page_title": "Manage Announcements",
+        },
+    )
+
+
+@login_required
+@require_GET
+def announcement_manage_detail(request, announcement_id):
+    _require_manager(request.user)
+
+    announcement = get_object_or_404(
+        Announcement.objects.select_related("created_by"),
+        pk=announcement_id,
+    )
+
+    return render(
+        request,
+        "announcements/manage_detail.html",
+        {
+            "announcement": announcement,
+            "report": get_announcement_report(announcement),
+            "is_recipient": (
+                user_is_approved_member(request.user)
+                and announcement.recipients.filter(user=request.user).exists()
+            ),
+            "page_title": announcement.title,
+        },
+    )
+
+
+def _change_active_state(request, announcement_id, is_active):
+    _require_manager(request.user)
+    get_object_or_404(Announcement, pk=announcement_id)
+
+    set_announcement_active(
+        announcement_id=announcement_id,
+        actor=request.user,
+        is_active=is_active,
+        request=request,
+    )
+
+    messages.success(
+        request,
+        "Announcement reactivated." if is_active else "Announcement deactivated.",
+    )
+
+    return redirect(
+        "announcements:manage_detail",
+        announcement_id=announcement_id,
+    )
+
+
+@login_required
+@require_POST
+def announcement_deactivate(request, announcement_id):
+    return _change_active_state(request, announcement_id, False)
+
+
+@login_required
+@require_POST
+def announcement_reactivate(request, announcement_id):
+    return _change_active_state(request, announcement_id, True)

@@ -417,6 +417,139 @@
 }
 
 
+/* History and management */
+
+.announcement-toolbar,
+.announcement-list-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.6rem 1rem;
+}
+
+.announcement-list-heading h2 {
+    margin: 0;
+}
+
+.announcement-list-heading a,
+.announcement-table a {
+    color: var(--eldvatten-red);
+    font-weight: 700;
+}
+
+.announcement-list-heading a:hover,
+.announcement-table a:hover {
+    text-decoration: underline;
+}
+
+.announcement-status {
+    white-space: nowrap;
+}
+
+.announcement-list-excerpt {
+    margin: 0;
+    color: var(--text-main);
+    font-size: 0.92rem;
+    line-height: 1.55;
+}
+
+.announcement-meta + .announcement-list-excerpt {
+    margin-top: 0.6rem;
+}
+
+.announcement-filters {
+    display: flex;
+    gap: 0.4rem;
+}
+
+.announcement-filters a {
+    padding: 0.35rem 0.8rem;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text-main);
+    font-size: 0.85rem;
+    text-decoration: none;
+}
+
+.announcement-filters a[aria-current="page"] {
+    border-color: var(--eldvatten-red);
+    color: var(--eldvatten-red);
+    font-weight: 700;
+}
+
+.announcement-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+    line-height: 1.45;
+    text-align: left;
+}
+
+.announcement-table th,
+.announcement-table td {
+    padding: 0.65rem 0.6rem;
+    border-bottom: 1px solid var(--border-color);
+    text-align: left;
+    vertical-align: top;
+}
+
+.announcement-table th {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    letter-spacing: 0.035em;
+    text-transform: uppercase;
+}
+
+.announcement-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.announcement-table-note {
+    display: block;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+
+.announcement-progress {
+    display: block;
+    width: 100%;
+    max-width: 20rem;
+    height: 0.5rem;
+    margin-top: 0.4rem;
+    accent-color: var(--olive);
+}
+
+.announcement-report-total {
+    margin: 0;
+    font-weight: 700;
+}
+
+.announcement-subheading {
+    margin: 1.4rem 0 0.4rem;
+    font-size: 0.95rem;
+    font-weight: 700;
+}
+
+.announcement-audience {
+    margin: 0;
+    padding-left: 1.25rem;
+    list-style: disc;
+    font-size: 0.9rem;
+    line-height: 1.6;
+}
+
+.announcement-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    color: var(--text-muted);
+    font-size: 0.88rem;
+}
+
+
 /*
  * Tavern right rail
  *
@@ -489,6 +622,8 @@
 .announcement-rail-actions {
     display: flex;
     justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 0.5rem;
     margin-top: 0.6rem;
 }
 

@@ -87,16 +87,33 @@
 
     </div>
 
-    {% if request.user.is_active and request.user.is_superuser %}
+    {% if request.user.is_active %}
 
-        <div class="announcement-rail-actions">
-            <a
-                class="announcement-button"
-                href="{% url 'announcements:create' %}"
-            >
-                Publish Announcement
-            </a>
-        </div>
+        {% if request.user.account_status == "MEMBER" or request.user.is_superuser %}
+
+            <div class="announcement-rail-actions">
+
+                {% if request.user.account_status == "MEMBER" %}
+                    <a
+                        class="announcement-button"
+                        href="{% url 'announcements:list' %}"
+                    >
+                        My Announcements
+                    </a>
+                {% endif %}
+
+                {% if request.user.is_superuser %}
+                    <a
+                        class="announcement-button"
+                        href="{% url 'announcements:manage_list' %}"
+                    >
+                        Manage Announcements
+                    </a>
+                {% endif %}
+
+            </div>
+
+        {% endif %}
 
     {% endif %}
 

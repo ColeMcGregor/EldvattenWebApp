@@ -1,0 +1,129 @@
+
+{% extends "app/base_desktop.html" %}
+
+{% block title %}Manage Announcements | EldVatten{% endblock %}
+{% block nav_administration %}active{% endblock %}
+{% block app_shell_class %}app-two-column{% endblock %}
+{% block app_right_rail %}{% endblock %}
+
+{% block app_content %}
+
+<section class="announcement-page" aria-labelledby="announcement-manage-heading">
+
+    <nav class="announcement-breadcrumb" aria-label="Breadcrumb">
+        <a href="{% url 'administration:index' %}">Administration</a>
+        <span aria-hidden="true">/</span>
+        <a href="{% url 'administration:section' 'announcements' %}">Announcements</a>
+        <span aria-hidden="true">/</span>
+        <span aria-current="page">Manage Announcements</span>
+    </nav>
+
+    <header class="announcement-page-header">
+        <div class="announcement-page-heading">
+            <h1 class="section-heading" id="announcement-manage-heading">
+                Manage Announcements
+            </h1>
+            <p class="announcement-page-subtitle">
+                Review who has acknowledged each announcement and withdraw notices that no longer apply.
+            </p>
+        </div>
+    </header>
+
+    <div class="announcement-detail-container">
+
+        <div class="announcement-toolbar">
+            <nav class="announcement-filters" aria-label="Filter announcements">
+                <a href="{% url 'announcements:manage_list' %}"{% if not status %} aria-current="page"{% endif %}>All</a>
+                <a href="?status=active"{% if status == "active" %} aria-current="page"{% endif %}>Active</a>
+                <a href="?status=inactive"{% if status == "inactive" %} aria-current="page"{% endif %}>Inactive</a>
+            </nav>
+
+            <a class="announcement-button announcement-button-primary" href="{% url 'announcements:create' %}">
+                Publish Announcement
+            </a>
+        </div>
+
+        <div class="announcement-detail-card">
+
+            {% if page %}
+
+                <table class="announcement-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Announcement</th>
+                            <th scope="col">Published</th>
+                            <th scope="col">Acknowledged</th>
+                            <th scope="col">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for announcement in page %}
+                            <tr>
+                                <td>
+                                    <a href="{% url 'announcements:manage_detail' announcement.pk %}">
+                                        {{ announcement.title }}
+                                    </a>
+                                    <span class="announcement-table-note">
+                                        {{ announcement.get_audience_display }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <time datetime="{{ announcement.published_at|date:'c' }}">
+                                        {{ announcement.published_at|date:"M j, Y" }}
+                                    </time>
+                                    <span class="announcement-table-note">
+                                        {{ announcement.created_by.community_name }}
+                                    </span>
+                                </td>
+                                <td>
+                                    {{ announcement.acknowledged_count }} of {{ announcement.recipient_count }}
+                                    <progress
+                                        class="announcement-progress"
+                                        value="{{ announcement.acknowledged_count }}"
+                                        max="{{ announcement.recipient_count|default:1 }}"
+                                        aria-label="Acknowledgment progress for {{ announcement.title }}"
+                                    ></progress>
+                                </td>
+                                <td>
+                                    {% if announcement.is_active %}
+                                        <span class="announcement-status announcement-status-acknowledged">Active</span>
+                                    {% else %}
+                                        <span class="announcement-status announcement-status-inactive">Inactive</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+
+            {% else %}
+
+                <p class="announcement-list-excerpt">
+                    {% if status %}
+                        There are no {{ status }} announcements.
+                    {% else %}
+                        No announcements have been published.
+                    {% endif %}
+                </p>
+
+            {% endif %}
+
+        </div>
+
+        {% if page.has_other_pages %}
+            <nav class="announcement-pagination" aria-label="Pages">
+                {% if page.has_previous %}
+                    <a class="announcement-button" href="{% querystring page=page.previous_page_number %}">Previous</a>
+                {% endif %}
+                <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+                {% if page.has_next %}
+                    <a class="announcement-button" href="{% querystring page=page.next_page_number %}">Next</a>
+                {% endif %}
+            </nav>
+        {% endif %}
+
+    </div>
+
+</section>
+
+{% endblock %}

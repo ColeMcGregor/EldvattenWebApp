@@ -1,6 +1,7 @@
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.db.models import Count, Q
 from django.urls import reverse
 from django.utils import timezone
 
@@ -189,6 +190,138 @@ def get_pending_announcements(user):
             "-announcement_id",
         )
     )
+
+
+def get_member_announcements(user):
+    """Return every announcement sent to the member, newest first."""
+    if not user_is_approved_member(user):
+        return AnnouncementRecipient.objects.none()
+
+    return (
+        AnnouncementRecipient.objects
+        .filter(user=user)
+        .select_related("announcement", "announcement__created_by")
+        .order_by("-announcement__published_at", "-announcement_id")
+    )
+
+
+def get_managed_announcements(user):
+    """Return all announcements with acknowledgment counts."""
+    if not user_can_publish_announcements(user):
+        raise PermissionDenied(
+            "Only administrators can manage announcements."
+        )
+
+    return (
+        Announcement.objects
+        .select_related("created_by")
+        .annotate(
+            recipient_count=Count("recipients"),
+            acknowledged_count=Count(
+                "recipients",
+                filter=Q(recipients__acknowledged_at__isnull=False),
+            ),
+        )
+        .order_by("-published_at", "-id")
+    )
+
+
+def get_announcement_report(announcement):
+    """
+    Describe the audience and recipients of an announcement.
+
+    Recipients who still need to acknowledge are listed first,
+    followed by former members and then those who acknowledged.
+    """
+    audience = []
+
+    for target in announcement.targets.select_related(
+        *AnnouncementTarget.SELECTOR_FIELDS
+    ).order_by("id"):
+        if target.user_id is not None:
+            audience.append(target.user.community_name)
+            continue
+
+        audience.append(
+            " and ".join(
+                f"{target._meta.get_field(field).verbose_name.capitalize()}: "
+                f"{getattr(target, field)}"
+                for field in AnnouncementTarget.SELECTOR_FIELDS
+                if getattr(target, f"{field}_id") is not None
+            )
+        )
+
+    recipients = list(announcement.recipients.select_related("user"))
+
+    for recipient in recipients:
+        recipient.is_former_member = not user_is_approved_member(
+            recipient.user
+        )
+
+    recipients.sort(
+        key=lambda recipient: (
+            recipient.acknowledged_at is not None,
+            recipient.is_former_member,
+            recipient.user.community_name.lower(),
+        )
+    )
+
+    return {
+        "audience": audience,
+        "recipients": recipients,
+        "recipient_count": len(recipients),
+        "acknowledged_count": sum(
+            recipient.acknowledged_at is not None
+            for recipient in recipients
+        ),
+    }
+
+
+@transaction.atomic
+def set_announcement_active(*, announcement_id, actor, is_active, request=None):
+    """
+    Deactivate or reactivate an announcement.
+
+    Recipients and acknowledgments are kept. Deactivation marks
+    unread notifications read; reactivation sends no new ones.
+    """
+    if not user_can_publish_announcements(actor):
+        raise PermissionDenied(
+            "Only administrators can manage announcements."
+        )
+
+    announcement = Announcement.objects.select_for_update().get(
+        pk=announcement_id
+    )
+
+    if announcement.is_active == is_active:
+        return announcement
+
+    now = timezone.now()
+    announcement.is_active = is_active
+    announcement.save(update_fields=["is_active"])
+
+    if not is_active:
+        Notification.objects.filter(
+            pk__in=announcement.recipients.values("notification_id"),
+            is_read=False,
+        ).update(is_read=True, read_at=now)
+
+    record_audit_event(
+        action=AuditLog.Action.RESTORE if is_active else AuditLog.Action.ARCHIVE,
+        target_type="Announcement",
+        target_id=announcement.pk,
+        target_label=announcement.title,
+        actor=actor,
+        request=request,
+        old_value={"is_active": not is_active},
+        new_value={"is_active": is_active},
+        effective_at=now,
+        source=AuditLog.Source.WEB_APP,
+        method=AuditLog.Method.MANUAL,
+    )
+
+    return announcement
 
 
 @transaction.atomic

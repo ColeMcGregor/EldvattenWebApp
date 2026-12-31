@@ -201,6 +201,14 @@ ADMINISTRATION_SECTIONS = (
         ),
     },
     {
+        "slug": "announcements",
+        "title": "Announcements",
+        "description": "Notices and acknowledgments",
+        # No permissions listed: superusers only, matching
+        # announcements.services.user_can_publish_announcements.
+        "permissions": (),
+    },
+    {
         "slug": "resources",
         "title": "Resources",
         "description": "Files, links, and visibility",
@@ -355,6 +363,21 @@ def get_section_links(user, section_slug):
                 ),
                 "url": reverse("actions:create"),
             })
+
+    elif section_slug == "announcements":
+        links.append({
+            "title": "Manage Announcements",
+            "description": (
+                "Review acknowledgments and deactivate "
+                "or reactivate announcements."
+            ),
+            "url": reverse("announcements:manage_list"),
+        })
+        links.append({
+            "title": "Publish Announcement",
+            "description": "Publish a new announcement.",
+            "url": reverse("announcements:create"),
+        })
 
     elif section_slug == "resources":
         if allowed("resources.manage_resources"):

@@ -215,8 +215,9 @@ test.describe('Audit log', () => {
     }, () => audit.find('UPDATE', 'Resource', { label }));
   });
 
-  test('Announcements: publish to one member', async ({ page }) => {
+  test('Announcements: publish to one member, deactivate, and reactivate', async ({ page }) => {
     const label = `${prefix} Announcement`;
+    let url = '';
     await audited('Publish', async () => {
       await page.goto('/announcements/create/');
       await page.locator('#id_title').fill(label);
@@ -224,7 +225,15 @@ test.describe('Audit log', () => {
       await page.locator('#id_audience').selectOption('TARGETED');
       await page.locator('select[name="targets-0-user"]').selectOption(memberId);
       await submit(button(page, 'Publish Announcement'));
+      url = `/announcements/manage/${await idFromUrl(page, /\/announcements\/manage\/(\d+)\/$/)}/`;
     }, () => audit.find('CREATE', 'Announcement', { label }));
+
+    for (const [control, action] of [['Deactivate', 'ARCHIVE'], ['Reactivate', 'RESTORE']]) {
+      await auditedAction(page, url, async () => {
+        page.once('dialog', (dialog) => dialog.accept());
+        return button(page, `${control} Announcement`);
+      }, action, 'Announcement', { label });
+    }
   });
 
   test('Tavern: manage a category, board, thread, and post', async ({ page }) => {
