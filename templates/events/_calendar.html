@@ -25,7 +25,7 @@
                         {% if day.in_month %}
                             <div class="event-calendar-day-events">
                                 {% for event in day.events %}
-                                    <a href="{% url 'events:event_detail' event.id %}" class="event-calendar-event" title="{{ event.title }} — {{ event.start_at|date:'M j, g:i A' }}">{{ event.title }}</a>
+                                    <a href="{% url 'events:event_detail' event.id %}" class="event-calendar-event" title="{{ event.title }} — {{ event.start_at|date:'M j, g:i A T' }}">{{ event.title }}</a>
                                 {% endfor %}
                             </div>
                         {% endif %}

@@ -1,2511 +1,538 @@
-import { execFileSync } from 'node:child_process';
-
+import type { Locator, Page } from '@playwright/test';
 import {
-
-  test,
-
-  expect,
-
-  type Page,
-
-} from '@playwright/test';
-
-const memberState = 'playwright/.auth/testuser01.json';
-
-const administratorState = 'playwright/.auth/suTest.json';
-
-const tavernUrl = '/community/';
-
-const createdCategories = new Set<string>();
-
-// Mutating browser acceptance tests must run against the disposable development database.
-
-function requireDisposableDatabase() {
-
-  if (process.env.E2E_TAVERN_MUTATIONS !== '1') {
-
-    throw new Error('Set E2E_TAVERN_MUTATIONS=1 to enable database-mutating Tavern tests.');
-
-  }
-
-}
-
-function runDjango(script: string): string {
-
-  requireDisposableDatabase();
-
-  return execFileSync('docker', [
-
-    'compose', 'exec', '-T', 'web', 'python', 'manage.py', 'shell', '-c',
-
-    `from django.conf import settings\nif not settings.DEBUG: raise RuntimeError('Tavern browser tests require DEBUG=True')\n${script}`,
-
-  ], { encoding: 'utf8', timeout: 30000 }).trim();
-
-}
-
-// Remove only categories created by this test. Threads protect their Board,
-
-// so delete descendants in dependency order before removing parent records.
-
-// The cleanup runs after failures too, and never touches existing seed data.
-
-test.afterEach(async () => {
-
-  const names = [...createdCategories];
-
-  createdCategories.clear();
-
-  if (names.length === 0) return;
-
-  const cleanupScript = `from django.db import transaction
-
-from community.models import ForumCategory, ForumBoard, ForumThread
-
-names = ${JSON.stringify(names)}
-
-with transaction.atomic():
-
-    categories = ForumCategory.objects.filter(
-
-        name__in=[value for name in names for value in (name, name + " Edited")]
-
-    )
-
-    boards = ForumBoard.objects.filter(category__in=categories)
-
-    ForumThread.objects.filter(board__in=boards).delete()
-
-    boards.delete()
-
-    categories.delete()`;
-
-  runDjango(cleanupScript);
-
-});
-
-function uniqueName(label: string): string {
-
-  const value = `PW Tavern ${label} ${Date.now()} ${Math.floor(Math.random() * 100000)}`;
-
-  if (label === 'Category') createdCategories.add(value);
-
-  return value;
-
-}
-
-async function openTavern(page: Page) {
-
-  await page.goto(tavernUrl);
-
-  await expect(
-
-    page.getByRole('heading', {
-
-      name: 'The Tavern',
-
-      exact: true,
-
-    })
-
-  ).toBeVisible();
-
-}
-
-async function checkBreadcrumbs(page: Page) {
-
-  const breadcrumbs = page.getByRole('navigation', {
-
-    name: 'Breadcrumb',
-
-  });
-
-  await expect(breadcrumbs).toBeVisible();
-
-  await expect(
-
-    breadcrumbs.getByRole('link', {
-
-      name: 'The Tavern',
-
-    })
-
-  ).toBeVisible();
-
-  return breadcrumbs;
-
-}
-
-async function openFirstVisibleBoard(page: Page) {
-
-  await openTavern(page);
-
-  const boards = page.locator(
-
-    '.forum-board-row .forum-board-heading a'
-
-  );
-
-  expect(
-
-    await boards.count(),
-
-    'At least one visible board is required'
-
-  ).toBeGreaterThan(0);
-
-  const name = (await boards.first().innerText()).trim();
-
-  await boards.first().click();
-
-  await expect(
-
-    page.getByRole('heading', {
-
-      level: 1,
-
-      name,
-
-      exact: true,
-
-    })
-
-  ).toBeVisible();
-
-  return {
-
-    name,
-
-    url: page.url(),
-
-  };
-
-}
-
-async function openFirstVisibleThread(page: Page) {
-
-  await openTavern(page);
-
-  const boardUrls = await page
-
-    .locator('.forum-board-row .forum-board-heading a')
-
-    .evaluateAll(links =>
-
-      links.map(link => (link as HTMLAnchorElement).href)
-
-    );
-
-  for (const boardUrl of boardUrls) {
-
-    await page.goto(boardUrl);
-
-    const threads = page.locator(
-
-      '.forum-thread-row .forum-thread-heading a'
-
-    );
-
-    if (await threads.count() === 0) {
-
-      continue;
-
-    }
-
-    const boardName = (
-
-      await page.locator(
-
-        '.forum-page-heading h1'
-
-      ).innerText()
-
-    ).trim();
-
-    const threadName = (
-
-      await threads.first().innerText()
-
-    ).trim();
-
-    await threads.first().click();
-
-    await expect(
-
-      page.getByRole('heading', {
-
-        level: 1,
-
-        name: threadName,
-
-        exact: true,
-
-      })
-
-    ).toBeVisible();
-
-    return {
-
-      boardName,
-
-      threadName,
-
-      url: page.url(),
-
-    };
-
-  }
-
-  throw new Error(
-
-    'At least one accessible thread is required'
-
-  );
-
-}
-
-async function findWritableBoard(page: Page) {
-
-  await openTavern(page);
-
-  const boardUrls = await page
-
-    .locator('.forum-board-row .forum-board-heading a')
-
-    .evaluateAll(links =>
-
-      links.map(link => (link as HTMLAnchorElement).href)
-
-    );
-
-  for (const boardUrl of boardUrls) {
-
-    await page.goto(boardUrl);
-
-    const create = page.getByRole('link', {
-
-      name: 'Create Thread',
-
-      exact: true,
-
-    });
-
-    if (await create.count()) {
-
-      return boardUrl;
-
-    }
-
-  }
-
-  throw new Error(
-
-    'No board permits this member to create threads'
-
-  );
-
-}
-
-async function submitAndExpectNavigation(
-
-  page: Page,
-
-  buttonName: string
-
-) {
-
-  const previousUrl = page.url();
-
-  await page.getByRole('button', {
-
-    name: buttonName,
-
-    exact: true,
-
-  }).click();
-
-  await expect
-
-    .poll(() => page.url())
-
-    .not.toBe(previousUrl);
-
-}
-
-async function fillAttachment(
-
-  page: Page,
-
-  prefix: string,
-
-  label: string,
-
-  url: string
-
-) {
-
-  await page.locator(
-
-    `#id\\_${prefix}-0-label`
-
-  ).fill(label);
-
-  await page.locator(
-
-    `#id\\_${prefix}-0-url`
-
-  ).fill(url);
-
-  await page.locator(
-
-    `#id\\_${prefix}-0-display_order`
-
-  ).fill('0');
-
-}
-
-async function openPostMenu(
-
-  page: Page,
-
-  postIndex: number
-
-) {
-
-  const post = page.locator(
-
-    '.forum-post'
-
-  ).nth(postIndex);
-
-  await expect(post).toBeVisible();
-
-  await post.locator(
-
-    '.forum-post-menu summary'
-
-  ).click();
-
-  return post;
-
-}
-
-// ============================================================
-
-// Member navigation and reading
-
-// ============================================================
-
-test.describe('Tavern member navigation', () => {
-
-  test.use({
-
-    storageState: memberState,
-
-  });
-
-  test('Member can open The Tavern', async ({ page }) => {
-
-    await openTavern(page);
-
-    await expect(
-
-      page.getByRole('navigation', {
-
-        name: 'EldVatten application navigation',
-
-      })
-
-    ).toBeVisible();
-
-    await expect(
-
-      page.locator('.forum-category-list')
-
-    ).toBeVisible();
-
-    await expect(
-
-      page.locator('.forum-search-form')
-
-    ).toBeVisible();
-
-  });
-
-  test('Member can open boards and use breadcrumbs', async ({ page }) => {
-
-    const board = await openFirstVisibleBoard(page);
-
-    const breadcrumbs = await checkBreadcrumbs(page);
-
-    await expect(
-
-      page.locator('#threads')
-
-    ).toBeVisible();
-
-    await breadcrumbs.getByRole('link', {
-
-      name: 'The Tavern',
-
-    }).click();
-
-    await expect(page).toHaveURL(/\/community\/$/);
-
-    await expect(
-
-      page.locator('.forum-board-heading a', {
-
-        hasText: board.name,
-
-      }).first()
-
-    ).toBeVisible();
-
-  });
-
-  test('Thread breadcrumb returns to its board', async ({ page }) => {
-
-    const thread = await openFirstVisibleThread(page);
-
-    const breadcrumbs = await checkBreadcrumbs(page);
-
-    const boardLink = breadcrumbs.getByRole('link', {
-
-      name: thread.boardName,
-
-      exact: true,
-
-    });
-
-    await expect(boardLink).toHaveAttribute(
-
-      'href',
-
-      /#threads$/
-
-    );
-
-    await boardLink.click();
-
-    await expect(page).toHaveURL(/#threads$/);
-
-    await expect(
-
-      page.locator('#threads')
-
-    ).toBeVisible();
-
-  });
-
-  test('Member can navigate to a post permalink', async ({ page }) => {
-
-    await openFirstVisibleThread(page);
-
-    const post = page.locator('.forum-post').first();
-
-    await expect(post).toBeVisible();
-
-    const permalink = post.locator(
-
-      '.forum-post-number'
-
-    );
-
-    await permalink.click();
-
-    await expect(page).toHaveURL(/#post-\d+$/);
-
-    await expect(post).toBeVisible();
-
-  });
-
-  test('Member can search The Tavern', async ({ page }) => {
-
-    await openTavern(page);
-
-    await page.getByRole('searchbox', {
-
-      name: 'Search The Tavern',
-
-    }).fill('test');
-
-    await submitAndExpectNavigation(page, 'Search');
-
-    await expect(page).toHaveURL(
-
-      /\/community\/search\/\?q=test/
-
-    );
-
-    await expect(
-
-      page.locator('body')
-
-    ).toContainText('test');
-
-  });
-
-  test('Member does not see category management controls', async ({ page }) => {
-
-    await openTavern(page);
-
-    await expect(
-
-      page.getByRole('link', {
-
-        name: 'Create Category',
-
-      })
-
-    ).toHaveCount(0);
-
-    await expect(
-
-      page.locator('.forum-category-actions')
-
-    ).toHaveCount(0);
-
-  });
-
-  test('Member can open the My Drafts screen', async ({ page }) => {
-
-    await page.goto('/community/drafts/');
-
-    await expect(
-
-      page.getByRole('heading', {
-
-        name: 'My Drafts',
-
-        exact: true,
-
-      })
-
-    ).toBeVisible();
-
-    await expect(
-
-      page.getByRole('link', {
-
-        name: 'Return to The Tavern',
-
-      })
-
-    ).toBeVisible();
-
-    await page.getByRole('link', {
-
-      name: 'Return to The Tavern',
-
-    }).click();
-
-    await expect(page).toHaveURL(/\/community\/$/);
-
-  });
-
-  test('Member can follow and unfollow a thread', async ({ page }) => {
-
-    const thread = await openFirstVisibleThread(page);
-
-    const follow = page.getByRole('button', {
-
-      name: 'Follow',
-
-      exact: true,
-
-    });
-
-    const unfollow = page.getByRole('button', {
-
-      name: 'Unfollow',
-
-      exact: true,
-
-    });
-
-    if (await unfollow.count()) {
-
-      await unfollow.click();
-
-      await expect(follow).toBeVisible();
-
-      await follow.click();
-
-      await expect(unfollow).toBeVisible();
-
-    } else {
-
-      await expect(follow).toBeVisible();
-
-      await follow.click();
-
-      await expect(unfollow).toBeVisible();
-
-      await unfollow.click();
-
-      await expect(follow).toBeVisible();
-
-    }
-
-    await expect(page).toHaveURL(
-
-      new RegExp(`/community/threads/\\d+/`)
-
-    );
-
-    expect(thread.threadName.length).toBeGreaterThan(0);
-
-  });
-
-  test('Member can subscribe and unsubscribe from a board', async ({ page }) => {
-
-    await openFirstVisibleBoard(page);
-
-    const subscribe = page.getByRole('button', {
-
-      name: 'Subscribe',
-
-      exact: true,
-
-    });
-
-    const unsubscribe = page.getByRole('button', {
-
-      name: 'Unsubscribe',
-
-      exact: true,
-
-    });
-
-    if (await unsubscribe.count()) {
-
-      await unsubscribe.click();
-
-      await expect(subscribe).toBeVisible();
-
-      await subscribe.click();
-
-      await expect(unsubscribe).toBeVisible();
-
-    } else {
-
-      await expect(subscribe).toBeVisible();
-
-      await subscribe.click();
-
-      await expect(unsubscribe).toBeVisible();
-
-      await unsubscribe.click();
-
-      await expect(subscribe).toBeVisible();
-
-    }
-
-  });
-
-  test('Member cannot directly open category management', async ({ page }) => {
-
-    await page.goto('/community/categories/create/');
-
-    expect([
-
-      403,
-
-      404,
-
-    ]).toContain(
-
-      (await page.request.get(
-
-        '/community/categories/create/'
-
-      )).status()
-
-    );
-
-  });
-
-});
-
-// ============================================================
-
-// Member drafts
-
-// ============================================================
-
-test.describe('Tavern draft workflows', () => {
-
-  test.use({
-
-    storageState: memberState,
-
-  });
-
-  test('Member can create, resume, edit, and delete a thread draft', async ({ page }) => {
-
-    requireDisposableDatabase();
-
-    const boardUrl = await findWritableBoard(page);
-
-    await page.goto(boardUrl);
-
-    await page.getByRole('link', {
-
-      name: 'Create Thread',
-
-      exact: true,
-
-    }).click();
-
-    const title = uniqueName('Thread Draft');
-
-    const revisedTitle = `${title} Revised`;
-
-    await page.locator('#id_title').fill(title);
-
-    await page.locator('#id_body').fill(
-
-      'Playwright draft body.'
-
-    );
-
-    await page.getByRole('button', {
-
-      name: 'Save Draft',
-
-    }).click();
-
-    await expect(page).toHaveURL(
-
-      /\/community\/drafts\/$/
-
-    );
-
-    const draft = page.locator('.my-post-item', {
-
-      hasText: title,
-
-    });
-
-    await expect(draft).toBeVisible();
-
-    await draft.getByRole('link', {
-
-      name: 'Continue Writing',
-
-    }).click();
-
-    await expect(
-
-      page.locator('#id_title')
-
-    ).toHaveValue(title);
-
-    await expect(
-
-      page.locator('#id_body')
-
-    ).toHaveValue('Playwright draft body.');
-
-    await page.locator('#id_title').fill(revisedTitle);
-
-    await page.getByRole('button', {
-
-      name: 'Save Draft',
-
-    }).click();
-
-    await expect(
-
-      page.locator('.my-post-item', {
-
-        hasText: revisedTitle,
-
-      })
-
-    ).toHaveCount(1);
-
-    const revisedDraft = page.locator('.my-post-item', {
-
-      hasText: revisedTitle,
-
-    });
-
-    page.once('dialog', dialog => dialog.accept());
-
-    await revisedDraft.getByRole('button', {
-
-      name: 'Delete Draft',
-
-    }).click();
-
-    await expect(
-
-      page.locator('.my-post-item', {
-
-        hasText: revisedTitle,
-
-      })
-
-    ).toHaveCount(0);
-
-  });
-
-});
-
-// ============================================================
-
-// Category, board, thread, and post management
-
-// ============================================================
-
-test.describe('Tavern administration and moderation', () => {
-
-  test.use({
-
-    storageState: administratorState,
-
-  });
-
-  test('Administrator can manage a complete isolated Tavern hierarchy', async ({ page }) => {
-
-    requireDisposableDatabase();
-
-    const categoryName = uniqueName('Category');
-
-    const revisedCategoryName = `${categoryName} Edited`;
-
-    const boardName = uniqueName('Board');
-
-    const revisedBoardName = `${boardName} Edited`;
-
-    const threadName = uniqueName('Thread');
-
-    const revisedThreadName = `${threadName} Edited`;
-
-    const destinationName = uniqueName('Destination');
-
-    const splitName = uniqueName('Split');
-
-    // Category creation
-
-    await openTavern(page);
-
-    await page.getByRole('link', {
-
-      name: 'Create Category',
-
-    }).click();
-
-    await expect(
-
-      page.getByRole('heading', {
-
-        name: 'Create Category',
-
-      })
-
-    ).toBeVisible();
-
-    await page.locator('#id_name').fill(categoryName);
-
-    await page.locator('#id_description').fill(
-
-      'Playwright category acceptance fixture.'
-
-    );
-
-    await page.locator('#id_display_order').fill('9000');
-
-    await page.getByRole('button', {
-
-      name: 'Create Category',
-
-    }).click();
-
-    await expect(
-
-      page.locator('.forum-category', {
-
-        hasText: categoryName,
-
-      })
-
-    ).toBeVisible();
-
-    // Category editing
-
-    const category = page.locator('.forum-category', {
-
-      hasText: categoryName,
-
-    });
-
-    await category.getByRole('link', {
-
-      name: 'Edit',
-
-      exact: true,
-
-    }).click();
-
-    await page.locator('#id_name').fill(revisedCategoryName);
-
-    await page.getByRole('button', {
-
-      name: 'Save Changes',
-
-    }).click();
-
-    const editedCategory = page.locator('.forum-category', {
-
-      hasText: revisedCategoryName,
-
-    });
-
-    await expect(editedCategory).toBeVisible();
-
-    // Board creation
-
-    await editedCategory.getByRole('link', {
-
-      name: 'Create Board',
-
-    }).click();
-
-    await expect(
-
-      page.getByRole('heading', {
-
-        name: 'Create Board',
-
-      })
-
-    ).toBeVisible();
-
-    await page.locator('#id_name').fill(boardName);
-
-    await page.locator('#id_description').fill(
-
-      'Playwright board acceptance fixture.'
-
-    );
-
-    await page.locator('#id_display_order').fill('9000');
-
-    await page.getByRole('button', {
-
-      name: 'Create Board',
-
-    }).click();
-
-    await expect(
-
-      page.getByRole('heading', {
-
-        level: 1,
-
-        name: boardName,
-
-      })
-
-    ).toBeVisible();
-
-    const boardUrl = page.url();
-
-    // Board editing
-
-    await page.getByRole('link', {
-
-      name: 'Edit Board',
-
-    }).click();
-
-    await page.locator('#id_name').fill(revisedBoardName);
-
-    await page.getByRole('button', {
-
-      name: 'Save Changes',
-
-    }).click();
-
-    await expect(
-
-      page.getByRole('heading', {
-
-        level: 1,
-
-        name: revisedBoardName,
-
-      })
-
-    ).toBeVisible();
-
-    // Board locking
-
-    await page.getByRole('button', {
-
-      name: 'Lock Board',
-
-    }).click();
-
-    await expect(
-
-      page.getByRole('button', {
-
-        name: 'Unlock Board',
-
-      })
-
-    ).toBeVisible();
-
-    await page.getByRole('button', {
-
-      name: 'Unlock Board',
-
-    }).click();
-
-    await expect(
-
-      page.getByRole('button', {
-
-        name: 'Lock Board',
-
-      })
-
-    ).toBeVisible();
-
-    // Thread creation
-
-    await page.getByRole('link', {
-
-      name: 'Create Thread',
-
-    }).click();
-
-    await page.locator('#id_title').fill(threadName);
-
-    await page.locator('#id_body').fill(
-
-      'Opening post created by Playwright.'
-
-    );
-
-    await page.getByRole('button', {
-
-      name: 'Create Thread',
-
-    }).click();
-
-    await expect(
-
-      page.getByRole('heading', {
-
-        level: 1,
-
-        name: threadName,
-
-      })
-
-    ).toBeVisible();
-
-    const threadUrl = page.url();
-
-    // Thread editing
-
-    await page.getByRole('link', {
-
-      name: 'Edit Thread',
-
-    }).click();
-
-    await page.locator('#id_title').fill(revisedThreadName);
-
-    await page.getByRole('button', {
-
-      name: 'Save Changes',
-
-    }).click();
-
-    await expect(
-
-      page.getByRole('heading', {
-
-        level: 1,
-
-        name: revisedThreadName,
-
-      })
-
-    ).toBeVisible();
-
-    // Thread following
-
-    const follow = page.getByRole('button', {
-
-      name: 'Follow',
-
-      exact: true,
-
-    });
-
-    const unfollow = page.getByRole('button', {
-
-      name: 'Unfollow',
-
-      exact: true,
-
-    });
-
-    if (await follow.count()) {
-
-      await follow.click();
-
-    }
-
-    await expect(unfollow).toBeVisible();
-
-    await unfollow.click();
-
-    await expect(follow).toBeVisible();
-
-    // Thread pinning
-
-    await page.locator(
-
-      '.forum-moderation-actions summary'
-
-    ).click();
-
-    await page.getByRole('button', {
-
-      name: 'Pin',
-
-      exact: true,
-
-    }).click();
-
-    await expect(
-
-      page.locator('.forum-page-title-line')
-
-    ).toContainText('Pinned');
-
-    await page.locator(
-
-      '.forum-moderation-actions summary'
-
-    ).click();
-
-    await page.getByRole('button', {
-
-      name: 'Unpin',
-
-    }).click();
-
-    // Thread locking
-
-    await page.locator(
-
-      '.forum-moderation-actions summary'
-
-    ).click();
-
-    await page.getByRole('button', {
-
-      name: 'Lock',
-
-      exact: true,
-
-    }).click();
-
-    await expect(
-
-      page.locator('.forum-page-title-line')
-
-    ).toContainText('Locked');
-
-    await page.locator(
-
-      '.forum-moderation-actions summary'
-
-    ).click();
-
-    await page.getByRole('button', {
-
-      name: 'Unlock',
-
-      exact: true,
-
-    }).click();
-
-    // Reply creation
-
-    await expect(
-
-      page.locator('#reply')
-
-    ).toBeVisible();
-
-    await page.locator('#id_body').fill(
-
-      'Playwright reply for post management.'
-
-    );
-
-    await page.getByRole('button', {
-
-      name: 'Post Reply',
-
-    }).click();
-
-    await expect(
-
-      page.locator('.forum-post-body', {
-
-        hasText: 'Playwright reply for post management.',
-
-      })
-
-    ).toBeVisible();
-
-    // Reply editing
-
-    const replyPost = page.locator('.forum-post', {
-
-      hasText: 'Playwright reply for post management.',
-
-    });
-
-    await replyPost.locator(
-
-      '.forum-post-menu summary'
-
-    ).click();
-
-    await replyPost.getByRole('link', {
-
-      name: 'Edit',
-
-      exact: true,
-
-    }).click();
-
-    await page.locator('#id_body').fill(
-
-      'Playwright edited reply.'
-
-    );
-
-    await page.getByRole('button', {
-
-      name: 'Save Changes',
-
-    }).click();
-
-    await expect(
-
-      page.locator('.forum-post-body', {
-
-        hasText: 'Playwright edited reply.',
-
-      })
-
-    ).toBeVisible();
-
-    // Post archive and restoration
-
-    const editedPost = page.locator('.forum-post', {
-
-      hasText: 'Playwright edited reply.',
-
-    });
-
-    await editedPost.locator(
-
-      '.forum-post-menu summary'
-
-    ).click();
-
-    await editedPost.getByRole('button', {
-
-      name: 'Archive',
-
-      exact: true,
-
-    }).click();
-
-    await expect(
-
-      page.locator('.forum-post-archived')
-
-    ).not.toHaveCount(0);
-
-    const archivedPost = page.locator(
-
-      '.forum-post-archived'
-
-    ).last();
-
-    await archivedPost.locator(
-
-      '.forum-post-menu summary'
-
-    ).click();
-
-    await archivedPost.getByRole('button', {
-
-      name: 'Restore',
-
-      exact: true,
-
-    }).click();
-
-    await expect(
-
-      page.locator('.forum-post-body', {
-
-        hasText: 'Playwright edited reply.',
-
-      })
-
-    ).toBeVisible();
-
-    // Thread archive and restoration
-
-    await page.getByRole('button', {
-
-      name: 'Archive Thread',
-
-    }).click();
-
-    await page.goto(threadUrl + '?archived=1');
-
-    await expect(
-
-      page.locator('.forum-page-title-line')
-
-    ).toContainText('Archived');
-
-    await page.getByRole('button', {
-
-      name: 'Restore Thread',
-
-    }).click();
-
-    await expect(
-
-      page.getByRole('heading', {
-
-        level: 1,
-
-        name: revisedThreadName,
-
-      })
-
-    ).toBeVisible();
-
-    // Create destination thread
-
-    await page.goto(boardUrl);
-
-    await page.getByRole('link', {
-
-      name: 'Create Thread',
-
-    }).click();
-
-    await page.locator('#id_title').fill(destinationName);
-
-    await page.locator('#id_body').fill(
-
-      'Destination opening post.'
-
-    );
-
-    await page.getByRole('button', {
-
-      name: 'Create Thread',
-
-    }).click();
-
-    const destinationUrl = page.url();
-
-    await expect(
-
-      page.getByRole('heading', {
-
-        level: 1,
-
-        name: destinationName,
-
-      })
-
-    ).toBeVisible();
-
-    // Verify navigation to Move, Merge, and Split forms
-
-    await page.goto(threadUrl);
-
-    await page.locator(
-
-      '.forum-moderation-actions summary'
-
-    ).click();
-
-    await page.getByRole('link', {
-
-      name: 'Move Thread',
-
-    }).click();
-
-    await expect(
-
-      page.getByRole('heading', {
-
-        level: 1,
-
-        name: 'Move Thread',
-
-      })
-
-    ).toBeVisible();
-
-    await expect(
-
-      page.locator('#id_destination_board')
-
-    ).toBeVisible();
-
-    await page.getByRole('link', {
-
-      name: 'Cancel',
-
-    }).click();
-
-    await page.locator(
-
-      '.forum-moderation-actions summary'
-
-    ).click();
-
-    await page.getByRole('link', {
-
-      name: 'Merge Thread',
-
-    }).click();
-
-    await expect(
-
-      page.locator('#id_destination_thread')
-
-    ).toBeVisible();
-
-    await page.getByRole('link', {
-
-      name: 'Cancel',
-
-    }).click();
-
-    await page.locator(
-
-      '.forum-moderation-actions summary'
-
-    ).click();
-
-    await page.getByRole('link', {
-
-      name: 'Split Thread',
-
-    }).click();
-
-    await expect(
-
-      page.getByRole('heading', {
-
-        name: 'Split Thread',
-
-      })
-
-    ).toBeVisible();
-
-    await expect(
-
-      page.locator('#id_posts')
-
-    ).toBeVisible();
-
-    await page.getByRole('link', {
-
-      name: 'Cancel',
-
-    }).click();
-
-    await page.locator(
-
-      '.forum-moderation-actions summary'
-
-    ).click();
-
-    await page.getByRole('link', {
-
-      name: 'Move Posts',
-
-    }).click();
-
-    await expect(
-
-      page.locator('#id_destination_thread')
-
-    ).toBeVisible();
-
-    await expect(
-
-      page.locator('#id_posts')
-
-    ).toBeVisible();
-
-    await page.getByRole('link', {
-
-      name: 'Cancel',
-
-    }).click();
-
-    // Category archive and restoration
-
-    await openTavern(page);
-
-    const managedCategory = page.locator('.forum-category', {
-
-      hasText: revisedCategoryName,
-
-    });
-
-    await managedCategory.getByRole('button', {
-
-      name: 'Archive',
-
-    }).click();
-
-    await page.goto('/community/?archived=1');
-
-    const archivedCategory = page.locator('.forum-category', {
-
-      hasText: revisedCategoryName,
-
-    });
-
-    await expect(archivedCategory).toContainText('Archived');
-
-    await archivedCategory.getByRole('button', {
-
-      name: 'Restore',
-
-    }).click();
-
-    await expect(
-
-      page.locator('.forum-category', {
-
-        hasText: revisedCategoryName,
-
-      })
-
-    ).toBeVisible();
-
-    // Board archive and restoration
-
-    await page.goto(boardUrl);
-
-    await page.getByRole('button', {
-
-      name: 'Archive Board',
-
-    }).click();
-
-    await page.goto(boardUrl + '?archived=1');
-
-    await expect(
-
-      page.locator('.forum-page-title-line')
-
-    ).toContainText('Archived');
-
-    await page.getByRole('button', {
-
-      name: 'Restore Board',
-
-    }).click();
-
-
-
-    await expect(
-
-      page.getByRole('heading', {
-
-        level: 1,
-
-        name: revisedBoardName,
-
-      })
-
-    ).toBeVisible();
-
-    // Archive the isolated fixture
-
-    await page.getByRole('button', {
-
-      name: 'Archive Board',
-
-    }).click();
-
-    await page.goto('/community/');
-
-    const finalCategory = page.locator('.forum-category', {
-
-      hasText: revisedCategoryName,
-
-    });
-
-    await finalCategory.getByRole('button', {
-
-      name: 'Archive',
-
-    }).click();
-
-    expect(destinationUrl).toContain('/community/threads/');
-
-    expect(splitName.length).toBeGreaterThan(0);
-
-  });
-
-});
-
-// ============================================================
-
-// Independent, isolated management acceptance scenarios
-
-// ============================================================
-
-type TavernFixture = {
-
-  category: string;
-
-  boardUrl: string;
-
-  boardId: string;
-
+  test, expect, ADMIN, MEMBER, OTHER_MEMBER, ANONYMOUS,
+  button, django, expectLoginRedirect, heading, idFrom, idFromUrl, link,
+  postForm, removeRecords, statusOf, submit, uniquePrefix, users,
+} from './helpers';
+
+const TAVERN_URL = '/community/';
+const DRAFTS_URL = '/community/drafts/';
+const OPENING = 'Opening post for the Tavern tests.';
+const REPLY = 'Existing reply for the Tavern tests.';
+
+type Named = { id: string; name: string; url: string };
+type Tavern = {
+  category: Named;
+  board: Named;
+  otherBoard: Named;
+  thread: Named;
+  otherThread: Named;
+  postId: string;
+  replyId: string;
 };
 
-async function createManagedFixture(page: Page): Promise<TavernFixture> {
+let prefix: string;
+let tavern: Tavern;
 
-  requireDisposableDatabase();
+const boardUrl = (id: string) => `/community/boards/${id}/`;
+const threadUrl = (id: string) => `/community/threads/${id}/`;
+const breadcrumbs = (page: Page) => page.getByRole('navigation', { name: 'Breadcrumb' });
+const statusLabel = (scope: Page | Locator, label: string) =>
+  scope.locator('.forum-status-label', { hasText: label });
+const post = (page: Page, id: string) => page.locator(`#post-${id}`);
+const draft = (page: Page, text: string) => page.locator('.my-post-item', { hasText: text });
 
-  const category = uniqueName('Category');
+/** Each test gets its own category with two boards and two threads written by the admin. */
+async function createTavern(): Promise<Tavern> {
+  const ids = await django<Record<string, string>>(`
+from accounts.models import User
+from community.models import ForumCategory, ForumBoard
+from community.services import create_forum_thread, create_forum_post
 
-  const boardName = uniqueName('Board');
+admin = User.objects.get(username='suTest')
+category = ForumCategory.objects.create(name=args['prefix'] + ' Category', display_order=9000)
+board = ForumBoard.objects.create(category=category, name=args['prefix'] + ' Board')
+other_board = ForumBoard.objects.create(category=category, name=args['prefix'] + ' Second Board')
+thread = create_forum_thread(user=admin, board=board, title=args['prefix'] + ' Thread', body=args['opening'])
+opening = thread.posts.get()
+reply = create_forum_post(user=admin, thread=thread, body=args['reply'])
+other = create_forum_thread(user=admin, board=board, title=args['prefix'] + ' Second Thread', body='Second opening post.')
+result = {key: str(value.pk) for key, value in dict(
+    category=category, board=board, otherBoard=other_board, thread=thread,
+    otherThread=other, post=opening, reply=reply).items()}
+`, { prefix, opening: OPENING, reply: REPLY });
 
-  await openTavern(page);
-
-  await page.getByRole('link', { name: 'Create Category' }).click();
-
-  await page.locator('#id_name').fill(category);
-
-  await page.locator('#id_display_order').fill('9999');
-
-  await page.getByRole('button', { name: 'Create Category' }).click();
-
-  await page.locator('.forum-category', { hasText: category })
-
-    .getByRole('link', { name: 'Create Board' }).click();
-
-  await page.locator('#id_name').fill(boardName);
-
-  await page.locator('#id_display_order').fill('9999');
-
-  await page.getByRole('button', { name: 'Create Board' }).click();
-
-  await expect(page.getByRole('heading', { level: 1, name: boardName })).toBeVisible();
-
-  const boardUrl = page.url();
-
-  const boardId = new URL(boardUrl).pathname.match(/boards\/(\d+)\//)?.[1];
-
-  if (!boardId) throw new Error(`Cannot determine board ID: ${boardUrl}`);
-
-  return { category, boardUrl, boardId };
-
+  const named = (id: string, name: string, url: string) => ({ id, name: `${prefix} ${name}`, url });
+  return {
+    category: named(ids.category, 'Category', `${TAVERN_URL}#category-${ids.category}`),
+    board: named(ids.board, 'Board', boardUrl(ids.board)),
+    otherBoard: named(ids.otherBoard, 'Second Board', boardUrl(ids.otherBoard)),
+    thread: named(ids.thread, 'Thread', threadUrl(ids.thread)),
+    otherThread: named(ids.otherThread, 'Second Thread', threadUrl(ids.otherThread)),
+    postId: ids.post,
+    replyId: ids.reply,
+  };
 }
 
-async function addBoardInCategory(page: Page, fixture: TavernFixture): Promise<TavernFixture> {
-
-  const boardName = uniqueName('Board Destination');
-
-  await openTavern(page);
-
-  await page.locator('.forum-category', { hasText: fixture.category })
-
-    .getByRole('link', { name: 'Create Board' }).click();
-
-  await page.locator('#id_name').fill(boardName);
-
-  await page.locator('#id_display_order').fill('9999');
-
-  await page.getByRole('button', { name: 'Create Board' }).click();
-
-  const boardUrl = page.url();
-
-  const boardId = new URL(boardUrl).pathname.match(/boards\/(\d+)\//)?.[1];
-
-  if (!boardId) throw new Error(`Cannot determine board ID: ${boardUrl}`);
-
-  return { ...fixture, boardUrl, boardId };
-
+async function openMenu(menu: Locator): Promise<Locator> {
+  await menu.locator('summary').click();
+  await expect(menu).toHaveAttribute('open');
+  return menu;
 }
 
-async function makeThread(page: Page, boardUrl: string, title = uniqueName('Thread')) {
+const moderation = (page: Page) => openMenu(page.locator('.forum-moderation-actions'));
+const postMenu = (target: Locator) => openMenu(target.locator('.forum-post-menu'));
 
-  await page.goto(boardUrl);
+async function attachLink(page: Page, label: string, url: string) {
+  await page.locator('#id_attachments-0-label').fill(label);
+  await page.locator('#id_attachments-0-url').fill(url);
+  await page.locator('#id_attachments-0-display_order').fill('0');
+}
 
-  await page.getByRole('link', { name: 'Create Thread', exact: true }).click();
-
+async function startThread(page: Page, title: string, body: string) {
+  await page.goto(tavern.board.url);
+  await link(page, 'Create Thread').click();
   await page.locator('#id_title').fill(title);
-
-  await page.locator('#id_body').fill(`Opening body for ${title}`);
-
-  await page.getByRole('button', { name: 'Create Thread' }).click();
-
-  await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
-
-  const threadUrl = page.url();
-
-  const threadId = new URL(threadUrl).pathname.match(/threads\/(\d+)\//)?.[1];
-
-  if (!threadId) throw new Error(`Cannot determine thread ID: ${threadUrl}`);
-
-  return { threadUrl, threadId, title };
-
+  await page.locator('#id_body').fill(body);
 }
 
-async function makeReply(page: Page, threadUrl: string, body = uniqueName('Reply')) {
-
-  await page.goto(threadUrl);
-
+async function reply(page: Page, body: string): Promise<string> {
   await page.locator('#reply #id_body').fill(body);
-
-  await page.getByRole('button', { name: 'Post Reply' }).click();
-
-  const post = page.locator('.forum-post', { hasText: body });
-
-  await expect(post).toBeVisible();
-
-  const postId = (await post.getAttribute('id'))?.replace('post-', '');
-
-  if (!postId) throw new Error(`Cannot determine post ID for ${body}`);
-
-  return { postId, body };
-
+  await submit(button(page, 'Post Reply'));
+  const created = page.locator('.forum-post', { hasText: body });
+  return idFrom(await created.getAttribute('id'), /^post-(\d+)$/);
 }
 
-async function openModeration(page: Page) {
-
-  const menu = page.locator('.forum-moderation-actions');
-
-  if (!(await menu.evaluate(el => (el as HTMLDetailsElement).open))) {
-
-    await menu.locator('summary').click();
-
-  }
-
+async function editBoard(page: Page, change: () => Promise<unknown>) {
+  await page.goto(tavern.board.url);
+  await link(page, 'Edit Board').click();
+  await change();
+  await submit(button(page, 'Save Changes'));
+  await expect(page).toHaveURL(tavern.board.url);
 }
 
-async function selectOptionContaining(page: Page, selector: string, labelText: string) {
-
-  const select = page.locator(selector);
-
-  const options = await select.locator('option').evaluateAll(items =>
-
-    items.map(item => ({
-
-      text: (item.textContent || '').trim(),
-
-      value: (item as HTMLOptionElement).value,
-
-    }))
-
-  );
-
-  const option = options.find(item => item.text.includes(labelText) && item.value);
-
-  if (!option) throw new Error(`No option containing ${labelText} at ${selector}`);
-
-  await select.selectOption(option.value);
-
-  return option.value;
-
-}
-
-async function csrfHeaders(page: Page) {
-
-  const token = (await page.context().cookies())
-
-    .find(cookie => cookie.name === 'csrftoken')?.value;
-
-  if (!token) throw new Error('Django CSRF cookie was not present');
-
-  return { 'X-CSRFToken': token };
-
-}
-
-async function memberPage(browser: import('@playwright/test').Browser) {
-
-  const context = await browser.newContext({ storageState: memberState });
-
-  const page = await context.newPage();
-
-  return { page, context };
-
-}
-
-async function secondMemberPage(browser: import('@playwright/test').Browser) {
-
-  const context = await browser.newContext({
-
-    storageState: 'playwright/.auth/testuser02.json',
-
-  });
-
-  const page = await context.newPage();
-
-  return { page, context };
-
-}
-
-test.describe('Tavern isolated moderation operations', () => {
-
-  test.use({ storageState: administratorState });
-
-  test('Moderator moves a thread to a different board and changes its breadcrumb', async ({ page }) => {
-
-    const source = await createManagedFixture(page);
-
-    const destination = await addBoardInCategory(page, source);
-
-    const thread = await makeThread(page, source.boardUrl);
-
-    await openModeration(page);
-
-    await page.getByRole('link', { name: 'Move Thread', exact: true }).click();
-
-    await page.locator('#id_destination_board').selectOption(destination.boardId);
-
-    await page.getByRole('button', { name: 'Move Thread', exact: true }).click();
-
-    await expect(page).toHaveURL(new RegExp(`/threads/${thread.threadId}/`));
-
-    await expect(page.getByRole('navigation', { name: 'Breadcrumb' })
-
-      .locator(`a[href*="/boards/${destination.boardId}/"]`)).toBeVisible();
-
-    await page.goto(source.boardUrl);
-
-    await expect(page.locator('.forum-thread-row', { hasText: thread.title })).toHaveCount(0);
-
-    await page.goto(destination.boardUrl);
-
-    await expect(page.locator('.forum-thread-row', { hasText: thread.title })).toHaveCount(1);
-
-  });
-
-  test('Moderator moves a selected post into another thread', async ({ page }) => {
-
-    const fixture = await createManagedFixture(page);
-
-    const source = await makeThread(page, fixture.boardUrl);
-
-    const moved = await makeReply(page, source.threadUrl);
-
-    const destination = await makeThread(page, fixture.boardUrl);
-
-    await page.goto(source.threadUrl);
-
-    await openModeration(page);
-
-    await page.getByRole('link', { name: 'Move Posts' }).click();
-
-    await page.locator('#id_destination_thread').selectOption(destination.threadId);
-
-    await page.locator('#id_posts').selectOption(moved.postId);
-
-    await page.getByRole('button', { name: 'Move Posts' }).click();
-
-    await expect(page).toHaveURL(new RegExp(`/threads/${destination.threadId}/`));
-
-    await expect(page.locator(`#post-${moved.postId}`)).toBeVisible();
-
-    await page.goto(source.threadUrl);
-
-    await expect(page.locator(`#post-${moved.postId}`)).toHaveCount(0);
-
-  });
-
-  test('Moderator splits a selected reply into a new thread', async ({ page }) => {
-
-    const fixture = await createManagedFixture(page);
-
-    const source = await makeThread(page, fixture.boardUrl);
-
-    const moved = await makeReply(page, source.threadUrl);
-
-    const splitTitle = uniqueName('Split Thread');
-
-    await openModeration(page);
-
-    await page.getByRole('link', { name: 'Split Thread' }).click();
-
-    await page.locator('#id_title').fill(splitTitle);
-
-    await page.locator('#id_destination_board').selectOption(fixture.boardId);
-
-    await page.locator('#id_posts').selectOption(moved.postId);
-
-    await page.getByRole('button', { name: 'Split Thread' }).click();
-
-    await expect(page.getByRole('heading', { level: 1, name: splitTitle })).toBeVisible();
-
-    await expect(page.locator(`#post-${moved.postId}`)).toBeVisible();
-
-    await page.goto(source.threadUrl);
-
-    await expect(page.locator(`#post-${moved.postId}`)).toHaveCount(0);
-
-  });
-
-  test('Moderator merges a source thread into a destination and archives the source', async ({ page }) => {
-
-    const fixture = await createManagedFixture(page);
-
-    const source = await makeThread(page, fixture.boardUrl);
-
-    const reply = await makeReply(page, source.threadUrl);
-
-    const destination = await makeThread(page, fixture.boardUrl);
-
-    await page.goto(source.threadUrl);
-
-    await openModeration(page);
-
-    await page.getByRole('link', { name: 'Merge Thread' }).click();
-
-    await page.locator('#id_destination_thread').selectOption(destination.threadId);
-
-    await page.getByRole('button', { name: 'Merge Thread' }).click();
-
-    await expect(page).toHaveURL(new RegExp(`/threads/${destination.threadId}/`));
-
-    await expect(page.locator(`#post-${reply.postId}`)).toBeVisible();
-
-    const sourceArchived = runDjango(
-
-      `from community.models import ForumThread\n` +
-
-      `print(bool(ForumThread.objects.get(pk=${source.threadId}).archived_at))`
-
-    ).split('\n').at(-1)?.trim();
-
-    expect(sourceArchived).toBe('True');
-
-  });
-
-  test('Moderator can review a post report submitted by a member', async ({ page, browser }) => {
-
-    const fixture = await createManagedFixture(page);
-
-    const thread = await makeThread(page, fixture.boardUrl);
-
-    const postId = (await page.locator('.forum-post').first().getAttribute('id'))?.replace('post-', '');
-
-    if (!postId) throw new Error('Opening post was not rendered');
-
-    const reason = uniqueName('Report Reason');
-
-    const member = await memberPage(browser);
-
-    try {
-
-      await member.page.goto(thread.threadUrl);
-
-      const post = member.page.locator(`#post-${postId}`);
-
-      await post.locator('.forum-post-menu summary').click();
-
-      await post.getByRole('link', { name: 'Report' }).click();
-
-      await member.page.locator('#id_reason').fill(reason);
-
-      await member.page.getByRole('button', { name: /Report|Submit/ }).click();
-
-      await expect(member.page).toHaveURL(new RegExp(`/threads/${thread.threadId}/`));
-
-    } finally {
-
-      await member.context.close();
-
+test.describe('Tavern access for visitors', () => {
+  test.use({ storageState: ANONYMOUS });
+
+  test('Anonymous visitors must sign in', async ({ page }) => {
+    for (const url of [TAVERN_URL, DRAFTS_URL, '/community/search/', '/community/categories/create/']) {
+      await expectLoginRedirect(page, url);
     }
+  });
+});
 
-    const reportId = runDjango(
+test.describe('Tavern', () => {
+  test.describe.configure({ timeout: 60_000 });
 
-      `from community.models import ForumPostReport\n` +
+  test.beforeEach(async () => {
+    prefix = uniquePrefix('Tavern');
+    tavern = await createTavern();
+  });
 
-      `print(ForumPostReport.objects.get(reason=${JSON.stringify(reason)}).pk)`
+  test.afterEach(() => removeRecords(prefix));
 
-    ).split('\n').at(-1)?.trim();
+  test.describe('Member', () => {
+    test.use({ storageState: MEMBER });
 
-    if (!reportId || !/^\d+$/.test(reportId)) throw new Error('Report was not persisted');
+    test('Navigate from The Tavern to a post and back with breadcrumbs', async ({ page }) => {
+      await page.goto(TAVERN_URL);
+      await expect(heading(page, 'The Tavern')).toBeVisible();
+      await expect(page.getByRole('navigation', { name: 'EldVatten application navigation' })).toBeVisible();
 
-    const response = await page.request.post(`/community/reports/${reportId}/review/`, {
+      await link(page, tavern.board.name).click();
+      await expect(heading(page, tavern.board.name)).toBeVisible();
+      await link(page.locator('#threads'), tavern.thread.name).click();
+      await expect(heading(page, tavern.thread.name)).toBeVisible();
 
-      form: { status: 'RESOLVED', resolution_note: 'Reviewed by Playwright' },
+      await post(page, tavern.replyId).locator('.forum-post-number').click();
+      await expect(page).toHaveURL(`${tavern.thread.url}#post-${tavern.replyId}`);
+      await expect(post(page, tavern.replyId)).toContainText(REPLY);
 
-      headers: await csrfHeaders(page),
-
+      await link(breadcrumbs(page), tavern.board.name).click();
+      await expect(page).toHaveURL(`${tavern.board.url}#threads`);
+      await link(breadcrumbs(page), 'The Tavern').click();
+      await expect(page).toHaveURL(TAVERN_URL);
     });
 
-    expect(response.status()).toBe(200); // Following the redirect returns the thread page.
-
-    const status = runDjango(
-
-      `from community.models import ForumPostReport\n` +
-
-      `print(ForumPostReport.objects.get(pk=${reportId}).status)`
-
-    ).split('\n').at(-1)?.trim();
-
-    expect(status).toBe('RESOLVED');
-
-  });
-
-});
-
-test.describe('Tavern isolated member publication and visibility', () => {
-
-  test.use({ storageState: administratorState });
-
-  test('Member resumes and publishes a reply draft with its link', async ({ page, browser }) => {
-
-    const fixture = await createManagedFixture(page);
-
-    const thread = await makeThread(page, fixture.boardUrl);
-
-    const member = await memberPage(browser);
-
-    try {
-
-      const body = uniqueName('Reply Draft');
-
-      await member.page.goto(thread.threadUrl);
-
-      await member.page.locator('#reply #id_body').fill(body);
-
-      await fillAttachment(member.page, 'attachments', 'Member Link', 'https\://example.com/member-link');
-
-      await member.page.getByRole('button', { name: 'Save Draft' }).click();
-
-      await expect(member.page).toHaveURL(/\/community\/drafts\/$/);
-
-      const draft = member.page.locator('.my-post-item', { hasText: body });
-
-      await expect(draft).toHaveCount(1);
-
-      await draft.getByRole('link', { name: 'Continue Writing' }).click();
-
-      await expect(member.page.locator('#reply #id_body')).toHaveValue(body);
-
-      await expect(member.page.locator('#id_attachments-0-url'))
-
-        .toHaveValue('https\://example.com/member-link');
-
-      await member.page.getByRole('button', { name: 'Post Reply' }).click();
-
-      await expect(member.page.locator('.forum-post', { hasText: body })).toBeVisible();
-
-      await expect(member.page.locator('.forum-post', { hasText: body }))
-
-        .toContainText('Member Link');
-
-      await member.page.goto('/community/drafts/');
-
-      await expect(member.page.locator('.my-post-item', { hasText: body })).toHaveCount(0);
-
-    } finally {
-
-      await member.context.close();
-
-    }
-
-  });
-
-  test('Member resumes and publishes a thread draft with its link', async ({ page, browser }) => {
-
-    const fixture = await createManagedFixture(page);
-
-    const member = await memberPage(browser);
-
-    try {
-
-      const title = uniqueName('Thread Draft');
-
-      await member.page.goto(fixture.boardUrl);
-
-      await member.page.getByRole('link', { name: 'Create Thread' }).click();
-
-      await member.page.locator('#id_title').fill(title);
-
-      await member.page.locator('#id_body').fill('Saved opening post');
-
-      await fillAttachment(member.page, 'attachments', 'Thread Link', 'https\://example.com/thread-link');
-
-      await member.page.getByRole('button', { name: 'Save Draft' }).click();
-
-      await expect(member.page).toHaveURL(/\/community\/drafts\/$/);
-
-      const draft = member.page.locator('.my-post-item', { hasText: title });
-
-      await expect(draft).toHaveCount(1);
-
-      await draft.getByRole('link', { name: 'Continue Writing' }).click();
-
-      await expect(member.page.locator('#id_title')).toHaveValue(title);
-
-      await expect(member.page.locator('#id_attachments-0-url'))
-
-        .toHaveValue('https\://example.com/thread-link');
-
-      await member.page.getByRole('button', { name: 'Create Thread' }).click();
-
-      await expect(member.page.getByRole('heading', { level: 1, name: title })).toBeVisible();
-
-      await expect(member.page.locator('.forum-post-attachments')).toContainText('Thread Link');
-
-      await member.page.goto('/community/drafts/');
-
-      await expect(member.page.locator('.my-post-item', { hasText: title })).toHaveCount(0);
-
-    } finally {
-
-      await member.context.close();
-
-    }
-
-  });
-
-  test('Member quotes another post and publishes the reply', async ({ page, browser }) => {
-
-    const fixture = await createManagedFixture(page);
-
-    const thread = await makeThread(page, fixture.boardUrl);
-
-    const openingPostId = (await page.locator('.forum-post').first().getAttribute('id'))?.replace('post-', '');
-
-    if (!openingPostId) throw new Error('No opening post');
-
-    const member = await memberPage(browser);
-
-    try {
-
-      await member.page.goto(thread.threadUrl);
-
-      const post = member.page.locator(`#post-${openingPostId}`);
-
-      await post.locator('.forum-post-menu summary').click();
-
-      await post.getByRole('link', { name: 'Quote' }).click();
-
-      await expect(member.page).toHaveURL(/quote_post=\d+/);
-
-      await expect(member.page.locator('input[name="quoted_post_id"]'))
-
-        .toHaveValue(openingPostId);
-
-      const replyBody = uniqueName('Quoted Reply');
-
-      await member.page.locator('#reply #id_body').fill(replyBody);
-
-      await member.page.getByRole('button', { name: 'Post Reply' }).click();
-
-      await expect(member.page.locator('.forum-post', { hasText: replyBody })).toBeVisible();
-
-    } finally {
-
-      await member.context.close();
-
-    }
-
-  });
-
-  test('Staff-only board hides thread creation from a regular member', async ({ page, browser }) => {
-
-    const fixture = await createManagedFixture(page);
-
-    await page.goto(fixture.boardUrl);
-
-    await page.getByRole('link', { name: 'Edit Board' }).click();
-
-    await page.locator('#id_thread_creation_policy').selectOption('STAFF_ONLY');
-
-    await page.getByRole('button', { name: 'Save Changes' }).click();
-
-    const member = await memberPage(browser);
-
-    try {
-
-      await member.page.goto(fixture.boardUrl);
-
-      await expect(member.page.getByRole('link', { name: 'Create Thread' })).toHaveCount(0);
-
-      const forbidden = await member.page.request.get(
-
-        `/community/boards/${fixture.boardId}/threads/create/`,
-
-        { maxRedirects: 0 }
-
-      );
-
-      expect(forbidden.status()).toBe(403);
-
-    } finally {
-
-      await member.context.close();
-
-    }
-
-  });
-
-  test('Board user target allows one member and hides the board from another', async ({ page, browser }) => {
-
-    const fixture = await createManagedFixture(page);
-
-    await page.goto(fixture.boardUrl);
-
-    await page.getByRole('link', { name: 'Edit Board' }).click();
-
-    await selectOptionContaining(page, '#id_targets-0-user', 'testuser01');
-
-    await page.getByRole('button', { name: 'Save Changes' }).click();
-
-    const allowed = await memberPage(browser);
-
-    const denied = await secondMemberPage(browser);
-
-    try {
-
-      await allowed.page.goto(fixture.boardUrl);
-
-      await expect(allowed.page.locator('.forum-board-page')).toBeVisible();
-
-      const deniedResponse = await denied.page.goto(fixture.boardUrl);
-
-      expect([403, 404]).toContain(deniedResponse?.status());
-
-      await denied.page.goto('/community/');
-
-      await expect(denied.page.locator(`.forum-board-row#board-${fixture.boardId}`))
-
-        .toHaveCount(0);
-
-    } finally {
-
-      await allowed.context.close();
-
-      await denied.context.close();
-
-    }
-
-  });
-
-  test('Invalid creation forms show errors and do not create a thread', async ({ page }) => {
-
-    const fixture = await createManagedFixture(page);
-
-    await page.goto(fixture.boardUrl);
-
-    await page.getByRole('link', { name: 'Create Thread' }).click();
-
-    await page.locator('#id_title').fill('');
-
-    await page.locator('#id_body').fill('Invalid thread without title');
-
-    await page.getByRole('button', { name: 'Create Thread' }).click();
-
-    await expect(page.locator('#id_title')).toBeVisible();
-
-    await expect(page).toHaveURL(/threads\/create\//);
-
-    const threadList = await page.request.get(fixture.boardUrl);
-
-    expect(await threadList.text()).not.toContain('Invalid thread without title');
-
-  });
-
-});
-
-test.describe('Tavern anonymous authorization', () => {
-
-  test.use({ storageState: { cookies: [], origins: [] } });
-
-  test('Anonymous visitors are redirected when they request member Tavern pages', async ({ page }) => {
-
-    for (const path of ['/community/', '/community/drafts/', '/community/categories/create/']) {
-
-      const response = await page.request.get(path, { maxRedirects: 0 });
-
-      expect([302, 403]).toContain(response.status());
-
-    }
-
-  });
-
-});
-
-// ============================================================
-
-// Additional access-control and state-transition checks
-
-// ============================================================
-
-test.describe('Tavern restricted operations', () => {
-
-  test.use({ storageState: administratorState });
-
-  test('A member cannot open privileged moderation endpoints directly', async ({ page, browser }) => {
-
-    const fixture = await createManagedFixture(page);
-
-    const thread = await makeThread(page, fixture.boardUrl);
-
-    const member = await memberPage(browser);
-
-    try {
-
-      const paths = [
-
-        `/community/boards/${fixture.boardId}/edit/`,
-
-        `/community/threads/${thread.threadId}/move/`,
-
-        `/community/threads/${thread.threadId}/merge/`,
-
-        `/community/threads/${thread.threadId}/split/`,
-
-        `/community/threads/${thread.threadId}/move-posts/`,
-
-      ];
-
-      for (const path of paths) {
-
-        const response = await member.page.request.get(path, { maxRedirects: 0 });
-
-        expect([403, 404], `Unexpected permission at ${path}`).toContain(response.status());
-
+    test('Search finds a matching thread', async ({ page }) => {
+      await page.goto(TAVERN_URL);
+      await page.getByRole('searchbox', { name: 'Search The Tavern' }).fill(tavern.otherThread.name);
+      const [response] = await Promise.all([
+        page.waitForResponse((r) => new URL(r.url()).pathname === '/community/search/'),
+        button(page, 'Search').click(),
+      ]);
+      expect(response.status(), 'Tavern search page').toBe(200);
+      await expect(page.locator(`a[href*="${tavern.otherThread.url}"]`).first()).toBeVisible();
+    });
+
+    test('Follow a thread and subscribe to a board', async ({ page }) => {
+      await page.goto(tavern.thread.url);
+      await submit(button(page, 'Follow'));
+      await expect(button(page, 'Unfollow')).toBeVisible();
+      await submit(button(page, 'Unfollow'));
+      await expect(button(page, 'Follow')).toBeVisible();
+
+      await page.goto(tavern.board.url);
+      await submit(button(page, 'Subscribe'));
+      await expect(button(page, 'Unsubscribe')).toBeVisible();
+      await submit(button(page, 'Unsubscribe'));
+      await expect(button(page, 'Subscribe')).toBeVisible();
+    });
+
+    test('Reply with a quote, then edit and archive the reply', async ({ page }) => {
+      await page.goto(tavern.thread.url);
+      const opening = await postMenu(post(page, tavern.postId));
+      await expect(link(opening, 'Edit')).toHaveCount(0);
+      await link(opening, 'Quote').click();
+      await expect(page.locator('.forum-quote-notice')).toContainText((await users()).suTest.name);
+      await expect(page.locator('input[name="quoted_post_id"]')).toHaveValue(tavern.postId);
+
+      const replyId = await reply(page, 'A quoted reply.');
+      const mine = post(page, replyId);
+      expect(await django<boolean>(`
+from community.models import ForumPostQuote
+result = ForumPostQuote.objects.filter(post_id=args[0], quoted_post_id=args[1]).exists()
+`, [replyId, tavern.postId])).toBe(true);
+
+      await link(await postMenu(mine), 'Edit').click();
+      await page.locator('#id_body').fill('An edited reply.');
+      await submit(button(page, 'Save Changes'));
+      await expect(mine.locator('.forum-post-body')).toHaveText('An edited reply.');
+      await expect(mine.locator('.forum-post-meta')).toContainText('Edited');
+
+      await submit(button(await postMenu(mine), 'Archive'));
+      await expect(mine).toHaveClass(/forum-post-archived/);
+      await expect(mine).toContainText('This post has been archived.');
+      await expect(mine).not.toContainText('An edited reply.');
+    });
+
+    test('Save, edit, and delete a thread draft', async ({ page }) => {
+      const title = `${prefix} Draft`;
+      await startThread(page, title, 'Unfinished draft body.');
+      await submit(button(page, 'Save Draft'));
+      await expect(page).toHaveURL(DRAFTS_URL);
+
+      await link(draft(page, title), 'Continue Writing').click();
+      await expect(page.locator('#id_title')).toHaveValue(title);
+      await expect(page.locator('#id_body')).toHaveValue('Unfinished draft body.');
+      await page.locator('#id_title').fill(`${title} Revised`);
+      await submit(button(page, 'Save Draft'));
+      await expect(draft(page, title)).toHaveCount(1);
+
+      page.once('dialog', (dialog) => dialog.accept());
+      await submit(button(draft(page, `${title} Revised`), 'Delete Draft'));
+      await expect(draft(page, title)).toHaveCount(0);
+
+      await link(page, 'Return to The Tavern').click();
+      await expect(page).toHaveURL(TAVERN_URL);
+    });
+
+    test('Publish a thread draft with its link', async ({ page }) => {
+      const title = `${prefix} Published`;
+      await startThread(page, title, 'Saved opening post.');
+      await attachLink(page, 'Thread Link', 'https://example.com/thread-link');
+      await submit(button(page, 'Save Draft'));
+
+      await link(draft(page, title), 'Continue Writing').click();
+      await expect(page.locator('#id_attachments-0-url')).toHaveValue('https://example.com/thread-link');
+      await submit(button(page, 'Create Thread'));
+      await expect(heading(page, title)).toBeVisible();
+      await expect(link(page, 'Thread Link')).toHaveAttribute('href', 'https://example.com/thread-link');
+
+      await link(page, 'My Drafts').click();
+      await expect(heading(page, 'My Drafts')).toBeVisible();
+      await expect(draft(page, title)).toHaveCount(0);
+    });
+
+    test('Publish a reply draft with its link', async ({ page }) => {
+      const body = `${prefix} reply draft`;
+      await page.goto(tavern.thread.url);
+      await page.locator('#reply #id_body').fill(body);
+      await attachLink(page, 'Reply Link', 'https://example.com/reply-link');
+      await submit(button(page, 'Save Draft'));
+
+      await link(draft(page, body), 'Continue Writing').click();
+      await expect(page.locator('#reply #id_body')).toHaveValue(body);
+      await expect(page.locator('#id_attachments-0-url')).toHaveValue('https://example.com/reply-link');
+      await submit(button(page, 'Post Reply'));
+      await expect(page.locator('.forum-post', { hasText: body })).toContainText('Reply Link');
+
+      await page.goto(DRAFTS_URL);
+      await expect(heading(page, 'My Drafts')).toBeVisible();
+      await expect(draft(page, body)).toHaveCount(0);
+    });
+
+    test('Another member cannot open or delete a private draft', async ({ page, openAs }) => {
+      const title = `${prefix} Private Draft`;
+      await startThread(page, title, 'Owner-only text.');
+      await submit(button(page, 'Save Draft'));
+      const resume = (await link(draft(page, title), 'Continue Writing').getAttribute('href'))!;
+      const draftId = idFrom(resume, /draft=(\d+)/);
+
+      const other = await openAs(OTHER_MEMBER);
+      await other.goto(DRAFTS_URL);
+      await expect(heading(other, 'My Drafts')).toBeVisible();
+      await expect(draft(other, title)).toHaveCount(0);
+      expect(await statusOf(other, resume)).toBe(404);
+      expect((await postForm(other, `${DRAFTS_URL}${draftId}/delete/`)).status()).toBe(404);
+
+      await page.reload();
+      await expect(draft(page, title)).toBeVisible();
+    });
+
+    test('A thread without a title is rejected', async ({ page }) => {
+      // Whitespace passes the browser check, so Django has to reject it.
+      await startThread(page, '   ', 'Body without a title.');
+      await button(page, 'Create Thread').click();
+      await expect(page.locator('.errorlist')).toContainText('This field is required.');
+      await page.goto(tavern.board.url);
+      await expect(page.locator('.forum-thread-row')).toHaveCount(2);
+    });
+
+    test('Management and moderation controls are unavailable', async ({ page }) => {
+      await page.goto(TAVERN_URL);
+      await expect(link(page, tavern.board.name)).toBeVisible();
+      await expect(link(page, 'Create Category')).toHaveCount(0);
+      await expect(page.locator('.forum-category-actions')).toHaveCount(0);
+
+      await page.goto(tavern.thread.url);
+      await expect(heading(page, tavern.thread.name)).toBeVisible();
+      await expect(page.locator('.forum-moderation-actions')).toHaveCount(0);
+
+      for (const url of [
+        '/community/categories/create/',
+        `${tavern.board.url}edit/`,
+        ...['move', 'merge', 'split', 'move-posts'].map((action) => `${tavern.thread.url}${action}/`),
+      ]) {
+        expect(await statusOf(page, url), url).toBe(403);
       }
-
-    } finally {
-
-      await member.context.close();
-
-    }
-
+      expect((await postForm(page, `${tavern.thread.url}lock/`)).status()).toBe(403);
+    });
   });
 
-  test('Another member cannot resume a draft they do not own', async ({ page, browser }) => {
+  test.describe('Administrator', () => {
+    test.use({ storageState: ADMIN });
 
-    const fixture = await createManagedFixture(page);
+    test('Create, edit, archive, and restore a category and board', async ({ page }) => {
+      const categoryName = `${prefix} New Category`;
+      const boardName = `${prefix} New Board`;
+      const category = page.locator('.forum-category', { hasText: categoryName });
 
-    const owner = await memberPage(browser);
+      await page.goto(TAVERN_URL);
+      await link(page, 'Create Category').click();
+      await page.locator('#id_name').fill(categoryName);
+      await page.locator('#id_display_order').fill('9000');
+      await submit(button(page, 'Create Category'));
 
-    const stranger = await secondMemberPage(browser);
+      await link(category, 'Edit').click();
+      await page.locator('#id_name').fill(`${categoryName} Edited`);
+      await submit(button(page, 'Save Changes'));
+      await expect(category.getByRole('heading', { name: `${categoryName} Edited` })).toBeVisible();
 
-    try {
+      await link(category, 'Create Board').click();
+      await page.locator('#id_name').fill(boardName);
+      await submit(button(page, 'Create Board'));
+      const url = boardUrl(await idFromUrl(page, /\/community\/boards\/(\d+)\/$/));
 
-      const title = uniqueName('Private Draft');
+      await link(page, 'Edit Board').click();
+      await page.locator('#id_name').fill(`${boardName} Edited`);
+      await submit(button(page, 'Save Changes'));
+      await expect(heading(page, `${boardName} Edited`)).toBeVisible();
 
-      await owner.page.goto(fixture.boardUrl);
+      await submit(button(page, 'Archive Board'));
+      await expect(page.locator('.forum-board-row', { hasText: boardName })).toHaveCount(0);
+      await page.goto(url);
+      await expect(statusLabel(page, 'Archived')).toBeVisible();
+      await submit(button(page, 'Restore Board'));
+      await expect(button(page, 'Archive Board')).toBeVisible();
+      await expect(statusLabel(page, 'Archived')).toHaveCount(0);
 
-      await owner.page.getByRole('link', { name: 'Create Thread' }).click();
+      await page.goto(TAVERN_URL);
+      await submit(button(category, 'Archive'));
+      await expect(category).toHaveCount(0);
+      await link(page, 'Show Archived').click();
+      await expect(statusLabel(category, 'Archived')).toBeVisible();
+      await submit(button(category, 'Restore'));
+      await expect(button(category, 'Archive')).toBeVisible();
+      await expect(statusLabel(category, 'Archived')).toHaveCount(0);
+    });
 
-      await owner.page.locator('#id_title').fill(title);
+    test('Create, rename, pin, archive, and restore a thread', async ({ page }) => {
+      const title = `${prefix} Managed`;
+      await startThread(page, title, OPENING);
+      await submit(button(page, 'Create Thread'));
+      const id = await idFromUrl(page, /\/community\/threads\/(\d+)\/$/);
 
-      await owner.page.locator('#id_body').fill('Owner-only unsent text');
+      await link(page, 'Edit Thread').click();
+      await page.locator('#id_title').fill(`${title} Edited`);
+      await submit(button(page, 'Save Changes'));
+      await expect(heading(page, `${title} Edited`)).toBeVisible();
 
-      await owner.page.getByRole('button', { name: 'Save Draft' }).click();
+      await submit(button(await moderation(page), 'Pin'));
+      await expect(statusLabel(page, 'Pinned')).toBeVisible();
+      await submit(button(await moderation(page), 'Unpin'));
+      await expect(statusLabel(page, 'Pinned')).toHaveCount(0);
 
-      const draft = owner.page.locator('.my-post-item', { hasText: title });
+      await submit(button(page, 'Archive Thread'));
+      await expect(page).toHaveURL(tavern.board.url);
+      await expect(page.locator(`#thread-${id}`)).toHaveCount(0);
+      await link(page, 'Show Archived').click();
+      await link(page.locator(`#thread-${id}`), `${title} Edited`).click();
+      await expect(statusLabel(page, 'Archived')).toBeVisible();
+      await submit(button(page, 'Restore Thread'));
+      await expect(button(page, 'Archive Thread')).toBeVisible();
+      await expect(statusLabel(page, 'Archived')).toHaveCount(0);
+    });
 
-      await expect(draft).toBeVisible();
+    test('Archive and restore a post', async ({ page }) => {
+      const target = post(page, tavern.replyId);
+      await page.goto(tavern.thread.url);
+      await submit(button(await postMenu(target), 'Archive'));
+      await expect(target).toHaveClass(/forum-post-archived/);
+      await submit(button(await postMenu(target), 'Restore'));
+      await expect(target).not.toHaveClass(/forum-post-archived/);
+      await expect(target.locator('.forum-post-body')).toHaveText(REPLY);
+    });
 
-      const link = await draft.getByRole('link', { name: 'Continue Writing' }).getAttribute('href');
+    test('Locking a thread or board stops members from posting', async ({ page, openAs }) => {
+      const member = await openAs(MEMBER);
+      await page.goto(tavern.thread.url);
+      await submit(button(await moderation(page), 'Lock'));
+      await expect(statusLabel(page, 'Locked')).toBeVisible();
 
-      if (!link) throw new Error('Draft resume URL is missing');
+      await member.goto(tavern.thread.url);
+      await expect(statusLabel(member, 'Locked')).toBeVisible();
+      await expect(member.locator('#reply')).toHaveCount(0);
+      expect((await postForm(member, `${tavern.thread.url}post/`, { body: 'Blocked reply' })).status()).toBe(403);
 
-      const response = await stranger.page.goto(link);
+      await submit(button(await moderation(page), 'Unlock'));
+      await member.reload();
+      await expect(member.locator('#reply')).toBeVisible();
 
-      expect([403, 404]).toContain(response?.status());
+      await page.goto(tavern.board.url);
+      await submit(button(page, 'Lock Board'));
+      await member.goto(tavern.board.url);
+      await expect(statusLabel(member, 'Locked')).toBeVisible();
+      await expect(link(member, 'Create Thread')).toHaveCount(0);
+      await submit(button(page, 'Unlock Board'));
+      await member.reload();
+      await expect(link(member, 'Create Thread')).toBeVisible();
+    });
 
-      await owner.page.goto('/community/drafts/');
+    test('Move a thread to another board', async ({ page }) => {
+      const { thread, board, otherBoard } = tavern;
+      await page.goto(thread.url);
+      await link(await moderation(page), 'Move Thread').click();
+      await page.locator('#id_destination_board').selectOption(otherBoard.id);
+      await submit(button(page, 'Move Thread'));
+      await expect(page).toHaveURL(thread.url);
+      await expect(link(breadcrumbs(page), otherBoard.name)).toBeVisible();
 
-      owner.page.once('dialog', dialog => dialog.accept());
+      await page.goto(board.url);
+      await expect(heading(page, board.name)).toBeVisible();
+      await expect(page.locator(`#thread-${thread.id}`)).toHaveCount(0);
+      await page.goto(otherBoard.url);
+      await expect(page.locator(`#thread-${thread.id}`)).toBeVisible();
+    });
 
-      await owner.page.locator('.my-post-item', { hasText: title })
+    test('Move a post into another thread', async ({ page }) => {
+      const { thread, otherThread, replyId } = tavern;
+      await page.goto(thread.url);
+      await link(await moderation(page), 'Move Posts').click();
+      await page.locator('#id_destination_thread').selectOption(otherThread.id);
+      await page.locator('#id_posts').selectOption(replyId);
+      await submit(button(page, 'Move Posts'));
+      await expect(page).toHaveURL(otherThread.url);
+      await expect(post(page, replyId)).toBeVisible();
 
-        .getByRole('button', { name: 'Delete Draft' }).click();
+      await page.goto(thread.url);
+      await expect(post(page, tavern.postId)).toBeVisible();
+      await expect(post(page, replyId)).toHaveCount(0);
+    });
 
-      await expect(owner.page.locator('.my-post-item', { hasText: title })).toHaveCount(0);
+    test('Split a reply into a new thread', async ({ page }) => {
+      const title = `${prefix} Split`;
+      await page.goto(tavern.thread.url);
+      await link(await moderation(page), 'Split Thread').click();
+      await page.locator('#id_title').fill(title);
+      await page.locator('#id_destination_board').selectOption(tavern.board.id);
+      await page.locator('#id_posts').selectOption(tavern.replyId);
+      await submit(button(page, 'Split Thread'));
+      await expect(heading(page, title)).toBeVisible();
+      await expect(post(page, tavern.replyId)).toBeVisible();
 
-    } finally {
+      await page.goto(tavern.thread.url);
+      await expect(post(page, tavern.postId)).toBeVisible();
+      await expect(post(page, tavern.replyId)).toHaveCount(0);
+    });
 
-      await owner.context.close();
+    test('Merge one thread into another', async ({ page }) => {
+      const { thread, otherThread } = tavern;
+      await page.goto(thread.url);
+      await link(await moderation(page), 'Merge Thread').click();
+      await page.locator('#id_destination_thread').selectOption(otherThread.id);
+      await submit(button(page, 'Merge Thread'));
+      await expect(page).toHaveURL(otherThread.url);
+      await expect(post(page, tavern.replyId)).toBeVisible();
 
-      await stranger.context.close();
+      // The merged thread now forwards to its destination.
+      await page.goto(thread.url);
+      await expect(page).toHaveURL(otherThread.url);
+      await page.goto(tavern.board.url);
+      await expect(page.locator(`#thread-${otherThread.id}`)).toBeVisible();
+      await expect(page.locator(`#thread-${thread.id}`)).toHaveCount(0);
+    });
 
-    }
+    test('Resolve a post report from a member', async ({ page, openAs }) => {
+      const reason = `${prefix} report reason`;
+      const member = await openAs(MEMBER);
+      await member.goto(tavern.thread.url);
+      await link(await postMenu(post(member, tavern.postId)), 'Report').click();
+      await member.locator('#id_reason').fill(reason);
+      await submit(button(member, 'Submit Report'));
+      await expect(member).toHaveURL(`${tavern.thread.url}#post-${tavern.postId}`);
 
+      const findReport = () => django<{ id: string; status: string }>(`
+from community.models import ForumPostReport
+report = ForumPostReport.objects.get(reason=args)
+result = {'id': str(report.pk), 'status': report.status}
+`, reason);
+      const report = await findReport();
+      expect(report.status).toBe('OPEN');
+
+      // Reviewing a report has no screen yet, so post to the endpoint directly.
+      const url = `/community/reports/${report.id}/review/`;
+      const review = { status: 'RESOLVED', resolution_note: 'Reviewed by Playwright' };
+      expect((await postForm(member, url, review)).status()).toBe(403);
+      await page.goto(tavern.thread.url);
+      expect((await postForm(page, url, review)).status()).toBe(302);
+      expect((await findReport()).status).toBe('RESOLVED');
+    });
+
+    test('Thread creation policy limits who can start threads', async ({ page, openAs }) => {
+      const member = await openAs(MEMBER);
+      const other = await openAs(OTHER_MEMBER);
+      const createUrl = `${tavern.board.url}threads/create/`;
+
+      await editBoard(page, () => page.locator('#id_thread_creation_policy').selectOption('STAFF_ONLY'));
+      await member.goto(tavern.board.url);
+      await expect(heading(member, tavern.board.name)).toBeVisible();
+      await expect(link(member, 'Create Thread')).toHaveCount(0);
+      expect(await statusOf(member, createUrl)).toBe(403);
+
+      await editBoard(page, async () => {
+        await page.locator('#id_thread_creation_policy').selectOption('TARGETED');
+        await page.locator('#id_creation_targets-0-user').selectOption((await users()).testuser01.id);
+      });
+      await member.reload();
+      await expect(link(member, 'Create Thread')).toBeVisible();
+      expect(await statusOf(other, createUrl)).toBe(403);
+    });
+
+    test('Board visibility hides the board from other members', async ({ page, openAs }) => {
+      await editBoard(page, async () => page.locator('#id_targets-0-user').selectOption((await users()).testuser01.id));
+
+      const allowed = await openAs(MEMBER);
+      await allowed.goto(TAVERN_URL);
+      await link(allowed, tavern.board.name).click();
+      await expect(heading(allowed, tavern.board.name)).toBeVisible();
+
+      const denied = await openAs(OTHER_MEMBER);
+      await denied.goto(TAVERN_URL);
+      await expect(link(denied, tavern.otherBoard.name)).toBeVisible();
+      await expect(link(denied, tavern.board.name)).toHaveCount(0);
+      expect(await statusOf(denied, tavern.board.url)).toBe(403);
+      expect(await statusOf(denied, tavern.thread.url)).toBe(403);
+    });
   });
-
-  test('Locking a thread prevents a regular member from replying', async ({ page, browser }) => {
-
-    const fixture = await createManagedFixture(page);
-
-    const thread = await makeThread(page, fixture.boardUrl);
-
-    await openModeration(page);
-
-    await page.getByRole('button', { name: 'Lock', exact: true }).click();
-
-    const member = await memberPage(browser);
-
-    try {
-
-      await member.page.goto(thread.threadUrl);
-
-      await expect(member.page.locator('#reply')).toHaveCount(0);
-
-      const response = await member.page.request.post(
-
-        `/community/threads/${thread.threadId}/post/`,
-
-        { form: { body: 'Must not publish in a locked thread' }, headers: await csrfHeaders(member.page), maxRedirects: 0 }
-
-      );
-
-      expect([403, 404]).toContain(response.status());
-
-    } finally {
-
-      await member.context.close();
-
-    }
-
-  });
-
 });

@@ -56,13 +56,13 @@
 
                 <p>
                     <strong>Start:</strong>
-                    {{ event.start_at|date:"g:i A" }}
+                    {{ event.start_at|date:"g:i A T" }}
                 </p>
 
                 <p>
                     <strong>End:</strong>
                     {{ event.end_at|date:"l, F j, Y" }}
-                    at {{ event.end_at|date:"g:i A" }}
+                    at {{ event.end_at|date:"g:i A T" }}
                 </p>
 
                 {% if event.location %}

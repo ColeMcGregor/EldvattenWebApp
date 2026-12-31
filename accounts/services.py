@@ -1,6 +1,7 @@
 
 import unicodedata
 from datetime import timedelta
+from zoneinfo import ZoneInfo
 
 from django.contrib.auth.models import Group
 from django.contrib.auth.tokens import default_token_generator
@@ -20,7 +21,51 @@ from .models import (
     AccountStatus,
     PasswordResetThrottle,
     User,
+    get_time_zone_label,
+    get_time_zone_names,
 )
+
+
+class DisplayTimeZone(ZoneInfo):
+    """
+    A time zone whose template label is always readable.
+
+    Zones without a standard abbreviation report offsets such as
+    "+0330". These are shown as "UTC+3:30" by the "T" date format.
+    """
+
+    def tzname(self, dt):
+        name = super().tzname(dt)
+
+        if dt is None or not name or name[0] not in "+-":
+            return name
+
+        hours = int(name[1:3])
+        minutes = name[3:5]
+
+        if not hours and not minutes:
+            return "UTC"
+
+        label = f"UTC{name[0]}{hours}"
+
+        return f"{label}:{minutes}" if minutes else label
+
+
+def time_zone_middleware(get_response):
+    """Apply the signed-in user's time zone to the request."""
+
+    def middleware(request):
+        zone_name = getattr(request.user, "time_zone", None)
+
+        if zone_name not in get_time_zone_names():
+            zone_name = timezone.get_default_timezone_name()
+
+        with timezone.override(DisplayTimeZone(zone_name)):
+            request.time_zone_label = get_time_zone_label(zone_name)
+
+            return get_response(request)
+
+    return middleware
 
 
 ACCOUNT_STATUS_TRANSITIONS = {

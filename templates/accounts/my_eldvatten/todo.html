@@ -87,7 +87,7 @@
 
                                     <span>
                                         Due
-                                        {{ assignment.action.deadline|date:"M j, Y g:i A" }}
+                                        {{ assignment.action.deadline|date:"M j, Y g:i A T" }}
                                     </span>
 
                                 {% endif %}
@@ -142,7 +142,7 @@
 
                                     <span>
                                         Closes
-                                        {{ eligibility.vote.closes_at|date:"M j, Y g:i A" }}
+                                        {{ eligibility.vote.closes_at|date:"M j, Y g:i A T" }}
                                     </span>
 
                                 </div>

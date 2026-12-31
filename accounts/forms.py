@@ -12,20 +12,46 @@ from django.contrib.auth.forms import (
 from django.contrib.auth.models import Group
 from django.core.files.uploadedfile import UploadedFile
 
-from .models import AccountStatus, User
+from .models import AccountStatus, User, get_time_zone_choices
 from .services import (
     can_reset_password,
     get_allowed_account_statuses,
 )
 
 
-class RegistrationForm(UserCreationForm):
+class TimeZoneFormMixin:
+    """Optional time zone choice that keeps the current value if omitted."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        self.fields["time_zone"] = forms.ChoiceField(
+            label="Time Zone",
+            choices=get_time_zone_choices(),
+            initial=self.instance.time_zone,
+            required=False,
+            widget=forms.Select(
+                attrs={
+                    "class": "form-input",
+                }
+            ),
+        )
+
+    def clean_time_zone(self):
+        return (
+            self.cleaned_data.get("time_zone")
+            or self.instance.time_zone
+        )
+
+
+class RegistrationForm(TimeZoneFormMixin, UserCreationForm):
     class Meta:
         model = User
         fields = (
             "username",
             "display_name",
             "email",
+            "time_zone",
         )
         widgets = {
             "username": forms.TextInput(
@@ -89,7 +115,7 @@ class LoginForm(AuthenticationForm):
     )
 
 
-class AccountSettingsForm(forms.ModelForm):
+class AccountSettingsForm(TimeZoneFormMixin, forms.ModelForm):
     remove_profile_image = forms.BooleanField(
         required=False,
     )
@@ -100,6 +126,7 @@ class AccountSettingsForm(forms.ModelForm):
         fields = (
             "display_name",
             "eldvatten_name",
+            "time_zone",
             "profile_image",
         )
 

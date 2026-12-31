@@ -1,11 +1,83 @@
 
+from functools import cache
 from pathlib import Path
 from uuid import uuid4
+from zoneinfo import available_timezones
 
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
+from django.core.exceptions import ValidationError
 from django.core.files.storage import FileSystemStorage
 from django.db import models
+
+
+DEFAULT_TIME_ZONE = "America/New_York"
+
+COMMON_TIME_ZONES = (
+    ("America/New_York", "Eastern Time (New York)"),
+    ("America/Chicago", "Central Time (Chicago)"),
+    ("America/Denver", "Mountain Time (Denver)"),
+    ("America/Phoenix", "Arizona Time (Phoenix)"),
+    ("America/Los_Angeles", "Pacific Time (Los Angeles)"),
+    ("America/Anchorage", "Alaska Time (Anchorage)"),
+    ("Pacific/Honolulu", "Hawaii Time (Honolulu)"),
+)
+
+TIME_ZONE_REGIONS = (
+    "Africa",
+    "America",
+    "Antarctica",
+    "Arctic",
+    "Asia",
+    "Atlantic",
+    "Australia",
+    "Europe",
+    "Indian",
+    "Pacific",
+)
+
+
+@cache
+def get_time_zone_names():
+    return frozenset(
+        name
+        for name in available_timezones()
+        if name == "UTC" or name.split("/")[0] in TIME_ZONE_REGIONS
+    )
+
+
+def get_time_zone_label(name):
+    for zone, label in COMMON_TIME_ZONES:
+        if zone == name:
+            return label
+
+    return name.replace("_", " ").replace("/", " / ")
+
+
+@cache
+def get_time_zone_choices():
+    common_names = {name for name, _ in COMMON_TIME_ZONES}
+    choices = [("United States", list(COMMON_TIME_ZONES))]
+
+    for region in TIME_ZONE_REGIONS:
+        region_choices = [
+            (name, get_time_zone_label(name))
+            for name in sorted(get_time_zone_names())
+            if name.startswith(f"{region}/")
+            and name not in common_names
+        ]
+
+        if region_choices:
+            choices.append((region, region_choices))
+
+    choices.append(("Other", [("UTC", "UTC")]))
+
+    return choices
+
+
+def validate_time_zone(value):
+    if value not in get_time_zone_names():
+        raise ValidationError("Select a valid time zone.")
 
 
 class AccountStatus(models.TextChoices):
@@ -52,6 +124,12 @@ class User(AbstractUser):
         max_length=20,
         choices=AccountStatus.choices,
         default=AccountStatus.PENDING,
+    )
+
+    time_zone = models.CharField(
+        max_length=64,
+        default=DEFAULT_TIME_ZONE,
+        validators=[validate_time_zone],
     )
 
     push_prompt_seen = models.BooleanField(

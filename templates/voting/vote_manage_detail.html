@@ -78,10 +78,10 @@
         </dd>
 
         <dt>Scheduled Open</dt>
-        <dd>{{ vote.opens_at|default:"-" }}</dd>
+        <dd>{% if vote.opens_at %}{{ vote.opens_at }} {{ vote.opens_at|date:"T" }}{% else %}-{% endif %}</dd>
 
         <dt>Scheduled Close</dt>
-        <dd>{{ vote.closes_at|default:"-" }}</dd>
+        <dd>{% if vote.closes_at %}{{ vote.closes_at }} {{ vote.closes_at|date:"T" }}{% else %}-{% endif %}</dd>
 
         <dt>Actually Opened</dt>
         <dd>{{ vote.opened_at|default:"-" }}</dd>

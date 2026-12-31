@@ -149,7 +149,7 @@
                                     <span>
                                         Due
                                         <time datetime="{{ assignment.action.deadline|date:'c' }}">
-                                            {{ assignment.action.deadline|date:"M j, Y g:i A" }}
+                                            {{ assignment.action.deadline|date:"M j, Y g:i A T" }}
                                         </time>
                                     </span>
                                 {% else %}

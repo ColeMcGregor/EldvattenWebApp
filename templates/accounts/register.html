@@ -70,7 +70,22 @@
                 </div>
 
                 <div class="form-field">
+                    <label for="{{ form.time_zone.id_for_label }}">
+                        Time Zone
+                    </label>
+
+                    {{ form.time_zone }}
+
+                    {% if form.time_zone.errors %}
+                        <div class="field-errors">
+                            {{ form.time_zone.errors }}
+                        </div>
+                    {% endif %}
+                </div>
+
+                <div class="form-field">
                     <label for="{{ form.password1.id_for_label }}">
+
                         Password
                     </label>
 

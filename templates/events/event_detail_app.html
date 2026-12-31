@@ -141,11 +141,11 @@
                 <dl class="event-facts">
                     <div>
                         <dt>Starts</dt>
-                        <dd><time datetime="{{ event.start_at|date:'c' }}">{{ event.start_at|date:"l, M j, Y" }} at {{ event.start_at|date:"g:i A" }}</time></dd>
+                        <dd><time datetime="{{ event.start_at|date:'c' }}">{{ event.start_at|date:"l, M j, Y" }} at {{ event.start_at|date:"g:i A T" }}</time></dd>
                     </div>
                     <div>
                         <dt>Ends</dt>
-                        <dd><time datetime="{{ event.end_at|date:'c' }}">{{ event.end_at|date:"l, M j, Y" }} at {{ event.end_at|date:"g:i A" }}</time></dd>
+                        <dd><time datetime="{{ event.end_at|date:'c' }}">{{ event.end_at|date:"l, M j, Y" }} at {{ event.end_at|date:"g:i A T" }}</time></dd>
                     </div>
                     {% if event.location %}
                         <div><dt>Location</dt><dd>{{ event.location }}</dd></div>

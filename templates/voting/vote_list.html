@@ -86,7 +86,7 @@
                 {% if row.vote.closes_at %}
                     <p>
                         Closes:
-                        {{ row.vote.closes_at }}
+                        {{ row.vote.closes_at }} {{ row.vote.closes_at|date:"T" }}
                     </p>
                 {% endif %}
 

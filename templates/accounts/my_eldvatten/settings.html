@@ -84,6 +84,25 @@
 
                     <div class="settings-field">
 
+                        <label
+                            for="{{ account_settings_form.time_zone.id_for_label }}"
+                        >
+                            Time Zone
+                        </label>
+
+                        {{ account_settings_form.time_zone }}
+
+                        {{ account_settings_form.time_zone.errors }}
+
+                        <p>
+                            Dates and times across EldVatten are shown
+                            and entered in this time zone.
+                        </p>
+
+                    </div>
+
+                    <div class="settings-field">
+
                         <span class="settings-field-label">
                             Profile Picture
                         </span>

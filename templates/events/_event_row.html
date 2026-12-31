@@ -27,12 +27,12 @@
 
         <p class="event-list-item-time">
             <time datetime="{{ event.start_at|date:'c' }}">
-                {{ event.start_at|date:"l, M j, Y" }} at {{ event.start_at|date:"g:i A" }}
+                {{ event.start_at|date:"l, M j, Y" }} at {{ event.start_at|date:"g:i A" }}{% if event.start_at|date:"T" != event.end_at|date:"T" %} {{ event.start_at|date:"T" }}{% endif %}
             </time>
             {% if event.end_at|date:"Y-m-d" == event.start_at|date:"Y-m-d" %}
-                – {{ event.end_at|date:"g:i A" }}
+                – {{ event.end_at|date:"g:i A T" }}
             {% else %}
-                – <time datetime="{{ event.end_at|date:'c' }}">{{ event.end_at|date:"M j, Y" }} at {{ event.end_at|date:"g:i A" }}</time>
+                – <time datetime="{{ event.end_at|date:'c' }}">{{ event.end_at|date:"M j, Y" }} at {{ event.end_at|date:"g:i A T" }}</time>
             {% endif %}
         </p>
 

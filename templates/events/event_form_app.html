@@ -51,6 +51,7 @@
                         <label for="{{ form.end_at.id_for_label }}">End date and time</label>
                         {{ form.end_at }}
                         {{ form.end_at.errors }}
+                        <small>Times are in {{ request.time_zone_label }} ({% now "T" %}).</small>
                     </div>
                     <div class="event-form-field event-field-wide">
                         <label for="{{ form.location.id_for_label }}">Location</label>

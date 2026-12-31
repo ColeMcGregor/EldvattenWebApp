@@ -467,14 +467,21 @@ For a visible browser, add `--headed`, for example:
 npx playwright test --project=chromium --headed
 ```
 
-The Tavern acceptance suite is in `e2e/tavern-suite.spec.ts` and requires an explicit mutation flag:
+To run a single suite, pass its file:
 
 ```powershell
-$env:E2E_TAVERN_MUTATIONS = "1"
-npx playwright test e2e/tavern-suite.spec.ts --project=chromium --headed
+npx playwright test e2e/tavern-suite.spec.ts --project=chromium
 ```
 
-**Mutating browser tests must run only against a disposable development database.** The flag permits mutations; it does not make the connected database safe to modify. Some suites use Docker Compose to manage fixtures.
+| File | Covers |
+| --- | --- |
+| `e2e/audit-verification-suite.spec.ts` | Audit records produced across the app and Django admin |
+| `e2e/feedback-suite.spec.ts` | Bug reports, triage, and member follow-up |
+| `e2e/notifications-suite.spec.ts` | Notification feed, preferences, and push devices |
+| `e2e/tavern-suite.spec.ts` | Forum reading, posting, drafts, moderation, and access |
+| `e2e/helpers.ts` | Shared helpers for fixtures, cleanup, and form submission |
+
+**Browser tests change the development database.** The app must be running in Docker Compose with `DJANGO_DEBUG=True`; setup stops otherwise. Each test creates its own records, named with an `E2E-` prefix, and removes them afterwards. Audit history is kept, and the feedback suite clears bug report submission limits before each submission test.
 
 ### Reports and debugging
 

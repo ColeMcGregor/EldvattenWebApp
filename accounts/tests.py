@@ -1,6 +1,7 @@
 
 import re
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from datetime import timezone as dt_timezone
 from unittest.mock import patch
 
 from django.conf import settings
@@ -8,7 +9,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.core import mail
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.test import Client, RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -32,6 +33,7 @@ from accounts.services import (
     set_account_groups,
 )
 from audit.models import AuditLog
+from events.models import Event
 from accounts.directory import (
     DIRECTORY_SEARCH_MAX_LENGTH,
     DIRECTORY_SEARCH_MAX_TERMS,
@@ -2133,6 +2135,7 @@ class CommunityNameAccountSettingsTests(TestCase):
             (
                 "display_name",
                 "eldvatten_name",
+                "time_zone",
                 "profile_image",
                 "remove_profile_image",
             ),
@@ -2705,3 +2708,230 @@ class PasswordResetTests(TestCase):
                 response = self.request_reset()
 
         self.assertRedirects(response, self.done_url)
+
+
+class TimeZoneTests(TestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.organizer = User.objects.create_superuser(
+            username="zone_organizer",
+            password="test-password",
+            account_status=AccountStatus.MEMBER,
+            time_zone="America/Los_Angeles",
+        )
+        cls.reader = User.objects.create_user(
+            username="zone_reader",
+            password="test-password",
+            account_status=AccountStatus.MEMBER,
+        )
+
+    def registration_data(self, **extra):
+        return {
+            "username": "zone_applicant",
+            "display_name": "Zone Applicant",
+            "email": "zone.applicant@example.com",
+            "password1": "Violet!82Harbor#Falcon",
+            "password2": "Violet!82Harbor#Falcon",
+            **extra,
+        }
+
+    def create_event(self, start_at, hours=1):
+        return Event.objects.create(
+            title="Zone Event",
+            start_at=start_at,
+            end_at=start_at + timedelta(hours=hours),
+            organizer=self.organizer,
+            visibility=Event.Visibility.PUBLIC,
+        )
+
+    def view_as(self, zone, url, params=None):
+        User.objects.filter(pk=self.reader.pk).update(time_zone=zone)
+        self.client.force_login(self.reader)
+        return self.client.get(url, params or {})
+
+    def detail_url(self, event):
+        return reverse("events:event_detail", args=[event.pk])
+
+    def post_event(self, start, end):
+        data = {
+            "title": "Pacific Event",
+            "start_at": start,
+            "end_at": end,
+            "visibility": Event.Visibility.PUBLIC,
+        }
+        for prefix in ("invitation", "visibility"):
+            data.update({
+                f"{prefix}-TOTAL_FORMS": "0",
+                f"{prefix}-INITIAL_FORMS": "0",
+                f"{prefix}-MIN_NUM_FORMS": "0",
+                f"{prefix}-MAX_NUM_FORMS": "1000",
+            })
+        self.client.force_login(self.organizer)
+        return self.client.post(reverse("events:event_create"), data)
+
+    def test_new_accounts_default_to_eastern(self):
+        self.assertEqual(self.reader.time_zone, "America/New_York")
+
+        form = RegistrationForm(data=self.registration_data())
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.save().time_zone, "America/New_York")
+
+    def test_registration_saves_chosen_zone(self):
+        response = self.client.get(reverse("register"))
+        self.assertContains(response, 'name="time_zone"')
+        self.assertContains(
+            response,
+            '<option value="America/New_York" selected>',
+        )
+
+        form = RegistrationForm(
+            data=self.registration_data(time_zone="Europe/Berlin"),
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.save().time_zone, "Europe/Berlin")
+
+    def test_settings_update_and_preserve_zone(self):
+        self.client.force_login(self.reader)
+        url = reverse("my_eldvatten_account_update")
+
+        response = self.client.get(
+            reverse("my_eldvatten"),
+            {"section": "settings"},
+        )
+        self.assertContains(response, 'name="time_zone"')
+
+        self.client.post(url, {"time_zone": "Asia/Tokyo"})
+        self.reader.refresh_from_db()
+        self.assertEqual(self.reader.time_zone, "Asia/Tokyo")
+
+        self.client.post(url, {"display_name": "Reader"})
+        self.reader.refresh_from_db()
+        self.assertEqual(self.reader.time_zone, "Asia/Tokyo")
+
+    def test_invalid_zone_is_rejected(self):
+        form = AccountSettingsForm(
+            data={"time_zone": "Mars/Olympus"},
+            instance=self.reader,
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn("time_zone", form.errors)
+
+        self.reader.time_zone = "Mars/Olympus"
+        with self.assertRaises(ValidationError):
+            self.reader.full_clean()
+
+    def test_time_entered_in_one_zone_is_shown_in_another(self):
+        response = self.post_event("2099-01-15T17:00", "2099-01-15T18:00")
+        self.assertEqual(response.status_code, 302)
+
+        event = Event.objects.get(title="Pacific Event")
+        self.assertEqual(
+            event.start_at,
+            datetime(2099, 1, 16, 1, 0, tzinfo=dt_timezone.utc),
+        )
+        self.assertContains(self.client.get(response.url), "5:00 PM PST")
+
+        response = self.view_as("America/New_York", self.detail_url(event))
+        self.assertContains(response, "8:00 PM EST")
+
+    def test_labels_follow_zone_and_daylight_saving(self):
+        winter = self.create_event(
+            datetime(2099, 1, 15, 17, 0, tzinfo=dt_timezone.utc),
+        )
+        summer = self.create_event(
+            datetime(2099, 7, 15, 17, 0, tzinfo=dt_timezone.utc),
+        )
+        cases = (
+            ("America/Denver", "10:00 AM MST", "11:00 AM MDT"),
+            ("America/Phoenix", "10:00 AM MST", "10:00 AM MST"),
+            ("Europe/London", "5:00 PM GMT", "6:00 PM BST"),
+            ("Europe/Berlin", "6:00 PM CET", "7:00 PM CEST"),
+            ("Asia/Tokyo", "2:00 AM JST", "2:00 AM JST"),
+            ("Asia/Dubai", "9:00 PM UTC+4", "9:00 PM UTC+4"),
+            ("America/Sao_Paulo", "2:00 PM UTC-3", "2:00 PM UTC-3"),
+            ("UTC", "5:00 PM UTC", "5:00 PM UTC"),
+        )
+
+        for zone, winter_text, summer_text in cases:
+            with self.subTest(zone=zone):
+                self.assertContains(
+                    self.view_as(zone, self.detail_url(winter)),
+                    winter_text,
+                )
+                self.assertContains(
+                    self.view_as(zone, self.detail_url(summer)),
+                    summer_text,
+                )
+
+    def test_visitors_and_unknown_zones_use_eastern(self):
+        event = self.create_event(
+            datetime(2099, 1, 15, 17, 0, tzinfo=dt_timezone.utc),
+        )
+
+        self.assertContains(
+            self.client.get(self.detail_url(event)),
+            "12:00 PM EST",
+        )
+        self.assertContains(
+            self.view_as("Mars/Olympus", self.detail_url(event)),
+            "12:00 PM EST",
+        )
+
+    def test_zone_does_not_leak_between_requests(self):
+        self.view_as("Asia/Tokyo", reverse("events:event_list"))
+        self.assertEqual(
+            timezone.get_current_timezone_name(),
+            "America/New_York",
+        )
+
+    def test_form_shows_the_entry_zone(self):
+        self.client.force_login(self.organizer)
+        response = self.client.get(reverse("events:event_create"))
+        self.assertContains(
+            response,
+            "Times are in Pacific Time (Los Angeles)",
+        )
+
+    def test_calendar_uses_the_readers_date(self):
+        event = self.create_event(
+            datetime(2099, 1, 16, 2, 0, tzinfo=dt_timezone.utc),
+        )
+        params = {"view": "calendar", "year": 2099, "month": 1}
+
+        for zone, expected in (
+            ("America/Los_Angeles", date(2099, 1, 15)),
+            ("Europe/Berlin", date(2099, 1, 16)),
+        ):
+            with self.subTest(zone=zone):
+                response = self.view_as(
+                    zone,
+                    reverse("events:event_list"),
+                    params,
+                )
+                days = [
+                    day.date
+                    for week in response.context["calendar_weeks"]
+                    for day in week
+                    if event in day.events
+                ]
+                self.assertEqual(days, [expected])
+
+    def test_event_spanning_clock_change_labels_both_ends(self):
+        # Clocks move forward at 2:00 AM on March 8, 2099.
+        self.create_event(
+            datetime(2099, 3, 8, 6, 0, tzinfo=dt_timezone.utc),
+            hours=3,
+        )
+        response = self.view_as(
+            "America/New_York",
+            reverse("events:event_list"),
+        )
+        self.assertContains(response, "1:00 AM EST")
+        self.assertContains(response, "5:00 AM EDT")
+
+    def test_skipped_daylight_saving_time_is_rejected(self):
+        response = self.post_event("2099-03-08T02:30", "2099-03-08T04:00")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("start_at", response.context["form"].errors)
+        self.assertFalse(Event.objects.exists())

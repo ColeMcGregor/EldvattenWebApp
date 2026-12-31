@@ -1,583 +1,394 @@
-import { execFileSync } from 'node:child_process';
+import type { Page } from '@playwright/test';
 import {
-  test,
-  expect,
-  type Browser,
-  type Page,
-} from '@playwright/test';
+  test, expect, MEMBER, OTHER_MEMBER, ANONYMOUS,
+  button, django, expectLoginRedirect, postForm, postJson, statusOf, submit, uniquePrefix,
+} from './helpers';
 
-const MEMBER_STATE = 'playwright/.auth/testuser01.json';
-const OTHER_STATE = 'playwright/.auth/testuser02.json';
-const NOTIFICATIONS_URL = '/notifications/';
 const FEED_URL = '/accounts/my-eldvatten/?section=notifications';
-const SETTINGS_URL = '/notifications/settings/';
-const RUN = `PW Notifications ${Date.now()}`;
+const SETTINGS_URL = '/accounts/my-eldvatten/?section=settings';
+const UNREAD = /(^|\s)unread(\s|$)/;
+
+const run = uniquePrefix('Notifications');
+const devicePrefix = `https://example.invalid/${run}/`;
 
 type Fixture = {
-  unread: number;
-  read: number;
+  event: number;
+  action: number;
   message: number;
-  noTarget: number;
+  notice: number;
   other: number;
-  baseline: { id: number; is_read: boolean; read_at: string | null }[];
+  existingUnread: number[];
+  messagePush: boolean;
   pushPromptSeen: boolean;
 };
 
 let fixture: Fixture;
 
-// These tests alter a disposable development database. Never run against production.
-function requireDisposableDatabase(): void {
-  if (process.env.E2E_NOTIFICATIONS_MUTATIONS !== '1') {
-    throw new Error(
-      'Set E2E_NOTIFICATIONS_MUTATIONS=1 only for a disposable DEBUG=True database.',
-    );
-  }
+const title = (name: string) => `${run} ${name}`;
+const item = (page: Page, name: string) => page.locator('.notification-item', { hasText: title(name) });
+const filter = (page: Page, name: string) =>
+  page.locator('.notification-filter-link').filter({ hasText: new RegExp(`^\\s*${name}\\s*$`) });
+
+async function unreadCount(page: Page): Promise<number> {
+  const text = await page.locator('.notification-unread-count').innerText();
+  const match = text.match(/(\d+)\s+unread/);
+  if (!match) throw new Error(`Unexpected unread count: ${text}`);
+  return Number(match[1]);
 }
 
-function django(script: string): string {
-  requireDisposableDatabase();
-  return execFileSync('docker', [
-    'compose', 'exec', '-T', 'web', 'python', 'manage.py', 'shell', '-c',
-    `from django.conf import settings\nif not settings.DEBUG: raise RuntimeError('Notifications E2E requires DEBUG=True')\n${script}`,
-  ], { encoding: 'utf8', timeout: 30_000 }).trim();
+function device(name: string) {
+  return {
+    endpoint: `${devicePrefix}${name}`,
+    keys: { p256dh: 'isolated-public-key', auth: 'isolated-auth-key' },
+    device_name: 'Playwright test device',
+  };
 }
 
-function djangoJson<T>(script: string): T {
-  const output = django(script);
-  const line = output.split(/\r?\n/).find((part) => part.startsWith('E2E_JSON:'));
-  if (!line) throw new Error(`Missing fixture output: ${output}`);
-  return JSON.parse(line.slice('E2E_JSON:'.length)) as T;
+async function registerServiceWorker(page: Page): Promise<string> {
+  await page.context().grantPermissions(['notifications']);
+  await page.goto(SETTINGS_URL);
+  return page.evaluate(async () => {
+    await navigator.serviceWorker.register('/service-worker.js', { scope: '/' });
+    return (await navigator.serviceWorker.ready).scope;
+  });
 }
 
-function notification(title: string) {
-  return `${RUN} ${title}`;
-}
+test.describe('Notifications access', () => {
+  test.use({ storageState: ANONYMOUS });
 
-async function useMember(browser: Browser, state = MEMBER_STATE): Promise<{
-  context: BrowserContext;
-  page: Page;
-}> {
-  const context = await browser.newContext({ storageState: state });
-  return { context, page: await context.newPage() };
-}
+  test('Anonymous visitors must sign in', async ({ page }) => {
+    for (const url of ['/notifications/', FEED_URL, SETTINGS_URL, '/notifications/push/public-key/']) {
+      await expectLoginRedirect(page, url);
+    }
+    await page.goto('/accounts/login/');
+    const response = await postForm(page, '/notifications/push/status/');
+    expect(response.status()).toBe(302);
+    expect(response.headers().location).toContain('/accounts/login/');
+  });
+});
 
-// Browser fetch rather than Playwright APIRequestContext: includes same-origin CSRF cookie.
-async function postJson(page: Page, url: string, data: unknown) {
-  return page.evaluate(async ({ url, data }) => {
-    const csrfCookie = document.cookie.split(';').map((v) => v.trim())
-      .find((v) => v.startsWith('csrftoken='));
-    const csrfToken = csrfCookie ? decodeURIComponent(csrfCookie.slice(10)) : '';
-    const response = await fetch(url, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRFToken': csrfToken,
-      },
-      body: JSON.stringify(data),
-    });
-    const contentType = response.headers.get('content-type') || '';
-    const body = contentType.includes('application/json')
-      ? await response.json()
-      : await response.text();
+test.describe('Notifications', () => {
+  // Playwright's WebKit hangs when a page registers a service worker.
+  test.use({ storageState: MEMBER, serviceWorkers: 'block' });
 
-    return { status: response.status, body };
-  }, { url, data });
-}
+  test.beforeAll(async () => {
+    fixture = await django<Fixture>(`
+from accounts.models import User
+from notifications.models import Notification, NotificationPreference
 
-async function postBrowser(page: Page, url: string): Promise<{ status: number; location: string | null }> {
-  return page.evaluate(async (url) => {
-    const token = document.cookie.split(';').map((value) => value.trim())
-      .find((value) => value.startsWith('csrftoken='));
-    const response = await fetch(url, {
-      method: 'POST',
-      credentials: 'same-origin',
-      redirect: 'manual',
-      headers: { 'X-CSRFToken': token ? decodeURIComponent(token.slice(10)) : '' },
-    });
-    return { status: response.status, location: response.headers.get('Location') };
-  }, url);
-}
-
-function notificationFeedArticle(page: Page, title: string) {
-  return page.locator('.notification-item').filter({ hasText: title });
-}
-
-async function resetFixtures(): Promise<void> {
-  const baseline = JSON.stringify(fixture.baseline);
-  django(`import json
-from datetime import datetime
-from notifications.models import Notification
-baseline = json.loads(${JSON.stringify(baseline)})
-for record in baseline:
-    read_at = datetime.fromisoformat(record['read_at']) if record['read_at'] else None
-    Notification.objects.filter(pk=record['id']).update(is_read=record['is_read'], read_at=read_at)
-Notification.objects.filter(pk__in=${JSON.stringify([fixture.unread, fixture.read, fixture.message, fixture.noTarget, fixture.other])}).update(is_read=False, read_at=None)
-Notification.objects.filter(pk=${fixture.read}).update(is_read=True)`);
-}
-
-test.describe('Notifications — authenticated UI and Web Push acceptance', () => {
-  test.describe.configure({ mode: 'serial' });
-  test.use({ storageState: MEMBER_STATE, serviceWorkers: 'allow' });
-
-  test.beforeAll(() => {
-    fixture = djangoJson<Fixture>(`
-import json
-from django.contrib.auth import get_user_model
-from notifications.models import Notification
-User = get_user_model()
 member = User.objects.get(username='testuser01')
 other = User.objects.get(username='testuser02')
-run = ${JSON.stringify(RUN)}
-baseline = [dict(id=n.pk, is_read=n.is_read, read_at=n.read_at.isoformat() if n.read_at else None) for n in Notification.objects.filter(user=member)]
-entries = {
-    'unread': Notification.objects.create(user=member, notification_type='EVENT', title=run + ' Event', message='An upcoming gathering', target_url='/events/'),
-    'read': Notification.objects.create(user=member, notification_type='ACTION', title=run + ' Action', message='Already reviewed', is_read=True),
-    'message': Notification.objects.create(user=member, notification_type='MESSAGE', title=run + ' Message', message='A new message', target_url='/messages/'),
-    'noTarget': Notification.objects.create(user=member, notification_type='SYSTEM', title=run + ' Notice', message='No destination'),
-    'other': Notification.objects.create(user=other, notification_type='SYSTEM', title=run + ' Other Private', message='Must stay private'),
+preference, _ = NotificationPreference.objects.get_or_create(user=member)
+existing = list(Notification.objects.filter(user=member, is_read=False).values_list('pk', flat=True))
+
+def create(name, kind, user=member, **extra):
+    return Notification.objects.create(
+        user=user, notification_type=kind, title=f'{args} {name}', message='Test notification', **extra).pk
+
+result = {
+    'event': create('Gathering', 'EVENT', target_url='/events/'),
+    'action': create('Chore', 'ACTION', is_read=True),
+    'message': create('Letter', 'MESSAGE', target_url='/messages/'),
+    'notice': create('Notice', 'SYSTEM'),
+    'other': create('Private', 'SYSTEM', user=other),
+    'existingUnread': existing,
+    'messagePush': preference.message_push,
+    'pushPromptSeen': member.push_prompt_seen,
 }
-print('E2E_JSON:' + json.dumps({**{key: value.pk for key, value in entries.items()}, 'baseline': baseline, 'pushPromptSeen': member.push_prompt_seen}))`);
+`, run);
   });
 
-  test.beforeEach(async () => {
-    await resetFixtures();
-  });
-
-  test.afterAll(() => {
+  test.afterAll(async () => {
     if (!fixture) return;
-    django(`import json\nfrom datetime import datetime\nfrom notifications.models import Notification, PushSubscription\nNotification.objects.filter(pk__in=${JSON.stringify([fixture.unread, fixture.read, fixture.message, fixture.noTarget, fixture.other])}).delete()\nPushSubscription.objects.filter(user__username='testuser01', endpoint__startswith=${JSON.stringify(`https://example.invalid/${RUN}`)}).delete()\nfrom django.contrib.auth import get_user_model\nget_user_model().objects.filter(username='testuser01').update(push_prompt_seen=${fixture.pushPromptSeen ? 'True' : 'False'})\nbaseline = json.loads(${JSON.stringify(JSON.stringify(fixture.baseline))})\nfor record in baseline:\n    read_at = datetime.fromisoformat(record['read_at']) if record['read_at'] else None\n    Notification.objects.filter(pk=record['id']).update(is_read=record['is_read'], read_at=read_at)`);
+    await django(`
+from accounts.models import User
+from notifications.models import Notification, NotificationPreference, PushSubscription
+
+Notification.objects.filter(title__startswith=args['run']).delete()
+Notification.objects.filter(pk__in=args['existingUnread']).update(is_read=False, read_at=None)
+PushSubscription.objects.filter(endpoint__startswith=args['devicePrefix']).delete()
+NotificationPreference.objects.filter(user__username='testuser01').update(message_push=args['messagePush'])
+User.objects.filter(username='testuser01').update(push_prompt_seen=args['pushPromptSeen'])
+`, { ...fixture, run, devicePrefix });
   });
 
-  test('legacy Notifications URL redirects to the integrated My EldVatten feed', async ({ page }) => {
-    await page.goto(NOTIFICATIONS_URL);
-    await expect(page).toHaveURL(/\/accounts\/my-eldvatten\/\?section=notifications/);
-    await expect(page.getByRole('heading', { name: 'Notifications', exact: true })).toBeVisible();
-    await expect(notificationFeedArticle(page, notification('Event'))).toBeVisible();
-    await expect(notificationFeedArticle(page, notification('Action'))).toBeVisible();
-    await expect(page.locator('.notification-feed')).not.toContainText(notification('Other Private'));
-    const countText = await page.locator('.notification-unread-count').innerText();
-    expect(Number(countText.match(/(\d+)\s+unread/)?.[1])).toBeGreaterThanOrEqual(3);
-  });
-
-  test('anonymous visitors are redirected to login for notification surfaces', async ({ browser }) => {
-    const context = await browser.newContext({
-      storageState: { cookies: [], origins: [] },
-      serviceWorkers: 'block',
+  test.describe('Feed', () => {
+    test.beforeEach(async () => {
+      await django(`
+from notifications.models import Notification
+Notification.objects.filter(title__startswith=args['run']).update(is_read=False, read_at=None)
+Notification.objects.filter(pk=args['action']).update(is_read=True)
+`, { run, action: fixture.action });
     });
-    try {
-      expect(await context.cookies()).toHaveLength(0);
-      for (const url of [NOTIFICATIONS_URL, SETTINGS_URL, FEED_URL]) {
-        const response = await context.request.get(url, {
-          maxRedirects: 0,
-        });
-        expect(response.status(), `Anonymous GET ${url}`).toBe(302);
-        expect(response.headers().location, `Anonymous GET ${url}`)
-          .toContain('/accounts/login/');
-      }
-    } finally {
-      await context.close();
-    }
-  });
 
-  test('another member cannot see or modify owned notification', async ({ browser }) => {
-    const { context, page } = await useMember(browser, OTHER_STATE);
-    try {
+    test('Feed lists only the member\'s own notifications', async ({ page }) => {
+      await page.goto('/notifications/');
+      await expect(page).toHaveURL(FEED_URL);
+      await expect(page.getByRole('heading', { name: 'Notifications', exact: true })).toBeVisible();
+
+      await expect(item(page, 'Gathering')).toHaveClass(UNREAD);
+      await expect(item(page, 'Gathering').locator('.notification-item-meta')).toContainText('Event');
+      await expect(item(page, 'Letter').locator('.notification-item-meta')).toContainText('Message');
+      await expect(item(page, 'Chore')).not.toHaveClass(UNREAD);
+      await expect(item(page, 'Private')).toHaveCount(0);
+      expect(await unreadCount(page)).toBe(await page.locator('.notification-item.unread').count());
+    });
+
+    test('State and type filters narrow the feed', async ({ page }) => {
       await page.goto(FEED_URL);
-      await expect(page.locator('.notification-feed')).toContainText(notification('Other Private'));
-      await expect(page.locator('body')).not.toContainText(notification('Event'));
-      const opened = await page.request.get(
-        `/notifications/${fixture.unread}/open/`,
-        { maxRedirects: 0 },
-      );
-      expect(opened.status()).toBe(404);
+      await filter(page, 'Unread').click();
+      await expect(filter(page, 'Unread')).toHaveClass(/active/);
+      await expect(item(page, 'Gathering')).toBeVisible();
+      await expect(item(page, 'Chore')).toHaveCount(0);
 
-      // Use the real browser's CSRF cookie to reach Django's ownership check,
-      // rather than accidentally testing the CSRF middleware.
-      for (const suffix of ['read', 'unread']) {
-        const result = await postBrowser(page, `/notifications/${fixture.unread}/${suffix}/`);
-        expect(result.status, `Unauthorized ${suffix}`).toBe(404);
-      }
-    } finally {
-      await context.close();
-    }
-  });
+      await filter(page, 'Message').click();
+      await expect(filter(page, 'Message')).toHaveClass(/active/);
+      await expect(page).toHaveURL(/state=unread&type=MESSAGE/);
+      await expect(item(page, 'Letter')).toBeVisible();
+      await expect(item(page, 'Gathering')).toHaveCount(0);
 
-  test('opening a notification from the feed marks it read', async ({ page }) => {
-    await page.goto(FEED_URL);
-    const item = notificationFeedArticle(page, notification('Event'));
-    await expect(item).toHaveClass(/\bunread\b/);
-    await item.locator('a.notification-item-open').click();
-    await expect(page).toHaveURL(/\/events\//);
-    await page.goto(FEED_URL);
-    await expect(notificationFeedArticle(page, notification('Event'))).not.toHaveClass(/\bunread\b/);
-  });
+      await page.goto(FEED_URL);
+      await filter(page, 'Read').click();
+      await expect(filter(page, 'Read')).toHaveClass(/active/);
+      await expect(item(page, 'Chore')).toBeVisible();
+      await expect(item(page, 'Gathering')).toHaveCount(0);
+    });
 
-  test('marking a notification unread restores unread styling', async ({ page }) => {
-    await page.goto(FEED_URL);
-    await notificationFeedArticle(page, notification('Action'))
-      .getByRole('button', { name: 'Mark Unread' }).click();
-    await expect(notificationFeedArticle(page, notification('Action'))).toHaveClass(/\bunread\b/);
-  });
+    test('Opening a notification goes to its destination and marks it read', async ({ page }) => {
+      await page.goto(FEED_URL);
+      const before = await unreadCount(page);
+      await item(page, 'Gathering').locator('a.notification-item-open').click();
+      await expect(page).toHaveURL(/\/events\//);
 
-  test('read-state changes do not occur through GET', async ({ page }) => {
-    await page.goto(FEED_URL);
-    for (const url of [
-      `/notifications/${fixture.unread}/read/`,
-      `/notifications/${fixture.read}/unread/`,
-      '/notifications/read-all/',
-    ]) {
-      const response = await page.request.get(url, { maxRedirects: 0 });
-      expect(response.status()).toBe(302);
-    }
-    await page.reload();
-    await expect(notificationFeedArticle(page, notification('Event'))).toHaveClass(/\bunread\b/);
-    await expect(notificationFeedArticle(page, notification('Action'))).not.toHaveClass(/\bunread\b/);
-  });
+      await page.goto(FEED_URL);
+      await expect(item(page, 'Gathering')).not.toHaveClass(UNREAD);
+      expect(await unreadCount(page)).toBe(before - 1);
+    });
 
-  test('mark all read preserves another member’s notifications', async ({ page, browser }) => {
-    await page.goto(FEED_URL);
-    await page.getByRole('button', { name: 'Mark All Read' }).click();
-    await expect(page.locator('.notification-unread-count')).toContainText('0 unread');
-    const { context, page: other } = await useMember(browser, OTHER_STATE);
-    try {
+    test('A notification without a destination returns to the same filtered feed', async ({ page }) => {
+      const filtered = `${FEED_URL}&state=all&type=SYSTEM`;
+      await page.goto(filtered);
+      await expect(item(page, 'Notice')).toHaveClass(UNREAD);
+      await item(page, 'Notice').locator('a.notification-item-open').click();
+      await expect(item(page, 'Notice')).not.toHaveClass(UNREAD);
+      await expect(page).toHaveURL(filtered);
+    });
+
+    test('An external return address is ignored', async ({ page }) => {
+      const next = encodeURIComponent('https://example.invalid/phishing');
+      await page.goto(`/notifications/${fixture.notice}/open/?next=${next}`);
+      await expect(page).toHaveURL(FEED_URL);
+      await expect(item(page, 'Notice')).not.toHaveClass(UNREAD);
+    });
+
+    test('Mark Unread restores the unread state and keeps the filters', async ({ page }) => {
+      await page.goto(FEED_URL);
+      await submit(button(item(page, 'Chore'), 'Mark Unread'));
+      await expect(item(page, 'Chore')).toHaveClass(UNREAD);
+
+      await page.goto(`/notifications/${fixture.action}/open/`);
+      const filtered = `${FEED_URL}&state=read&type=ACTION`;
+      await page.goto(filtered);
+      await submit(button(item(page, 'Chore'), 'Mark Unread'));
+      await expect(page).toHaveURL(filtered);
+      await expect(item(page, 'Chore')).toHaveCount(0);
+    });
+
+    test('Mark All Read affects only the current member', async ({ page, openAs }) => {
+      const filtered = `${FEED_URL}&state=all&type=EVENT`;
+      await page.goto(filtered);
+      await submit(button(page, 'Mark All Read'));
+      await expect(page).toHaveURL(filtered);
+      expect(await unreadCount(page)).toBe(0);
+      await expect(button(page, 'Mark All Read')).toHaveCount(0);
+
+      const other = await openAs(OTHER_MEMBER);
       await other.goto(FEED_URL);
-      await expect(notificationFeedArticle(other, notification('Other Private'))).toHaveClass(/\bunread\b/);
-    } finally {
-      await context.close();
-    }
+      await expect(item(other, 'Private')).toHaveClass(UNREAD);
+    });
+
+    test('Another member cannot open or change a notification', async ({ page, openAs }) => {
+      const other = await openAs(OTHER_MEMBER);
+      await other.goto(FEED_URL);
+      await expect(item(other, 'Private')).toBeVisible();
+      await expect(item(other, 'Gathering')).toHaveCount(0);
+
+      expect(await statusOf(other, `/notifications/${fixture.event}/open/`)).toBe(404);
+      expect((await postForm(other, `/notifications/${fixture.event}/read/`)).status()).toBe(404);
+      expect((await postForm(other, `/notifications/${fixture.action}/unread/`)).status()).toBe(404);
+
+      await page.goto(FEED_URL);
+      await expect(item(page, 'Gathering')).toHaveClass(UNREAD);
+      await expect(item(page, 'Chore')).not.toHaveClass(UNREAD);
+    });
+
+    test('Read state cannot be changed with a GET request', async ({ page }) => {
+      for (const url of [
+        `/notifications/${fixture.event}/read/`,
+        `/notifications/${fixture.action}/unread/`,
+        '/notifications/read-all/',
+      ]) {
+        expect(await statusOf(page, url), url).toBe(302);
+      }
+      await page.goto(FEED_URL);
+      await expect(item(page, 'Gathering')).toHaveClass(UNREAD);
+      await expect(item(page, 'Chore')).not.toHaveClass(UNREAD);
+    });
   });
 
-  test('opening linked notification follows its destination and persists read state', async ({ page }) => {
-    await page.goto(FEED_URL);
-    await notificationFeedArticle(page, notification('Event')).locator('a.notification-item-open').click();
-    await expect(page).toHaveURL(/\/events\//);
-    await page.goto(FEED_URL);
-    await expect(notificationFeedArticle(page, notification('Event'))).not.toHaveClass(/\bunread\b/);
-  });
-
-  test('open notification rejects an external return URL', async ({ page }) => {
-    await page.goto(FEED_URL);
-    await page.goto(`/notifications/${fixture.noTarget}/open/?next=${encodeURIComponent('https://example.invalid/phishing')}`);
-    await expect(page).toHaveURL(/\/accounts\/my-eldvatten\/\?section=notifications/);
-    await expect(notificationFeedArticle(page, notification('Notice'))).not.toHaveClass(/\bunread\b/);
-  });
-
-  test('notification without a target remains accessible within My EldVatten', async ({ page }) => {
-    await page.goto(FEED_URL);
-    const item = notificationFeedArticle(page, notification('Notice'));
-    await expect(item).toBeVisible();
-    await item.locator('a.notification-item-open').click();
-    await expect(page).toHaveURL(/\/accounts\/my-eldvatten\/\?section=notifications/);
-    await expect(notificationFeedArticle(page, notification('Notice'))).not.toHaveClass(/\bunread\b/);
-  });
-
-  test('My EldVatten feed shows notification types, counts and current member data', async ({ page }) => {
-    await page.goto(FEED_URL);
-    await expect(page.getByRole('heading', { name: 'Notifications', exact: true })).toBeVisible();
-    await expect(notificationFeedArticle(page, notification('Event'))).toBeVisible();
-    await expect(notificationFeedArticle(page, notification('Message'))).toBeVisible();
-    await expect(page.locator('.notification-feed')).not.toContainText(notification('Other Private'));
-    const count = Number((await page.locator('.notification-unread-count').innerText()).match(/(\d+)\s+unread/)?.[1]);
-    expect(count).toBeGreaterThanOrEqual(3);
-  });
-
-  test('My EldVatten unread and read filters separate states', async ({ page }) => {
-    await page.goto(`${FEED_URL}&state=unread`);
-    await expect(notificationFeedArticle(page, notification('Event'))).toBeVisible();
-    await expect(notificationFeedArticle(page, notification('Action'))).toHaveCount(0);
-    await page.goto(`${FEED_URL}&state=read`);
-    await expect(notificationFeedArticle(page, notification('Action'))).toBeVisible();
-    await expect(notificationFeedArticle(page, notification('Event'))).toHaveCount(0);
-  });
-
-  test('My EldVatten type filters show matching notifications only', async ({ page }) => {
-    await page.goto(`${FEED_URL}&type=MESSAGE`);
-    await expect(notificationFeedArticle(page, notification('Message'))).toBeVisible();
-    await expect(notificationFeedArticle(page, notification('Event'))).toHaveCount(0);
-    await expect(page.locator('.notification-filter-link.active').filter({ hasText: 'Message' })).toHaveCount(1);
-  });
-
-  test('My EldVatten link opens destination and returns with read state', async ({ page }) => {
-    await page.goto(FEED_URL);
-    await notificationFeedArticle(page, notification('Event')).locator('a.notification-item-open').click();
-    await expect(page).toHaveURL(/\/events\//);
-    await page.goto(FEED_URL);
-    await expect(notificationFeedArticle(page, notification('Event'))).not.toHaveClass(/\bunread\b/);
-  });
-
-  test('My EldVatten mark unread and mark all read preserve filter navigation', async ({ page }) => {
-    await page.goto(`${FEED_URL}&state=read&type=ACTION`);
-    await notificationFeedArticle(page, notification('Action')).getByRole('button', { name: 'Mark Unread' }).click();
-    await expect(page).toHaveURL(/state=read/);
-    await expect(notificationFeedArticle(page, notification('Action'))).toHaveCount(0);
-    await page.goto(FEED_URL);
-    await page.getByRole('button', { name: 'Mark All Read' }).click();
-    await expect(page.locator('.notification-unread-count')).toContainText('0 unread');
-  });
-
-  test('notification preferences save and reload with category-specific choices', async ({ page }) => {
-    await page.goto(SETTINGS_URL);
-    await expect(page.getByRole('heading', {
-      name: 'Notification Settings', exact: true,
-    })).toBeVisible();
-    const setting = page.locator('#id_message_push');
-    await expect(setting).toBeVisible();
-    const before = await setting.isChecked();
-    try {
-      await setting.setChecked(!before);
-      await page.getByRole('button', { name: 'Save notification settings' }).click();
-      await expect(page).toHaveURL(/\/notifications\/settings\//);
-      await expect(page.locator('#id_message_push')).toBeChecked({ checked: !before });
-    } finally {
-      // Restore the preference even if an assertion above fails.
+  test.describe('Settings', () => {
+    test('A category preference is saved without changing the others', async ({ page }) => {
       await page.goto(SETTINGS_URL);
-      await page.locator('#id_message_push').setChecked(before);
-      await page.getByRole('button', { name: 'Save notification settings' }).click();
-    }
+      const messages = page.locator('#id_message_push');
+      const events = page.locator('#id_event_push');
+      const before = await messages.isChecked();
+      const eventsBefore = await events.isChecked();
+
+      await messages.setChecked(!before);
+      await submit(button(page, 'Save Notifications'));
+      await expect(page).toHaveURL(SETTINGS_URL);
+      await expect(page.locator('.settings-messages')).toContainText('Notification settings saved.');
+      await expect(messages).toBeChecked({ checked: !before });
+      await expect(events).toBeChecked({ checked: eventsBefore });
+
+      expect(await statusOf(page, '/notifications/settings/update/')).toBe(405);
+    });
   });
 
-  test('preference update endpoint requires POST', async ({ page }) => {
-    await page.goto(SETTINGS_URL);
-    const response = await page.request.get('/notifications/settings/update/');
-    expect(response.status()).toBe(405);
+  test.describe('Push devices', () => {
+    test.beforeEach(async ({ page }) => {
+      await page.goto(FEED_URL);
+    });
+
+    test('The public key endpoint responds and invalid requests are rejected', async ({ page }) => {
+      const key = await page.request.get('/notifications/push/public-key/');
+      expect(key.status()).toBe(200);
+      expect(await key.json()).toHaveProperty('public_key');
+
+      const invalid: [string, object][] = [
+        ['subscribe', { endpoint: '' }],
+        ['pause', { endpoint: 'abc', hours: 25 }],
+        ['enabled', { endpoint: 'abc', enabled: 'yes' }],
+        ['active', { endpoint: 'abc', active: 'yes' }],
+      ];
+      for (const [action, data] of invalid) {
+        expect((await postJson(page, `/notifications/push/${action}/`, data)).status, action).toBe(400);
+      }
+    });
+
+    test('A device can be registered, disabled, re-enabled, and paused', async ({ page }) => {
+      const subscription = device('lifecycle');
+      const { endpoint } = subscription;
+      const call = (action: string, data: object = {}) =>
+        postJson(page, `/notifications/push/${action}/`, { endpoint, ...data });
+
+      expect((await call('subscribe', subscription)).body).toMatchObject({ success: true, created: true });
+      expect((await call('subscribe', subscription)).body).toMatchObject({ success: true, created: false });
+      expect((await call('status')).body).toMatchObject({ registered: true, enabled: true, active: true });
+
+      expect((await call('active', { active: false })).body).toMatchObject({ active: false });
+      expect((await call('active', { active: true })).body).toMatchObject({ active: true });
+
+      expect((await call('enabled', { enabled: false })).body).toMatchObject({ enabled: false, active: false });
+      expect((await call('active', { active: true })).status).toBe(409);
+      expect((await call('enabled', { enabled: true })).body).toMatchObject({ enabled: true, active: true });
+
+      expect((await call('pause', { hours: 2 })).body.success).toBe(true);
+      expect((await call('status')).body.paused).toBe(true);
+      expect((await call('pause/reset')).body.success).toBe(true);
+      expect((await call('status')).body.paused).toBe(false);
+    });
+
+    test('Another member cannot see or change a device', async ({ page, openAs }) => {
+      const subscription = device('isolation');
+      const { endpoint } = subscription;
+      expect((await postJson(page, '/notifications/push/subscribe/', subscription)).status).toBe(200);
+
+      const other = await openAs(OTHER_MEMBER);
+      await other.goto(FEED_URL);
+      expect((await postJson(other, '/notifications/push/status/', { endpoint })).body.registered).toBe(false);
+      expect((await postJson(other, '/notifications/push/enabled/', { endpoint, enabled: false })).status).toBe(404);
+      expect((await postJson(page, '/notifications/push/status/', { endpoint })).body.enabled).toBe(true);
+    });
   });
 
-  test('settings page explains browser notification state without a subscription', async ({ browser }) => {
-    const { context, page } = await useMember(browser);
-    try {
+  test.describe('Service worker', () => {
+    test.use({ serviceWorkers: 'allow' });
+    test.skip(({ browserName }) => browserName !== 'chromium',
+      'Playwright supports push subscriptions and service worker inspection only in Chromium.');
+
+    test('A device without a subscription is offered push notifications', async ({ page }) => {
+      // Headless Chromium always reports notifications as denied.
+      await page.addInitScript(() => {
+        Object.defineProperty(Notification, 'permission', { get: () => 'default' });
+      });
       await page.goto(SETTINGS_URL);
-      await expect(page.locator('#device-push-status'))
-        .not.toContainText('Checking notification status...');
-      await expect(page.locator('#device-push-status'))
-        .toContainText('not enabled on this device');
+      await expect(page.locator('#device-push-status')).toContainText('not enabled on this device');
       await expect(page.locator('#enable-device-push-button')).toBeVisible();
       await expect(page.locator('#disable-device-push-button')).toBeHidden();
-    } finally {
-      await context.close();
-    }
-  });
-
-  test('push public key is available to authenticated browser', async ({ page }) => {
-    await page.goto(SETTINGS_URL);
-    const response = await page.request.get('/notifications/push/public-key/');
-    expect(response.status()).toBe(200);
-    const json = await response.json();
-    expect(json).toHaveProperty('public_key');
-  });
-
-  test('push subscription HTTP endpoints reject invalid payloads', async ({ page }) => {
-    await page.goto(SETTINGS_URL);
-    const invalid = await postJson(page, '/notifications/push/subscribe/', { endpoint: '' });
-    expect(invalid.status).toBe(400);
-    const pause = await postJson(page, '/notifications/push/pause/', { endpoint: 'abc', hours: 25 });
-    expect(pause.status).toBe(400);
-    const enabled = await postJson(page, '/notifications/push/enabled/', { endpoint: 'abc', enabled: 'yes' });
-    expect(enabled.status).toBe(400);
-    const active = await postJson(page, '/notifications/push/active/', { endpoint: 'abc', active: 'yes' });
-    expect(active.status).toBe(400);
-  });
-
-  test('push subscription API registers, updates, disables and reactivates an isolated device', async ({ page }) => {
-    await page.goto(SETTINGS_URL);
-    const endpoint = `https://example.invalid/${RUN}/device`;
-    const subscription = {
-      endpoint,
-      keys: { p256dh: 'isolated-public-key', auth: 'isolated-auth-key' },
-      device_name: 'Playwright notification acceptance device',
-    };
-    const created = await postJson(page, '/notifications/push/subscribe/', subscription);
-    expect(created.status).toBe(200);
-    expect(created.body).toMatchObject({ success: true, created: true });
-    const repeated = await postJson(page, '/notifications/push/subscribe/', subscription);
-    expect(repeated.body).toMatchObject({ success: true, created: false });
-    const status = await postJson(page, '/notifications/push/status/', { endpoint });
-    expect(status.body).toMatchObject({ registered: true, enabled: true, active: true });
-    const disabled = await postJson(page, '/notifications/push/enabled/', { endpoint, enabled: false });
-    expect(disabled.body).toMatchObject({ enabled: false, active: false });
-    const blockedActivation = await postJson(page, '/notifications/push/active/', { endpoint, active: true });
-    expect(blockedActivation.status).toBe(409);
-    const restored = await postJson(page, '/notifications/push/enabled/', { endpoint, enabled: true });
-    expect(restored.body).toMatchObject({ enabled: true, active: true });
-    const paused = await postJson(page, '/notifications/push/pause/', { endpoint, hours: 2 });
-    expect(paused.body.success).toBe(true);
-    const pausedStatus = await postJson(page, '/notifications/push/status/', { endpoint });
-    expect(pausedStatus.body.paused).toBe(true);
-    const reset = await postJson(page, '/notifications/push/pause/reset/', { endpoint });
-    expect(reset.body.success).toBe(true);
-    const finalStatus = await postJson(page, '/notifications/push/status/', { endpoint });
-    expect(finalStatus.body.paused).toBe(false);
-  });
-
-  test('push API isolates subscriptions between members', async ({ browser }) => {
-    const { context, page } = await useMember(browser, OTHER_STATE);
-    try {
-      await page.goto(SETTINGS_URL);
-      const endpoint = `https://example.invalid/${RUN}/device`;
-      const status = await postJson(page, '/notifications/push/status/', { endpoint });
-      expect(status.body.registered).toBe(false);
-      const change = await postJson(page, '/notifications/push/enabled/', { endpoint, enabled: false });
-      expect(change.status).toBe(404);
-    } finally {
-      await context.close();
-    }
-  });
-
-  test('notification settings and push API endpoints enforce login', async ({ browser }) => {
-    const context = await browser.newContext({
-      storageState: { cookies: [], origins: [] },
-      serviceWorkers: 'block',
-    });
-    const page = await context.newPage();
-    try {
-      const settings = await page.request.get(SETTINGS_URL, { maxRedirects: 0 });
-      expect(settings.status()).toBe(302);
-      expect(settings.headers().location).toContain('/accounts/login/');
-      // Django's CSRF middleware rejects an anonymous POST without a token
-      // before the login_required decorator gets control.
-      const api = await page.request.post('/notifications/push/status/', {
-        data: { endpoint: 'test' },
-        maxRedirects: 0,
-      });
-      expect(api.status()).toBe(403);
-
-      // With a valid CSRF token, the same anonymous API request must
-      // reach the authentication check and redirect to login.
-      await page.goto('/accounts/login/');
-      const csrfToken = await page.locator('input[name=csrfmiddlewaretoken]').inputValue();
-      const authenticatedGuard = await page.request.post('/notifications/push/status/', {
-        data: { endpoint: 'test' },
-        headers: { 'X-CSRFToken': csrfToken },
-        maxRedirects: 0,
-      });
-      expect(authenticatedGuard.status()).toBe(302);
-      expect(authenticatedGuard.headers().location).toContain('/accounts/login/');
-    } finally {
-      await context.close();
-    }
-  });
-
-  test('Chromium notification-click handler requests destination navigation and focus', async ({ page, browserName }) => {
-    test.skip(browserName !== 'chromium', 'Worker event inspection is Chromium-only.');
-    await page.context().grantPermissions(['notifications']);
-    await page.goto(SETTINGS_URL);
-    await page.evaluate(async () => {
-      await navigator.serviceWorker.register('/service-worker.js', { scope: '/' });
-      await navigator.serviceWorker.ready;
-    });
-    await expect.poll(() => page.context().serviceWorkers().length).toBeGreaterThan(0);
-    const worker = page.context().serviceWorkers()[0];
-
-    // A manually dispatched event has no trusted user activation, so Chromium
-    // rejects an actual WindowClient.focus(). Stub only that privileged browser
-    // boundary while running EldVatten's real notificationclick event handler.
-    const result = await worker.evaluate(async () => {
-      const clientRegistry = (self as any).clients as { matchAll: (...args: any[]) => Promise<any[]> };
-      const originalMatchAll = clientRegistry.matchAll;
-      const navigations: string[] = [];
-      let focusRequested = false;
-      let notificationClosed = false;
-      const pending: Promise<unknown>[] = [];
-
-      try {
-        clientRegistry.matchAll = (async () => [{
-          navigate: async (url: string) => {
-            navigations.push(url);
-          },
-          focus: async () => {
-            focusRequested = true;
-          },
-        }]);
-
-        const event = new Event('notificationclick');
-        Object.defineProperty(event, 'notification', {
-          value: {
-            data: { target_url: '/events/' },
-            close: () => { notificationClosed = true; },
-          },
-        });
-        Object.defineProperty(event, 'waitUntil', {
-          value: (promise: Promise<unknown>) => pending.push(promise),
-        });
-
-        self.dispatchEvent(event);
-        await Promise.all(pending);
-        return { navigations, focusRequested, notificationClosed };
-      } finally {
-        clientRegistry.matchAll = originalMatchAll;
-      }
     });
 
-    expect(result.navigations).toEqual(['/events/']);
-    expect(result.focusRequested).toBe(true);
-    expect(result.notificationClosed).toBe(true);
-  });
+    test('Clicking a push notification opens its destination and focuses the window', async ({ page }) => {
+      expect(await registerServiceWorker(page)).toBe(new URL('/', page.url()).href);
+      await expect.poll(() => page.context().serviceWorkers().length).toBeGreaterThan(0);
 
-  test('Chromium registers and activates EldVatten service worker', async ({ page, browserName }) => {
-    test.skip(browserName !== 'chromium', 'Chromium service worker acceptance.');
-    await page.context().grantPermissions(['notifications']);
-    await page.goto(SETTINGS_URL);
-    const scope = await page.evaluate(async () => {
-      const registration = await navigator.serviceWorker.register('/service-worker.js', { scope: '/' });
-      await navigator.serviceWorker.ready;
-      return registration.scope;
-    });
-    expect(scope).toBe(new URL('/', page.url()).toString());
-    await expect.poll(async () => page.context().serviceWorkers().length).toBeGreaterThan(0);
-  });
-
-  test('Chromium DevTools delivers a push payload to the real service worker', async ({ page, browserName }) => {
-    test.skip(browserName !== 'chromium', 'CDP ServiceWorker.deliverPushMessage is Chromium-only.');
-    await page.context().grantPermissions(['notifications']);
-    await page.goto(SETTINGS_URL);
-    await page.evaluate(async () => {
-      await navigator.serviceWorker.register('/service-worker.js', { scope: '/' });
-      await navigator.serviceWorker.ready;
-    });
-    const cdp = await page.context().newCDPSession(page);
-    const origin = new URL(page.url()).origin;
-    let registrationId: string | undefined;
-    const registrations = new Promise<string>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('CDP service worker registration not reported')), 10_000);
-      cdp.on('ServiceWorker.workerRegistrationUpdated', (event: {
-        registrations: { registrationId: string; scopeURL: string; isDeleted: boolean }[];
-      }) => {
-        const item = event.registrations.find((r) => r.scopeURL === `${origin}/` && !r.isDeleted);
-        if (item) {
-          clearTimeout(timer);
-          resolve(item.registrationId);
+      // A synthetic event cannot focus a real window, so only the window is stubbed.
+      const result = await page.context().serviceWorkers()[0].evaluate(async () => {
+        const clients = (self as any).clients;
+        const original = clients.matchAll;
+        const outcome = { navigations: [] as string[], focused: false, closed: false };
+        const pending: Promise<unknown>[] = [];
+        clients.matchAll = async () => [{
+          navigate: async (url: string) => { outcome.navigations.push(url); },
+          focus: async () => { outcome.focused = true; },
+        }];
+        try {
+          const event = new Event('notificationclick');
+          Object.defineProperties(event, {
+            notification: { value: { data: { target_url: '/events/' }, close: () => { outcome.closed = true; } } },
+            waitUntil: { value: (promise: Promise<unknown>) => pending.push(promise) },
+          });
+          self.dispatchEvent(event);
+          await Promise.all(pending);
+          return outcome;
+        } finally {
+          clients.matchAll = original;
         }
       });
+      expect(result).toEqual({ navigations: ['/events/'], focused: true, closed: true });
     });
-    try {
+
+    test('A delivered push message asks the browser to show a notification', async ({ page }) => {
+      await registerServiceWorker(page);
+      await expect.poll(() => page.context().serviceWorkers().length).toBeGreaterThan(0);
+      const worker = page.context().serviceWorkers()[0];
+      // Headless Chromium does not keep shown notifications, so record the request.
+      await worker.evaluate(() => {
+        const scope = self as any;
+        scope.shown = [];
+        scope.registration.showNotification = async (title: string, options: NotificationOptions) => {
+          scope.shown.push({ title, body: options.body, target: options.data?.target_url });
+        };
+      });
+
+      const cdp = await page.context().newCDPSession(page);
+      const origin = new URL(page.url()).origin;
+      let registrationId = '';
+      cdp.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => {
+        const found = registrations.find((r) => r.scopeURL === `${origin}/` && !r.isDeleted);
+        if (found) registrationId = found.registrationId;
+      });
       await cdp.send('ServiceWorker.enable');
-      registrationId = await registrations;
-      const title = notification('CDP Push');
+      await expect.poll(() => registrationId).not.toBe('');
+
+      const pushTitle = title('Push');
       await cdp.send('ServiceWorker.deliverPushMessage', {
         origin,
         registrationId,
-        data: JSON.stringify({
-          title,
-          message: 'Browser push event delivered',
-          target_url: '/events/',
-        }),
+        data: JSON.stringify({ title: pushTitle, message: 'Push delivered', target_url: '/events/' }),
       });
-      await expect.poll(async () => page.evaluate(async (title) => {
-        const registration = await navigator.serviceWorker.ready;
-        const notices = await registration.getNotifications();
-        return notices.filter((n) => n.title === title).length;
-      }, title)).toBe(1);
-      const details = await page.evaluate(async (title) => {
-        const notices = await (await navigator.serviceWorker.ready).getNotifications();
-        const notice = notices.find((n) => n.title === title);
-        if (!notice) return null;
-        const value = { title: notice.title, body: notice.body, target: notice.data?.target_url };
-        notice.close();
-        return value;
-      }, title);
-      expect(details).toEqual({ title, body: 'Browser push event delivered', target: '/events/' });
-    } finally {
-      await cdp.detach();
-    }
+      await expect.poll(() => worker.evaluate(() => (self as any).shown))
+        .toEqual([{ title: pushTitle, body: 'Push delivered', target: '/events/' }]);
+    });
   });
 });

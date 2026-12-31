@@ -180,7 +180,7 @@
                         <dd>
                             {% if action.deadline %}
                                 <time datetime="{{ action.deadline|date:'c' }}">
-                                    {{ action.deadline|date:"M j, Y g:i A" }}
+                                    {{ action.deadline|date:"M j, Y g:i A T" }}
                                 </time>
                             {% else %}
                                 No deadline

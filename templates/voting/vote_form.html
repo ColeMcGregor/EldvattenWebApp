@@ -126,6 +126,10 @@
                 {{ form.closes_at }}
                 {{ form.closes_at.errors }}
             </p>
+
+            <p>
+                <small>Times are in {{ request.time_zone_label }} ({% now "T" %}).</small>
+            </p>
         </fieldset>
 
         {% if option_formset %}

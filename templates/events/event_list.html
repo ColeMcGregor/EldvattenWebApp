@@ -43,9 +43,9 @@
                             {% endif %}
 
                             <p>
-                                {{ event.start_at }}
+                                {{ event.start_at }} {{ event.start_at|date:"T" }}
                                 to
-                                {{ event.end_at }}
+                                {{ event.end_at }} {{ event.end_at|date:"T" }}
                             </p>
 
                             {% if event.location %}

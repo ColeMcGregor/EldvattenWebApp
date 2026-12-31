@@ -114,11 +114,11 @@
                         </td>
 
                         <td>
-                            {{ vote.opens_at|default:"-" }}
+                            {% if vote.opens_at %}{{ vote.opens_at }} {{ vote.opens_at|date:"T" }}{% else %}-{% endif %}
                         </td>
 
                         <td>
-                            {{ vote.closes_at|default:"-" }}
+                            {% if vote.closes_at %}{{ vote.closes_at }} {{ vote.closes_at|date:"T" }}{% else %}-{% endif %}
                         </td>
 
                         <td>

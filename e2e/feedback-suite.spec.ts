@@ -1,761 +1,247 @@
-
+import type { Page } from '@playwright/test';
 import {
-  test,
-  expect,
-  type Browser,
-  type Page,
-} from '@playwright/test';
+  test, expect, ADMIN, MEMBER, OTHER_MEMBER, ANONYMOUS,
+  AuditTrail, button, django, expectLoginRedirect, heading, link,
+  removeRecords, statusOf, submit, uniquePrefix, users,
+} from './helpers';
 
 const REPORT_URL = '/feedback/report/';
 const RECEIVED_URL = '/feedback/received/';
-const AUDIT_URL = '/administration/system/logs/';
-const SYSTEM_URL = '/administration/system/';
+const MY_REPORTS_URL = '/feedback/reports/';
 const MANAGEMENT_URL = '/administration/system/bug-reports/';
-const NOTIFICATIONS_URL = '/notifications/';
+const FEED_URL = '/accounts/my-eldvatten/?section=notifications';
 
-const RUN = `Feedback-${Date.now()}`;
-const ADMIN_STORAGE = 'playwright/.auth/suTest.json';
-const MEMBER_STORAGE = 'playwright/.auth/testuser01.json';
-const SECOND_MEMBER_STORAGE = 'playwright/.auth/testuser02.json';
-
-const reportData = {
+const report = {
   contact_email: 'feedback-test@example.com',
   expected_behavior: 'The requested content should appear.',
   steps_to_reproduce: 'Open the page and select the item.',
   page_url: 'http://localhost:8000/community/',
 };
 
-let managedReportId: number;
+let prefix: string;
+let description: string;
 
-function reportLabelPattern(reportId: number): RegExp {
-  return new RegExp(
-    `^\\s*Bug Report #${reportId}\\s*$`,
-  );
-}
-
-async function fillReport(
-  page: Page,
-  description: string,
-): Promise<void> {
-  await page.locator('#id_description').fill(description);
-  await page.locator('#id_expected_behavior').fill(
-    reportData.expected_behavior,
-  );
-  await page.locator('#id_steps_to_reproduce').fill(
-    reportData.steps_to_reproduce,
-  );
-  await page.locator('#id_page_url').fill(
-    reportData.page_url,
-  );
-  await page.locator('#id_contact_email').fill(
-    reportData.contact_email,
-  );
-}
-
-async function expectRateLimitedSubmission(
-  page: Page,
-  description: string,
-): Promise<void> {
+async function fillReport(page: Page, text: string) {
   await page.goto(REPORT_URL);
-  await fillReport(page, description);
-
-  const [response] = await Promise.all([
-    page.waitForResponse((result) =>
-      new URL(result.url()).pathname === REPORT_URL &&
-      result.request().method() === 'POST',
-    ),
-    page.getByRole('button', {
-      name: 'Submit Bug Report',
-    }).click(),
-  ]);
-
-  expect(response.status()).toBe(429);
-  const retryAfter = Number(response.headers()['retry-after']);
-  expect(Number.isInteger(retryAfter)).toBe(true);
-  expect(retryAfter).toBeGreaterThan(0);
-  await expect(page.locator('body')).toContainText('submission limit');
-}
-
-async function openWithStorage(
-  browser: Browser,
-  storageState: string,
-) {
-  const context = await browser.newContext({
-    storageState,
-  });
-
-  return {
-    context,
-    page: await context.newPage(),
-  };
-}
-
-async function getLatestBugReportAudit(
-  browser: Browser,
-): Promise<{
-  label: string;
-  actor: string;
-  details: string;
-}> {
-  const { context, page } = await openWithStorage(
-    browser,
-    ADMIN_STORAGE,
-  );
-
-  try {
-    const params = new URLSearchParams({
-      action: 'CREATE',
-      target_type: 'BugReport',
-      source: 'WEB_APP',
-    });
-
-    await page.goto(
-      `${AUDIT_URL}?${params.toString()}`,
-    );
-
-    const row = page.locator(
-      '.administration-audit-table tbody tr',
-    ).first();
-
-    await expect(row).toBeVisible();
-    await expect(row).toContainText('Bug Report #');
-    await expect(row).toContainText('Create');
-    await expect(row).toContainText('Web App');
-
-    const label = (
-      await row.locator(
-        '.administration-audit-target',
-      ).innerText()
-    ).trim();
-
-    const actor = (
-      await row.locator('td').nth(1).innerText()
-    ).trim();
-
-    await row.getByRole('link', {
-      name: /View audit record/i,
-    }).click();
-
-    await expect(
-      page.getByRole('heading', {
-        name: 'Record Summary',
-      }),
-    ).toBeVisible();
-
-    return {
-      label,
-      actor,
-      details: await page.locator('main').innerText(),
-    };
-  } finally {
-    await context.close();
+  for (const [field, value] of Object.entries({ description: text, ...report })) {
+    await page.locator(`#id_${field}`).fill(value);
   }
 }
 
-async function getUpdateAuditForReport(
-  page: Page,
-  reportId: number,
-): Promise<string> {
-  const params = new URLSearchParams({
-    action: 'UPDATE',
-    target_type: 'BugReport',
-    source: 'WEB_APP',
-  });
-
-  await page.goto(
-    `${AUDIT_URL}?${params.toString()}`,
+async function submitReport(page: Page, text = description): Promise<string> {
+  await fillReport(page, text);
+  await submit(button(page, 'Submit Bug Report'));
+  await expect(page).toHaveURL(RECEIVED_URL);
+  await expect(heading(page, 'Bug Report Received')).toBeVisible();
+  return django<string>(
+    'from feedback.models import BugReport\nresult = str(BugReport.objects.get(description=args).pk)',
+    text,
   );
-
-  const row = page.locator(
-    '.administration-audit-table tbody tr',
-  ).filter({
-    has: page.locator(
-      '.administration-audit-target',
-    ).filter({
-      hasText: reportLabelPattern(reportId),
-    }),
-  }).first();
-
-  await expect(row).toBeVisible();
-  await expect(row).toContainText('Update');
-
-  await row.getByRole('link', {
-    name: /View audit record/i,
-  }).click();
-
-  await expect(
-    page.getByRole('heading', {
-      name: 'Record Summary',
-    }),
-  ).toBeVisible();
-
-  return page.locator('main').innerText();
 }
 
-test.describe(
-  'Feedback — submissions and administration',
-  () => {
-    test.describe.configure({
-      mode: 'serial',
+async function expectRateLimited(page: Page) {
+  await fillReport(page, `${prefix} immediate repeat should be rejected.`);
+  const [response] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'POST'),
+    button(page, 'Submit Bug Report').click(),
+  ]);
+  expect(response.status()).toBe(429);
+  expect(Number(response.headers()['retry-after'])).toBeGreaterThan(0);
+  await expect(page.locator('body')).toContainText('submission limit');
+}
+
+async function saveChanges(admin: Page) {
+  await submit(button(admin, 'Save Changes'));
+  await expect(admin.getByRole('status')).toContainText('Bug report updated.');
+}
+
+function notification(page: Page, title: string) {
+  return page.locator('.notification-item').filter({
+    has: page.locator('.notification-item-title', { hasText: new RegExp(`^\\s*${title}\\s*$`) }),
+  });
+}
+
+function expectPrivate(auditText: string) {
+  expect(auditText).not.toContain(report.contact_email);
+  expect(auditText).not.toContain(prefix);
+}
+
+test.describe('Bug report form', () => {
+  test.use({ storageState: ANONYMOUS });
+
+  test('Anonymous visitor can open the report form', async ({ page }) => {
+    await page.goto(REPORT_URL);
+    await expect(heading(page, 'Report a Bug')).toBeVisible();
+    for (const field of ['description', ...Object.keys(report)]) {
+      await expect(page.locator(`#id_${field}`)).toBeVisible();
+    }
+    await expect(button(page, 'Submit Bug Report')).toBeVisible();
+    await expect(link(page, 'View My Bug Reports')).toHaveCount(0);
+  });
+
+  test('A description that is too short is rejected', async ({ page }) => {
+    await page.goto(REPORT_URL);
+    await page.locator('#id_description').fill('Short');
+    await button(page, 'Submit Bug Report').click();
+    await expect(page.getByRole('alert')).toContainText('at least 10 characters');
+    await expect(page).toHaveURL(REPORT_URL);
+  });
+
+  test('Page URL is filled in from the reporting link', async ({ page }) => {
+    const origin = 'http://localhost:8000/events/';
+    await page.goto(`${REPORT_URL}?page=${encodeURIComponent(origin)}`);
+    await expect(page.locator('#id_page_url')).toHaveValue(origin);
+  });
+
+  test('Anonymous visitors must sign in to see reports', async ({ page }) => {
+    for (const url of [MY_REPORTS_URL, `${MY_REPORTS_URL}1/`, MANAGEMENT_URL, `${MANAGEMENT_URL}1/`]) {
+      await expectLoginRedirect(page, url);
+    }
+  });
+});
+
+test.describe('Bug report submissions', () => {
+  test.use({ storageState: MEMBER });
+  test.describe.configure({ timeout: 90_000 });
+
+  test.beforeEach(async () => {
+    prefix = uniquePrefix('Feedback');
+    description = `${prefix} the content fails to render.`;
+    // The app allows one report per minute, so clear earlier quotas in the
+    // development database. The limit still applies within each test.
+    await django('from feedback.models import SubmissionThrottle\nSubmissionThrottle.objects.all().delete()');
+  });
+
+  test.afterEach(() => removeRecords(prefix));
+
+  test('Anonymous report is accepted once, audited privately, and shown to admins', async ({ openAs }) => {
+    const visitor = await openAs(ANONYMOUS);
+    const admin = await openAs(ADMIN);
+    const audit = new AuditTrail(admin);
+    await audit.mark();
+
+    const id = await submitReport(visitor);
+    await expect(link(visitor, 'Return to Home')).toBeVisible();
+    await expectRateLimited(visitor);
+
+    const record = await audit.find('CREATE', 'BugReport', { id });
+    expect(record.fields['Actor']).toBe('System');
+    expect(record.fields['Target Label']).toBe(`Bug Report #${id}`);
+    expect(record.next).toContain("'NEW'");
+    expectPrivate(record.text);
+
+    await admin.goto(`${MANAGEMENT_URL}${id}/`);
+    await expect(admin.locator('.administration-audit-page')).toContainText('Anonymous visitor');
+    await expect(admin.locator('.administration-audit-page')).toContainText(description);
+  });
+
+  test('Member report is audited under their name and notifies an admin', async ({ page, openAs }) => {
+    const admin = await openAs(ADMIN);
+    const audit = new AuditTrail(admin);
+    await audit.mark();
+
+    const id = await submitReport(page);
+    await link(page, 'View My Bug Reports').click();
+    await expect(heading(page, 'My Bug Reports')).toBeVisible();
+    const card = page.locator('.feedback-report-card', { hasText: description });
+    await expect(card.locator('.feedback-report-status')).toHaveText('New');
+    await link(card, `Bug Report #${id}`).click();
+    await expect(heading(page, `Bug Report #${id}`)).toBeVisible();
+    for (const value of [description, report.expected_behavior, report.steps_to_reproduce, report.page_url]) {
+      await expect(page.locator('.feedback-report-view-card')).toContainText(value);
+    }
+    await expectRateLimited(page);
+
+    const record = await audit.find('CREATE', 'BugReport', { id });
+    expect(record.fields['Actor']).toBe((await users()).testuser01.name);
+    expect(record.next).toContain("'NEW'");
+    expectPrivate(record.text);
+
+    await admin.goto(FEED_URL);
+    const item = notification(admin, `New Bug Report #${id}`);
+    await expect(item.locator('.notification-item-meta')).toContainText('System');
+    await expect(item.locator('.notification-unread-indicator')).toHaveText('Unread');
+    await item.locator('a.notification-item-open').click();
+    await expect(admin).toHaveURL(`${MANAGEMENT_URL}${id}/`);
+    await expect(heading(admin, `Bug Report #${id}`)).toBeVisible();
+    await expect(admin.locator('.administration-audit-page')).toContainText(description);
+    await expect(admin.locator('.administration-audit-page')).toContainText('@testuser01');
+
+    await admin.goto(FEED_URL);
+    await expect(item).toBeVisible();
+    await expect(item.locator('.notification-unread-indicator')).toHaveCount(0);
+  });
+
+  test('Admin triages a report and the member follows its status', async ({ page, openAs }) => {
+    const id = await submitReport(page);
+    const admin = await openAs(ADMIN);
+    const audit = new AuditTrail(admin);
+    const notes = `${prefix} private investigation notes`;
+    const row = admin.locator('.administration-audit-table tbody tr', { hasText: description });
+
+    await test.step('Open the report from Audit & System', async () => {
+      await admin.goto('/administration/system/');
+      await link(admin, /Bug Reports/).click();
+      await expect(heading(admin, 'Bug Reports')).toBeVisible();
+      await link(row, `View bug report ${id}`).click();
+      await expect(heading(admin, `Bug Report #${id}`)).toBeVisible();
+      await expect(admin.locator('#id_status')).toHaveValue('NEW');
     });
 
-    test.use({
-      storageState: {
-        cookies: [],
-        origins: [],
-      },
+    await test.step('Change the status', async () => {
+      await audit.mark();
+      await admin.locator('#id_status').selectOption('INVESTIGATING');
+      await saveChanges(admin);
+      await expect(admin.locator('#id_status')).toHaveValue('INVESTIGATING');
+      const record = await audit.find('UPDATE', 'BugReport', { id });
+      expect(record.previous).toContain("'NEW'");
+      expect(record.next).toContain("'INVESTIGATING'");
+      expectPrivate(record.text);
     });
 
-    test(
-      'Anonymous visitor can open the report form',
-      async ({ page }) => {
-        await page.goto(REPORT_URL);
-
-        await expect(
-          page.getByRole('heading', {
-            name: 'Report a Bug',
-          }),
-        ).toBeVisible();
-
-        for (const field of [
-          'description',
-          'expected_behavior',
-          'steps_to_reproduce',
-          'page_url',
-          'contact_email',
-        ]) {
-          await expect(
-            page.locator(`#id_${field}`),
-          ).toBeVisible();
-        }
-
-        await expect(
-          page.getByRole('button', {
-            name: 'Submit Bug Report',
-          }),
-        ).toBeVisible();
-      },
-    );
-
-    test(
-      'Invalid description does not submit',
-      async ({ page }) => {
-        await page.goto(REPORT_URL);
-
-        await page.locator(
-          '#id_description',
-        ).fill('Short');
-
-        await page.getByRole('button', {
-          name: 'Submit Bug Report',
-        }).click();
-
-        await expect(page).toHaveURL(
-          new RegExp(`${REPORT_URL}$`),
-        );
-
-        await expect(
-          page.locator('#id_description')
-            .locator(
-              'xpath=following-sibling::*',
-            ),
-        ).toContainText(
-          'at least 10 characters',
-        );
-      },
-    );
-
-    test(
-      'Page URL is populated from the reporting link',
-      async ({ page }) => {
-        const originalPage =
-          'http://localhost:8000/events/';
-
-        await page.goto(
-          `${REPORT_URL}?page=${encodeURIComponent(originalPage)}`,
-        );
-
-        await expect(
-          page.locator('#id_page_url'),
-        ).toHaveValue(originalPage);
-      },
-    );
-
-    test(
-      'Anonymous visitor submits a report and creates an audit',
-      async ({ page, browser }) => {
-        await page.goto(REPORT_URL);
-
-        await fillReport(
-          page,
-          `${RUN} Anonymous report: navigation does not respond.`,
-        );
-
-        await page.getByRole('button', {
-          name: 'Submit Bug Report',
-        }).click();
-
-        await expect(page).toHaveURL(
-          new RegExp(`${RECEIVED_URL}$`),
-        );
-
-        await expect(
-          page.getByRole('heading', {
-            name: 'Bug Report Received',
-          }),
-        ).toBeVisible();
-
-        await expectRateLimitedSubmission(
-          page,
-          `${RUN} Anonymous immediate repeat should be rejected.`,
-        );
-
-        const audit = await getLatestBugReportAudit(
-          browser,
-        );
-
-        expect(audit.label).toMatch(
-          /^Bug Report #\d+$/,
-        );
-
-        expect(audit.actor).toBe('System');
-        expect(audit.details).toContain(audit.label);
-
-        expect(audit.details).toMatch(
-          /\bAction\s+Create\b/,
-        );
-
-        expect(audit.details).toContain('BugReport');
-        expect(audit.details).toContain('Web App');
-        expect(audit.details).toContain("'NEW'");
-
-        expect(audit.details).not.toContain(
-          reportData.contact_email,
-        );
-
-        expect(audit.details).not.toContain(
-          `${RUN} Anonymous report`,
-        );
-      },
-    );
-
-    test(
-      'Authenticated member submits a report with attributed audit',
-      async ({ browser }) => {
-        const { context, page } = await openWithStorage(
-          browser,
-          MEMBER_STORAGE,
-        );
-
-        try {
-          await page.goto(REPORT_URL);
-
-          await fillReport(
-            page,
-            `${RUN} Member report: the content fails to render.`,
-          );
-
-          await page.getByRole('button', {
-            name: 'Submit Bug Report',
-          }).click();
-
-          await expect(page).toHaveURL(
-            new RegExp(`${RECEIVED_URL}$`),
-          );
-
-          await expectRateLimitedSubmission(
-            page,
-            `${RUN} Member immediate repeat should be rejected.`,
-          );
-
-          const audit = await getLatestBugReportAudit(
-            browser,
-          );
-
-          expect(audit.label).toMatch(
-            /^Bug Report #\d+$/,
-          );
-
-          managedReportId = Number(
-            audit.label.match(/#(\d+)$/)![1],
-          );
-
-          expect(audit.actor).toBeTruthy();
-          expect(audit.actor).not.toBe('System');
-
-          expect(audit.details).toContain(audit.label);
-
-          expect(audit.details).toMatch(
-            /\bAction\s+Create\b/,
-          );
-
-          expect(audit.details).toContain('BugReport');
-          expect(audit.details).toContain('Web App');
-          expect(audit.details).toContain("'NEW'");
-
-          expect(audit.details).not.toContain(
-            reportData.contact_email,
-          );
-
-          expect(audit.details).not.toContain(
-            `${RUN} Member report`,
-          );
-        } finally {
-          await context.close();
-        }
-      },
-    );
-
-    test(
-      'Administrator receives and opens bug report notification',
-      async ({ browser }) => {
-        const admin = await openWithStorage(browser, ADMIN_STORAGE);
-        const member = await openWithStorage(browser, SECOND_MEMBER_STORAGE);
-        const description = `${RUN} Notification test: the page does not respond.`;
-
-        try {
-          await admin.page.goto(NOTIFICATIONS_URL);
-
-          const existingNotificationLinks = new Set(
-            await admin.page.locator('article h2 a').evaluateAll((links) =>
-              links.map((link) => link.getAttribute('href')),
-            ),
-          );
-
-          await member.page.goto(REPORT_URL);
-          await fillReport(member.page, description);
-          await member.page.getByRole('button', {
-            name: 'Submit Bug Report',
-          }).click();
-          await expect(member.page).toHaveURL(new RegExp(`${RECEIVED_URL}$`));
-
-          await admin.page.reload();
-
-          const notificationLinks = admin.page.locator('article h2 a').filter({
-            hasText: /New Bug Report #\d+/,
-          });
-          await expect(notificationLinks.first()).toBeVisible();
-
-          let newNotificationHref: string | null = null;
-          let notificationTitle = '';
-          for (const link of await notificationLinks.all()) {
-            const href = await link.getAttribute('href');
-            if (href && !existingNotificationLinks.has(href)) {
-              newNotificationHref = href;
-              notificationTitle = (await link.innerText()).trim();
-              break;
-            }
-          }
-
-          expect(newNotificationHref).not.toBeNull();
-          const match = notificationTitle.match(/New Bug Report #(\d+)/);
-          expect(match).not.toBeNull();
-          const reportId = Number(match![1]);
-
-          const notificationArticle = admin.page.locator('article').filter({
-            has: admin.page.locator(`h2 a[href="${newNotificationHref}"]`),
-          });
-
-          await expect(notificationArticle).toContainText('System');
-          await expect(notificationArticle.getByText('Unread', { exact: true }))
-            .toBeVisible();
-
-          await notificationArticle.locator('h2 a').click();
-          await expect(admin.page).toHaveURL(
-            new RegExp(`${MANAGEMENT_URL}${reportId}/$`),
-          );
-          await expect(admin.page.getByRole('heading', {
-            name: `Bug Report #${reportId}`,
-          })).toBeVisible();
-          await expect(admin.page.locator('main')).toContainText(description);
-
-          await admin.page.goto(NOTIFICATIONS_URL);
-          const openedNotification = admin.page.locator('article').filter({
-            has: admin.page.locator(`h2 a[href="${newNotificationHref}"]`),
-          });
-          await expect(openedNotification.getByText('Read', { exact: true }))
-            .toBeVisible();
-        } finally {
-          await member.context.close();
-          await admin.context.close();
-        }
-      },
-    );
-
-    test(
-      'Full admin sees Bug Reports under Audit & System',
-      async ({ browser }) => {
-        const { context, page } = await openWithStorage(
-          browser,
-          ADMIN_STORAGE,
-        );
-
-        try {
-          await page.goto(SYSTEM_URL);
-
-          const link = page.getByRole('link', {
-            name: /Bug Reports/i,
-          });
-
-          await expect(link).toBeVisible();
-          await link.click();
-
-          await expect(page).toHaveURL(
-            new RegExp(`${MANAGEMENT_URL}$`),
-          );
-
-          await expect(
-            page.getByRole('heading', {
-              name: 'Bug Reports',
-            }),
-          ).toBeVisible();
-        } finally {
-          await context.close();
-        }
-      },
-    );
-
-    test(
-      'Admin can inspect report details',
-      async ({ browser }) => {
-        const { context, page } = await openWithStorage(
-          browser,
-          ADMIN_STORAGE,
-        );
-
-        try {
-          await page.goto(
-            `${MANAGEMENT_URL}${managedReportId}/`,
-          );
-
-          await expect(
-            page.getByRole('heading', {
-              name: `Bug Report #${managedReportId}`,
-            }),
-          ).toBeVisible();
-
-          await expect(
-            page.locator('main'),
-          ).toContainText(
-            `${RUN} Member report`,
-          );
-
-          await expect(
-            page.locator('#id_status'),
-          ).toHaveValue('NEW');
-
-          await expect(
-            page.locator('#id_admin_notes'),
-          ).toBeVisible();
-        } finally {
-          await context.close();
-        }
-      },
-    );
-
-    test(
-      'Admin changes report status and produces UPDATE audit',
-      async ({ browser }) => {
-        const { context, page } = await openWithStorage(
-          browser,
-          ADMIN_STORAGE,
-        );
-
-        try {
-          await page.goto(
-            `${MANAGEMENT_URL}${managedReportId}/`,
-          );
-
-          await page.locator(
-            '#id_status',
-          ).selectOption('INVESTIGATING');
-
-          await page.getByRole('button', {
-            name: 'Save Changes',
-          }).click();
-
-          await expect(page).toHaveURL(
-            new RegExp(
-              `${MANAGEMENT_URL}${managedReportId}/$`,
-            ),
-          );
-
-          await expect(
-            page.locator('#id_status'),
-          ).toHaveValue('INVESTIGATING');
-
-          await expect(
-            page.locator('main'),
-          ).toContainText(
-            'Bug report updated.',
-          );
-
-          const audit = await getUpdateAuditForReport(
-            page,
-            managedReportId,
-          );
-
-          expect(audit).toMatch(
-            /\bAction\s+Update\b/,
-          );
-
-          expect(audit).toContain("'NEW'");
-          expect(audit).toContain("'INVESTIGATING'");
-
-          expect(audit).not.toContain(
-            `${RUN} Member report`,
-          );
-        } finally {
-          await context.close();
-        }
-      },
-    );
-
-    test(
-      'Admin edits internal notes without exposing their text in audit',
-      async ({ browser }) => {
-        const { context, page } = await openWithStorage(
-          browser,
-          ADMIN_STORAGE,
-        );
-
-        const notes =
-          `${RUN} private investigation notes`;
-
-        try {
-          await page.goto(
-            `${MANAGEMENT_URL}${managedReportId}/`,
-          );
-
-          await page.locator(
-            '#id_admin_notes',
-          ).fill(notes);
-
-          await page.getByRole('button', {
-            name: 'Save Changes',
-          }).click();
-
-          await expect(
-            page.locator('#id_admin_notes'),
-          ).toHaveValue(notes);
-
-          const audit = await getUpdateAuditForReport(
-            page,
-            managedReportId,
-          );
-
-          expect(audit).toContain(
-            'Internal notes updated.',
-          );
-
-          expect(audit).not.toContain(notes);
-        } finally {
-          await context.close();
-        }
-      },
-    );
-
-    test(
-      'Status filter shows matching report and excludes it from New',
-      async ({ browser }) => {
-        const { context, page } = await openWithStorage(
-          browser,
-          ADMIN_STORAGE,
-        );
-
-        try {
-          await page.goto(
-            `${MANAGEMENT_URL}?status=INVESTIGATING`,
-          );
-
-          const reportRow = page.locator(
-            '.administration-audit-table tbody tr',
-          ).filter({
-            has: page.locator(
-              '.administration-audit-target',
-            ).filter({
-              hasText: reportLabelPattern(
-                managedReportId,
-              ),
-            }),
-          });
-
-          await expect(reportRow).toBeVisible();
-
-          await expect(reportRow).toContainText(
-            'Investigating',
-          );
-
-          await page.goto(
-            `${MANAGEMENT_URL}?status=NEW`,
-          );
-
-          await expect(
-            page.locator(
-              '.administration-audit-target',
-            ).filter({
-              hasText: reportLabelPattern(
-                managedReportId,
-              ),
-            }),
-          ).toHaveCount(0);
-        } finally {
-          await context.close();
-        }
-      },
-    );
-
-    test(
-      'Non-admin member cannot view bug report management pages',
-      async ({ browser }) => {
-        const { context, page } = await openWithStorage(
-          browser,
-          MEMBER_STORAGE,
-        );
-
-        try {
-          const listing = await page.request.get(
-            MANAGEMENT_URL,
-          );
-
-          expect(listing.status()).toBe(403);
-
-          const detail = await page.request.get(
-            `${MANAGEMENT_URL}${managedReportId}/`,
-          );
-
-          expect(detail.status()).toBe(403);
-        } finally {
-          await context.close();
-        }
-      },
-    );
-
-    test(
-      'Anonymous visitor cannot view bug report management pages',
-      async ({ page }) => {
-        const listing = await page.request.get(
-          MANAGEMENT_URL,
-          {
-            maxRedirects: 0,
-          },
-        );
-
-        expect([301, 302, 303]).toContain(
-          listing.status(),
-        );
-
-        const detail = await page.request.get(
-          `${MANAGEMENT_URL}${managedReportId}/`,
-          {
-            maxRedirects: 0,
-          },
-        );
-
-        expect([301, 302, 303]).toContain(
-          detail.status(),
-        );
-      },
-    );
-  },
-);
+    await test.step('Add internal notes', async () => {
+      await admin.goto(`${MANAGEMENT_URL}${id}/`);
+      await audit.mark();
+      await admin.locator('#id_admin_notes').fill(notes);
+      await saveChanges(admin);
+      await expect(admin.locator('#id_admin_notes')).toHaveValue(notes);
+      const record = await audit.find('UPDATE', 'BugReport', { id });
+      expect(record.text).toContain('Internal notes updated.');
+      expectPrivate(record.text);
+    });
+
+    await test.step('Filter the list by status', async () => {
+      await admin.goto(MANAGEMENT_URL);
+      await admin.locator('#bug-report-status').selectOption('INVESTIGATING');
+      await button(admin, 'Apply Filters').click();
+      await expect(admin).toHaveURL(/status=INVESTIGATING/);
+      await expect(row).toContainText('Investigating');
+      await admin.locator('#bug-report-status').selectOption('NEW');
+      await button(admin, 'Apply Filters').click();
+      await expect(admin).toHaveURL(/status=NEW/);
+      await expect(row).toHaveCount(0);
+    });
+
+    await test.step('Member sees the update without internal notes', async () => {
+      await page.goto(FEED_URL);
+      const item = notification(page, `Bug Report #${id} Updated`);
+      await expect(item).toContainText('Status changed to Investigating.');
+      await item.locator('a.notification-item-open').click();
+      await expect(page).toHaveURL(`${MY_REPORTS_URL}${id}/`);
+      await expect(page.locator('.feedback-report-status')).toHaveText('Investigating');
+      await expect(page.locator('body')).not.toContainText(notes);
+    });
+  });
+
+  test('Members cannot open management pages or another member\'s report', async ({ page, openAs }) => {
+    const id = await submitReport(page);
+    expect(await statusOf(page, MANAGEMENT_URL)).toBe(403);
+    expect(await statusOf(page, `${MANAGEMENT_URL}${id}/`)).toBe(403);
+
+    const other = await openAs(OTHER_MEMBER);
+    expect(await statusOf(other, `${MY_REPORTS_URL}${id}/`)).toBe(404);
+    await other.goto(MY_REPORTS_URL);
+    await expect(heading(other, 'My Bug Reports')).toBeVisible();
+    await expect(other.locator('body')).not.toContainText(prefix);
+  });
+});

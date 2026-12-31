@@ -91,6 +91,7 @@
                         </label>
                         {{ form.deadline }}
                         {{ form.deadline.errors }}
+                        <small>Times are in {{ request.time_zone_label }} ({% now "T" %}).</small>
                     </div>
 
                     <div class="action-form-field action-checkbox-field">

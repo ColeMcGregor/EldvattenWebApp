@@ -1,385 +1,497 @@
-import { test, expect, type Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import {
+  test, expect, ADMIN, MEMBER, AUDIT_URL,
+  AuditTrail, button, django, idFromUrl, link, postForm, removeRecords, statusOf, submit, uniquePrefix, users,
+} from './helpers';
 
-// Run only against a disposable development database.
-// Operations create real records; audit entries are intentionally retained.
-// The suite uses authenticated states from e2e/auth.setup.ts.
+// Each test covers one area of the app. Records it creates are removed
+// afterwards; the audit history they produced is kept.
 
-const RUN = `AuditVerify-${Date.now()}`;
-const AUDIT = '/administration/system/logs/';
+let prefix: string;
+let audit: AuditTrail;
+let memberId: string;
+let conversations: string[];
+let blocked: boolean;
 
-const state: {
-  actionId?: number;
-  actionTitle?: string;
-  categoryId?: number;
-  categoryName?: string;
-  boardId?: number;
-  boardName?: string;
-  threadId?: number;
-  threadTitle?: string;
-  resourceId?: number;
-  resourceTitle?: string;
-  conversationId?: number;
-  testUserId?: number;
-  organizationId?: number;
-  organizationName?: string;
-  eventId?: number;
-  eventTitle?: string;
-  voteId?: number;
-  voteTitle?: string;
-  accountId?: number;
-  accountName?: string;
-  groupValue?: string;
-} = {};
-
-function idFrom(url: string, pattern: RegExp): number {
-  const match = url.match(pattern);
-  expect(match, `Expected URL to match ${pattern}: ${url}`).not.toBeNull();
-  return Number(match![1]);
-}
-
-async function assertAudit(
-  page: Page,
-  action: string,
-  targetType: string,
-  targetLabel: string,
-  verifyDetail = true,
-): Promise<void> {
-  const params = new URLSearchParams({ action, target_type: targetType });
-  await page.goto(`${AUDIT}?${params}`);
-  const record = page.locator('.administration-audit-table tbody tr')
-    .filter({ hasText: targetLabel }).first();
-  await expect(record, `Missing ${action} audit for ${targetType}: ${targetLabel}`)
-    .toBeVisible();
-  await expect(record).toContainText('Web App');
-  if (verifyDetail) {
-    await record.getByRole('link', { name: /View audit record/i }).click();
-    await expect(page.getByRole('heading', { name: 'Record Summary' })).toBeVisible();
-    await expect(page.locator('.administration-audit-detail-grid'))
-      .toContainText(targetLabel);
-  }
-}
-
-async function postWithCsrf(page: Page, url: string): Promise<void> {
-  // All the POST-only moderation endpoints use Django's session/CSRF protection.
-  // Read the token from a rendered form rather than disabling CSRF in tests.
-  const token = await page.locator('input[name="csrfmiddlewaretoken"]').first().inputValue();
-  const response = await page.request.post(url, {
-    form: { csrfmiddlewaretoken: token },
-    maxRedirects: 0,
+/** Perform one operation, then check the audit records it produced. */
+async function audited(name: string, operation: () => Promise<void>, check: () => Promise<unknown>) {
+  await test.step(name, async () => {
+    await audit.mark();
+    await operation();
+    await check();
   });
-  expect([302, 303], `POST ${url} returned ${response.status()}`)
-    .toContain(response.status());
 }
 
-async function adminAudit(page: Page, action: string, targetType: string, targetLabel: string) {
-  const params = new URLSearchParams({ action, target_type: targetType, source: 'ADMIN' });
-  await page.goto(`${AUDIT}?${params}`);
-  const record = page.locator('.administration-audit-table tbody tr')
-    .filter({ hasText: targetLabel }).first();
-  await expect(record, `Missing ADMIN ${action}: ${targetLabel}`).toBeVisible();
-  await expect(record).toContainText('Django Admin');
+/** Open a page, submit one of its buttons, and expect a single audit record. */
+function auditedAction(
+  page: Page, url: string, control: string | (() => Promise<Locator>),
+  action: string, targetType: string, match: { label?: string; id?: string },
+) {
+  return audited(`${action} ${targetType}`, async () => {
+    await page.goto(url);
+    await submit(typeof control === 'string' ? button(page, control) : await control());
+  }, () => audit.find(action, targetType, match));
 }
 
-test.describe('Audit verification suite — real producers', () => {
-  test.describe.configure({ mode: 'serial' });
-  test.use({ storageState: 'playwright/.auth/suTest.json' });
+async function menuButton(menu: Locator, name: string) {
+  await menu.locator('summary').click();
+  return button(menu, name);
+}
 
-  test('Actions — CREATE', async ({ page }) => {
-    state.actionTitle = `${RUN} Action`;
+const futureDate = (time: string) =>
+  `${new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)}T${time}`;
+
+test.describe('Audit log', () => {
+  test.use({ storageState: ADMIN });
+  test.describe.configure({ timeout: 120_000 });
+
+  test.beforeEach(async ({ page }) => {
+    prefix = uniquePrefix('Audit');
+    audit = new AuditTrail(page);
+    memberId = (await users()).testuser01.id;
+    conversations = [];
+    blocked = false;
+  });
+
+  test.afterEach(async () => {
+    if (blocked) {
+      await django("from messaging.models import UserBlock\nUserBlock.objects.filter(blocker__username='suTest', blocked__username='testuser01').delete()");
+    }
+    await removeRecords(prefix, conversations);
+  });
+
+  test('Actions: create, assign, remove, reassign, and delete', async ({ page }) => {
+    const label = `${prefix} Action`;
+    const target = page.locator('select[name="targets-0-user"]');
+    let url = '';
+
+    await audited('Create and assign', async () => {
+      await page.goto('/actions/create/');
+      await page.locator('#id_title').fill(label);
+      await page.locator('#id_instructions').fill('Audit verification');
+      await target.selectOption(memberId);
+      await submit(button(page, 'Save Action'));
+      url = `/actions/manage/${await idFromUrl(page, /\/actions\/manage\/(\d+)\/$/)}/`;
+    }, async () => {
+      await audit.find('CREATE', 'Action', { label });
+      await audit.find('CREATE', 'ActionTarget', { label });
+      await audit.find('ASSIGN', 'ActionAssignment', { label });
+    });
+
+    await audited('Edit and remove the assignment', async () => {
+      await page.goto(`${url}edit/`);
+      await expect(target).toHaveValue(memberId);
+      await page.locator('#id_instructions').fill('Audit verification updated');
+      await button(page.locator('[data-action-target-row]').first(), 'Remove Target').click();
+      await submit(button(page, 'Save Action'));
+    }, async () => {
+      await audit.find('UPDATE', 'Action', { label });
+      await audit.find('REMOVE', 'ActionAssignment', { label });
+      await audit.find('DELETE', 'ActionTarget', { label });
+    });
+
+    await audited('Reassign', async () => {
+      await page.goto(`${url}edit/`);
+      await target.selectOption(memberId);
+      await submit(button(page, 'Save Action'));
+    }, () => audit.find('ASSIGN', 'ActionAssignment', { label }));
+
+    await auditedAction(page, `${url}delete/`, 'Delete Action', 'DELETE', 'Action', { label });
+  });
+
+  test('Events: create, invite, withdraw, reinvite, and delete', async ({ page }) => {
+    const label = `${prefix} Event`;
+    const invitee = page.locator('select[name="invitation-0-user"]');
+    let url = '';
+
+    await audited('Create and invite', async () => {
+      await page.goto('/events/create/');
+      await page.locator('#id_title').fill(label);
+      await page.locator('#id_description').fill('Audit verification event');
+      await page.locator('#id_start_at').fill(futureDate('12:00'));
+      await page.locator('#id_end_at').fill(futureDate('13:00'));
+      await page.locator('#id_visibility').selectOption('MEMBERS');
+      await invitee.selectOption(memberId);
+      await submit(button(page, 'Save Event'));
+      url = `/events/${await idFromUrl(page, /\/events\/(\d+)\/$/)}/`;
+    }, async () => {
+      await audit.find('CREATE', 'event', { label });
+      await audit.find('CREATE', 'EventTarget', { label });
+      await audit.find('ASSIGN', 'EventInvitation', { label });
+    });
+
+    await audited('Edit and withdraw the invitation', async () => {
+      await page.goto(`${url}edit/`);
+      await expect(invitee).toHaveValue(memberId);
+      await page.locator('#id_description').fill('Audit verification event updated');
+      await button(page.locator('[data-event-target-formset="invitation"] [data-event-target-row]').first(), 'Remove target').click();
+      await submit(button(page, 'Save Event'));
+    }, async () => {
+      await audit.find('UPDATE', 'event', { label });
+      await audit.find('REMOVE', 'EventInvitation', { label });
+    });
+
+    await audited('Reinvite', async () => {
+      await page.goto(`${url}edit/`);
+      await invitee.selectOption(memberId);
+      await submit(button(page, 'Save Event'));
+    }, () => audit.find('ASSIGN', 'EventInvitation', { label }));
+
+    await auditedAction(page, `${url}delete/`, 'Delete Event', 'DELETE', 'event', { label });
+  });
+
+  test('Voting: draft, edit, and delete', async ({ page }) => {
+    const label = `${prefix} Vote`;
+    let url = '';
+
+    await audited('Create draft', async () => {
+      await page.goto('/votes/manage/create/');
+      await page.locator('#id_title').fill(label);
+      await submit(button(page, 'Save as Draft'));
+      url = `/votes/manage/${await idFromUrl(page, /\/votes\/manage\/(\d+)\/$/)}/`;
+    }, () => audit.find('CREATE', 'Vote', { label }));
+
+    await audited('Edit draft', async () => {
+      await page.goto(`${url}edit/`);
+      await page.locator('#id_description').fill('Audit verification draft updated');
+      await submit(button(page, 'Save as Draft'));
+    }, () => audit.find('UPDATE', 'Vote', { label }));
+
+    await auditedAction(page, `${url}delete/`, 'Delete Vote', 'DELETE', 'Vote', { label });
+  });
+
+  test('Voting: open and close', async ({ page }) => {
+    const label = `${prefix} Open Vote`;
+    let url = '';
+
+    await audited('Create with options and a voter', async () => {
+      await page.goto('/votes/manage/create/');
+      await page.locator('#id_title').fill(label);
+      await page.locator('select[name="approval_rule"]').selectOption('SIMPLE_MAJORITY');
+      await page.locator('input[name="options-0-label"]').fill('Yes');
+      await page.locator('input[name="options-1-label"]').fill('No');
+      await page.locator('select[name="targets-0-user"]').selectOption(memberId);
+      await submit(button(page, 'Save as Draft'));
+      url = `/votes/manage/${await idFromUrl(page, /\/votes\/manage\/(\d+)\/$/)}/`;
+    }, async () => {
+      await audit.find('CREATE', 'VoteOption', { label: `${label}: Yes` });
+      await audit.find('CREATE', 'VoteEligibilityTarget', { label });
+    });
+
+    await audited('Open', async () => {
+      await page.goto(url);
+      await submit(button(page, 'Open Vote'));
+    }, async () => {
+      expect((await audit.find('UPDATE', 'Vote', { label })).next).toContain("'OPEN'");
+      await audit.find('ASSIGN', 'VoteEligibleUser', { label });
+    });
+
+    await audited('Close', async () => {
+      await page.goto(url);
+      await submit(button(page, 'Close Vote'));
+    }, async () => {
+      expect((await audit.find('UPDATE', 'Vote', { label })).next).toContain("'CLOSED'");
+    });
+  });
+
+  test('Resources: create and edit a link', async ({ page }) => {
+    const label = `${prefix} Resource`;
+    let url = '';
+
+    await audited('Create', async () => {
+      await page.goto('/resources/manage/create/');
+      await page.locator('#id_title').fill(label);
+      await page.locator('#id_resource_type').selectOption('LINK');
+      await page.locator('#id_external_url').fill('https://example.com/audit-test');
+      await page.locator('#id_visibility').selectOption('MEMBERS');
+      await submit(button(page, 'Create Resource'));
+      url = `/resources/manage/${await idFromUrl(page, /\/resources\/manage\/(\d+)\/$/)}/`;
+    }, () => audit.find('CREATE', 'Resource', { label }));
+
+    await audited('Edit', async () => {
+      await page.goto(`${url}edit/`);
+      await page.locator('#id_description').fill('Updated by audit verification');
+      await submit(button(page, 'Save Changes'));
+    }, () => audit.find('UPDATE', 'Resource', { label }));
+  });
+
+  test('Announcements: publish to one member', async ({ page }) => {
+    const label = `${prefix} Announcement`;
+    await audited('Publish', async () => {
+      await page.goto('/announcements/create/');
+      await page.locator('#id_title').fill(label);
+      await page.locator('#id_body').fill('Audit verification announcement');
+      await page.locator('#id_audience').selectOption('TARGETED');
+      await page.locator('select[name="targets-0-user"]').selectOption(memberId);
+      await submit(button(page, 'Publish Announcement'));
+    }, () => audit.find('CREATE', 'Announcement', { label }));
+  });
+
+  test('Tavern: manage a category, board, thread, and post', async ({ page }) => {
+    const category = `${prefix} Category`;
+    const board = `${prefix} Board`;
+    const thread = `${prefix} Thread`;
+    let categoryId = '';
+    let boardUrl = '';
+    let threadUrl = '';
+    let postId = '';
+
+    await audited('Create category', async () => {
+      await page.goto('/community/categories/create/');
+      await page.locator('#id_name').fill(category);
+      await submit(button(page, 'Create Category'));
+    }, async () => {
+      categoryId = (await audit.find('CREATE', 'forum category', { label: category })).fields['Target ID'];
+    });
+    const section = page.locator(`#category-${categoryId}`);
+    await audited('Edit category', async () => {
+      await page.goto(`/community/categories/${categoryId}/edit/`);
+      await page.locator('#id_description').fill('Updated by audit verification');
+      await submit(button(page, 'Save Changes'));
+    }, () => audit.find('UPDATE', 'forum category', { label: category }));
+    await auditedAction(page, '/community/', async () => button(section, 'Archive'), 'ARCHIVE', 'forum category', { label: category });
+    await auditedAction(page, '/community/?archived=1', async () => button(section, 'Restore'), 'RESTORE', 'forum category', { label: category });
+
+    await audited('Create board', async () => {
+      await page.goto(`/community/categories/${categoryId}/boards/create/`);
+      await page.locator('#id_name').fill(board);
+      await submit(button(page, 'Create Board'));
+      boardUrl = `/community/boards/${await idFromUrl(page, /\/boards\/(\d+)\/$/)}/`;
+    }, () => audit.find('CREATE', 'forum board', { label: board }));
+    await audited('Edit board', async () => {
+      await page.goto(`${boardUrl}edit/`);
+      await page.locator('#id_description').fill('Updated by audit verification');
+      await submit(button(page, 'Save Changes'));
+    }, () => audit.find('UPDATE', 'forum board', { label: board }));
+    for (const action of ['Lock', 'Unlock', 'Archive', 'Restore']) {
+      await auditedAction(page, boardUrl, `${action} Board`, action.toUpperCase(), 'forum board', { label: board });
+    }
+
+    await audited('Create thread', async () => {
+      await page.goto(`${boardUrl}threads/create/`);
+      await page.locator('#id_title').fill(thread);
+      await page.locator('#id_body').fill('Audit verification opening post.');
+      await submit(button(page, 'Create Thread'));
+      threadUrl = `/community/threads/${await idFromUrl(page, /\/threads\/(\d+)\/$/)}/`;
+    }, () => audit.find('CREATE', 'forum thread', { label: thread }));
+    await audited('Edit thread', async () => {
+      await page.goto(`${threadUrl}edit/`);
+      await page.locator('#id_title').fill(`${thread} Edited`);
+      await submit(button(page, 'Save Changes'));
+    }, () => audit.find('UPDATE', 'forum thread', { label: `${thread} Edited` }));
+    for (const action of ['Pin', 'Unpin', 'Lock', 'Unlock']) {
+      await auditedAction(page, threadUrl, () => menuButton(page.locator('.forum-moderation-actions'), action),
+        action.toUpperCase(), 'forum thread', { label: thread });
+    }
+    for (const action of ['Archive', 'Restore']) {
+      await auditedAction(page, threadUrl, `${action} Thread`, action.toUpperCase(), 'forum thread', { label: thread });
+    }
+
+    await audited('Create post', async () => {
+      await page.goto(threadUrl);
+      await page.locator('#reply #id_body').fill('Audit verification reply.');
+      await submit(button(page, 'Post Reply'));
+      postId = await idFromUrl(page, /#post-(\d+)$/);
+    }, () => audit.find('CREATE', 'forum post', { id: postId }));
+    await audited('Edit post', async () => {
+      await page.goto(`/community/posts/${postId}/edit/`);
+      await page.locator('#id_body').fill('Audit verification reply edited.');
+      await submit(button(page, 'Save Changes'));
+    }, () => audit.find('UPDATE', 'forum post', { id: postId }));
+    for (const action of ['Archive', 'Restore']) {
+      await auditedAction(page, threadUrl, () => menuButton(page.locator(`#post-${postId} .forum-post-menu`), action),
+        action.toUpperCase(), 'forum post', { id: postId });
+    }
+  });
+
+  test('Tavern: move, split, and merge threads', async ({ page }) => {
+    const ids = await django<Record<string, string>>(`
+from accounts.models import User
+from community.models import ForumCategory, ForumBoard
+from community.services import create_forum_thread, create_forum_post
+
+admin = User.objects.get(username='suTest')
+category = ForumCategory.objects.create(name=args + ' Category')
+board = ForumBoard.objects.create(category=category, name=args + ' Board')
+other = ForumBoard.objects.create(category=category, name=args + ' Other Board')
+source = create_forum_thread(user=admin, board=board, title=args + ' Source', body='Opening post.')
+reply = create_forum_post(user=admin, thread=source, body='Reply to split.')
+target = create_forum_thread(user=admin, board=other, title=args + ' Target', body='Opening post.')
+result = {k: str(v.pk) for k, v in dict(other=other, source=source, reply=reply, target=target).items()}
+`, prefix);
+    const url = `/community/threads/${ids.source}/`;
+    const source = `${prefix} Source`;
+
+    await audited('Move', async () => {
+      await page.goto(`${url}move/`);
+      await page.locator('#id_destination_board').selectOption(ids.other);
+      await submit(button(page, 'Move Thread'));
+    }, () => audit.find('MOVE', 'forum thread', { label: source }));
+
+    await audited('Split', async () => {
+      await page.goto(`${url}split/`);
+      await page.locator('#id_title').fill(`${prefix} Split`);
+      await page.locator('#id_destination_board').selectOption(ids.other);
+      await page.locator('#id_posts').selectOption(ids.reply);
+      await submit(button(page, 'Split Thread'));
+    }, async () => {
+      await audit.find('SPLIT', 'forum thread', { label: source });
+      await audit.find('CREATE', 'forum thread', { label: `${prefix} Split` });
+      await audit.find('MOVE', 'forum post', { id: ids.reply });
+    });
+
+    await audited('Merge', async () => {
+      await page.goto(`${url}merge/`);
+      await page.locator('#id_destination_thread').selectOption(ids.target);
+      await submit(button(page, 'Merge Thread'));
+    }, async () => {
+      await audit.find('MERGE', 'forum thread', { label: source });
+      await audit.find('MERGE', 'forum thread', { label: `${prefix} Target` });
+    });
+  });
+
+  test('Messaging: converse, block, unblock, and leave', async ({ page }) => {
+    let id = '';
+
+    await audited('Start a direct conversation', async () => {
+      await page.goto('/messages/');
+      await link(page, 'New Conversation').click();
+      await page.locator('select[name="participants"]').selectOption(memberId);
+      await submit(button(page, 'Start Conversation'));
+      id = await idFromUrl(page, /\/messages\/(\d+)\/$/);
+      conversations.push(id);
+    }, () => audit.find('CREATE', 'conversation', { id }));
+    const url = `/messages/${id}/`;
+
+    await audited('Send a message', async () => {
+      await page.goto(url);
+      await page.locator('.messages-composer-form [name="body"]').fill(`${prefix} message`);
+      await submit(button(page, 'Send'));
+    }, async () => {
+      const record = await audit.find('CREATE', 'message');
+      expect(record.fields['Request Path']).toBe(`${url}send/`);
+      expect(record.text).not.toContain(`${prefix} message`);
+    });
+
+    // These actions are posted directly so the audit check does not depend on
+    // the conversation menu's layout.
+    const post = (path: string, action: string, type: string, label: string) =>
+      audited(`${action} ${type}`, async () => {
+        expect((await postForm(page, path)).status()).toBe(302);
+      }, () => audit.find(action, type, { label }));
+
+    blocked = true;
+    await post(`/messages/block/${memberId}/`, 'CREATE', 'user block', 'suTest blocked testuser01');
+    await post(`/messages/unblock/${memberId}/`, 'DELETE', 'user block', 'suTest blocked testuser01');
+    blocked = false;
+    await post(`${url}leave/`, 'UPDATE', 'conversation participant', `suTest in conversation ${id}`);
+  });
+
+  test('Messaging: start a group conversation', async ({ page }) => {
+    const label = `${prefix} Group`;
+    const classId = await django<string>(
+      'from organization.models import CitizenshipClass\nresult = str(CitizenshipClass.objects.create(name=args).pk)',
+      `${prefix} Class`,
+    );
+    await audited('Create group', async () => {
+      await page.goto('/messages/');
+      await link(page, 'New Conversation').click();
+      await button(page, 'Groups').click();
+      await page.locator('[data-conversation-form] [name="title"]').fill(label);
+      await page.locator('select[name="targets-0-citizenship_class"]').selectOption(classId);
+      await submit(button(page, 'Start Conversation'));
+    }, () => audit.find('CREATE', 'conversation', { label }));
+  });
+
+  test('Django admin: citizenship class changes', async ({ page }) => {
+    const list = '/admin/organization/citizenshipclass/';
+    const match = { label: `${prefix} Class`, source: 'ADMIN' as const };
+    let url = '';
+
+    await audited('Create', async () => {
+      await page.goto(`${list}add/`);
+      await page.locator('#id_name').fill(match.label);
+      await submit(page.locator('input[name="_save"]'));
+    }, async () => {
+      const record = await audit.find('CREATE', 'Citizenship class', match);
+      url = `${list}${record.fields['Target ID']}/`;
+    });
+    await audited('Edit', async () => {
+      await page.goto(`${url}change/`);
+      await page.locator('#id_description').fill('Audit verification changed');
+      await submit(page.locator('input[name="_save"]'));
+    }, () => audit.find('UPDATE', 'Citizenship class', match));
+    await auditedAction(page, `${url}delete/`, async () => page.locator('#content form input[type="submit"]'),
+      'DELETE', 'Citizenship class', match);
+  });
+
+  test('Django admin: account status and roles', async ({ page }) => {
+    const match = { label: `${prefix}-account`.toLowerCase(), source: 'ADMIN' as const };
+    const role = `${prefix} Role`;
+    const roleId = await django<string>(
+      'from django.contrib.auth.models import Group\nresult = str(Group.objects.create(name=args).pk)', role,
+    );
+    const save = page.locator('input[name="_save"]');
+    let url = '';
+
+    await audited('Create account', async () => {
+      const password = `E2E-only-${Date.now()}-Test!`;
+      await page.goto('/admin/accounts/user/add/');
+      await page.locator('#id_username').fill(match.label);
+      await page.locator('#id_password1').fill(password);
+      await page.locator('#id_password2').fill(password);
+      await page.locator('#id_account_status').selectOption('PENDING');
+      await submit(save);
+    }, async () => {
+      const record = await audit.find('CREATE', 'user account', match);
+      url = `/admin/accounts/user/${record.fields['Target ID']}/change/`;
+    });
+
+    for (const [status, action] of [['MEMBER', 'APPROVE'], ['SUSPENDED', 'SUSPEND'], ['MEMBER', 'RESTORE']]) {
+      await audited(`${action} account`, async () => {
+        await page.goto(url);
+        await page.locator('#id_account_status').selectOption(status);
+        await submit(save);
+      }, () => audit.find(action, 'user account', match));
+    }
+
+    await audited('Assign role', async () => {
+      await page.goto(url);
+      await page.locator('#id_groups_from').selectOption(roleId);
+      await page.locator('#id_groups_add').click();
+      await submit(save);
+    }, async () => {
+      expect((await audit.find('ASSIGN', 'application role', match)).next).toContain(role);
+    });
+    await audited('Remove role', async () => {
+      await page.goto(url);
+      await page.locator('#id_groups_to').selectOption(roleId);
+      await page.locator('#id_groups_remove').click();
+      await submit(save);
+    }, async () => {
+      expect((await audit.find('REMOVE', 'application role', match)).previous).toContain(role);
+    });
+  });
+
+  test('Filters narrow the log and members cannot open it', async ({ page, openAs }) => {
     await page.goto('/actions/create/');
-    await page.locator('#id_title').fill(state.actionTitle);
-    await page.locator('#id_instructions').fill('Audit verification: create');
-    await page.getByRole('button', { name: 'Save Action' }).click();
-    state.actionId = idFrom(page.url(), /\/actions\/manage\/(\d+)\/$/);
-    await assertAudit(page, 'CREATE', 'Action', state.actionTitle);
+    await page.locator('#id_title').fill(`${prefix} Filtered`);
+    await submit(button(page, 'Save Action'));
+
+    await page.goto(AUDIT_URL);
+    await page.locator('#audit-actor').fill('suTest');
+    await page.locator('#audit-action').selectOption('CREATE');
+    await page.locator('#audit-target-type').fill('Action');
+    await page.locator('#audit-source').selectOption('WEB_APP');
+    await button(page, 'Apply Filters').click();
+    const row = page.locator('.administration-audit-table tbody tr').first();
+    await expect(row).toContainText(`${prefix} Filtered`);
+    await expect(row).toContainText('Web App');
+    await row.getByRole('link', { name: /View audit record/ }).click();
+    await expect(page.getByRole('heading', { name: 'Record Summary' })).toBeVisible();
+
+    const member = await openAs(MEMBER);
+    expect(await statusOf(member, AUDIT_URL)).toBe(403);
+    expect(await statusOf(member, page.url())).toBe(403);
   });
-
-  test('Actions — UPDATE', async ({ page }) => {
-    expect(state.actionId).toBeDefined();
-    await page.goto(`/actions/manage/${state.actionId}/edit/`);
-    await page.locator('#id_instructions').fill('Audit verification: updated');
-    await page.getByRole('button', { name: 'Save Action' }).click();
-    await assertAudit(page, 'UPDATE', 'Action', state.actionTitle!);
-  });
-
-  test('Actions — DELETE', async ({ page }) => {
-    expect(state.actionId).toBeDefined();
-    await page.goto(`/actions/manage/${state.actionId}/delete/`);
-    await page.locator('main form[method="post"]').first().locator('button[type="submit"]').click();
-    await assertAudit(page, 'DELETE', 'Action', state.actionTitle!);
-  });
-
-  test('The Tavern — category CREATE', async ({ page }) => {
-    state.categoryName = `${RUN} Category`;
-    await page.goto('/community/categories/create/');
-    await page.locator('#id_name').fill(state.categoryName);
-    await page.locator('main form[method="post"] button[type="submit"]').click();
-    await expect(page).toHaveURL(/\/community\/$/);
-    // Read the generated category ID from the forum section.
-    const section = page.locator('[id^="category-"]')
-      .filter({ hasText: state.categoryName }).first();
-    await expect(section).toBeVisible();
-    state.categoryId = idFrom(await section.getAttribute('id') || '', /^category-(\d+)$/);
-    await assertAudit(page, 'CREATE', 'forum category', state.categoryName);
-  });
-
-  test('The Tavern — category UPDATE', async ({ page }) => {
-    await page.goto(`/community/categories/${state.categoryId}/edit/`);
-    await page.locator('#id_description').fill('Updated by audit verification');
-    await page.locator('main form[method="post"] button[type="submit"]').click();
-    await assertAudit(page, 'UPDATE', 'forum category', state.categoryName!);
-  });
-
-  test('The Tavern — category ARCHIVE', async ({ page }) => {
-    await page.goto('/community/');
-    await postWithCsrf(page, `/community/categories/${state.categoryId}/archive/`);
-    await assertAudit(page, 'ARCHIVE', 'forum category', state.categoryName!);
-  });
-
-  test('The Tavern — category RESTORE', async ({ page }) => {
-    await page.goto('/community/?archived=1');
-    await postWithCsrf(page, `/community/categories/${state.categoryId}/restore/`);
-    await assertAudit(page, 'RESTORE', 'forum category', state.categoryName!);
-  });
-
-  test('The Tavern — board CREATE', async ({ page }) => {
-    state.boardName = `${RUN} Board`;
-    await page.goto(`/community/categories/${state.categoryId}/boards/create/`);
-    await page.locator('#id_name').fill(state.boardName);
-    await page.locator('#id_thread_creation_policy').selectOption('OPEN');
-    await page.getByRole('button', { name: 'Create Board' }).click();
-    state.boardId = idFrom(page.url(), /\/community\/boards\/(\d+)\/$/);
-    await assertAudit(page, 'CREATE', 'forum board', state.boardName);
-  });
-
-  test('The Tavern — board LOCK', async ({ page }) => {
-    await page.goto(`/community/boards/${state.boardId}/`);
-    await postWithCsrf(page, `/community/boards/${state.boardId}/lock/`);
-    await assertAudit(page, 'LOCK', 'forum board', state.boardName!);
-  });
-
-  test('The Tavern — board UNLOCK', async ({ page }) => {
-    await page.goto(`/community/boards/${state.boardId}/`);
-    await postWithCsrf(page, `/community/boards/${state.boardId}/unlock/`);
-    await assertAudit(page, 'UNLOCK', 'forum board', state.boardName!);
-  });
-
-  test('The Tavern — thread CREATE', async ({ page }) => {
-    state.threadTitle = `${RUN} Thread`;
-    await page.goto(`/community/boards/${state.boardId}/threads/create/`);
-    await page.locator('#id_title').fill(state.threadTitle);
-    await page.locator('#id_body').fill('Audit verification opening post.');
-    await page.locator('main form[method="post"] button[type="submit"]').last().click();
-    state.threadId = idFrom(page.url(), /\/community\/threads\/(\d+)\/$/);
-    await assertAudit(page, 'CREATE', 'forum thread', state.threadTitle);
-  });
-
-  for (const [action, endpoint] of [
-    ['PIN', 'pin'],
-    ['UNPIN', 'unpin'],
-    ['LOCK', 'lock'],
-    ['UNLOCK', 'unlock'],
-    ['ARCHIVE', 'archive'],
-    ['RESTORE', 'restore'],
-  ] as const) {
-    test(`The Tavern — thread ${action}`, async ({ page }) => {
-      await page.goto(`/community/threads/${state.threadId}/${action === 'RESTORE' ? '?archived=1' : ''}`);
-      await postWithCsrf(page, `/community/threads/${state.threadId}/${endpoint}/`);
-      await assertAudit(page, action, 'forum thread', state.threadTitle!);
-    });
-  }
-
-  test('Resources — CREATE link resource', async ({ page }) => {
-    state.resourceTitle = `${RUN} Resource`;
-    await page.goto('/resources/manage/create/');
-    await page.locator('#id_title').fill(state.resourceTitle);
-    await page.locator('#id_resource_type').selectOption('LINK');
-    await page.locator('#id_external_url').fill('https://example.com/audit-test');
-    await page.locator('#id_visibility').selectOption('MEMBERS');
-    await page.locator('main form[method="post"] button[type="submit"]').last().click();
-    state.resourceId = idFrom(page.url(), /\/resources\/manage\/(\d+)\/$/);
-    await assertAudit(page, 'CREATE', 'Resource', state.resourceTitle);
-  });
-
-  test('Resources — UPDATE', async ({ page }) => {
-    await page.goto(`/resources/manage/${state.resourceId}/edit/`);
-    await page.locator('#id_description').fill('Updated by audit verification suite');
-    await page.locator('main form[method="post"] button[type="submit"]').last().click();
-    await assertAudit(page, 'UPDATE', 'Resource', state.resourceTitle!);
-  });
-
-  test('Organization Admin — CREATE citizenship class', async ({ page }) => {
-    state.organizationName = `${RUN} Class`;
-    await page.goto('/admin/organization/citizenshipclass/add/');
-    await page.locator('#id_name').fill(state.organizationName);
-    await page.locator('input[name="_save"]').click();
-    await expect(page).toHaveURL(/\/admin\/organization\/citizenshipclass\/(?:\?.*)?$/);
-    await adminAudit(page, 'CREATE', 'Citizenship class', state.organizationName);
-  });
-
-  test('Organization Admin — UPDATE citizenship class', async ({ page }) => {
-    await page.goto(`/admin/organization/citizenshipclass/?q=${encodeURIComponent(state.organizationName!)}`);
-    await page.getByRole('link', { name: state.organizationName!, exact: true }).click();
-    state.organizationId = idFrom(page.url(), /\/admin\/organization\/citizenshipclass\/(\d+)\/change\//);
-    await page.locator('#id_description').fill('Audit verification changed');
-    await page.locator('input[name="_save"]').click();
-    await adminAudit(page, 'UPDATE', 'Citizenship class', state.organizationName!);
-  });
-
-  test('Organization Admin — DELETE citizenship class', async ({ page }) => {
-    await page.goto(`/admin/organization/citizenshipclass/${state.organizationId}/delete/`);
-    await page.locator('form input[type="submit"]').last().click();
-    await adminAudit(page, 'DELETE', 'Citizenship class', state.organizationName!);
-  });
-
-  test('Messaging — CREATE direct conversation', async ({ page }) => {
-    await page.goto('/messages/');
-    const target = page.locator('select[name="participants"] option')
-      .filter({ hasText: 'testuser01' }).first();
-    await expect(target).toHaveCount(1);
-    const userId = await target.getAttribute('value');
-    expect(userId).toBeTruthy();
-    state.testUserId = Number(userId);
-    const csrf = await page.locator('input[name="csrfmiddlewaretoken"]').first().inputValue();
-    const response = await page.request.post('/messages/create/', {
-      form: { csrfmiddlewaretoken: csrf, conversation_type: 'DIRECT', participants: userId! },
-    });
-    expect(response.ok()).toBeTruthy();
-    state.conversationId = idFrom(response.url(), /\/messages\/(\d+)\/$/);
-    await assertAudit(page, 'CREATE', 'conversation', `Conversation ${state.conversationId}`);
-  });
-
-  test('Messaging — CREATE message', async ({ page }) => {
-    await page.goto(`/messages/${state.conversationId}/`);
-    const csrf = await page.locator('input[name="csrfmiddlewaretoken"]').first().inputValue();
-    const response = await page.request.post(`/messages/${state.conversationId}/send/`, {
-      form: { csrfmiddlewaretoken: csrf, body: `${RUN} Message` },
-    });
-    expect(response.ok()).toBeTruthy();
-    // Message labels do not contain the body; verify its conversation ID in the recorded JSON.
-    await page.goto(`${AUDIT}?action=CREATE&target_type=message`);
-    const record = page.locator('.administration-audit-table tbody tr').first();
-    await expect(record).toBeVisible();
-    await record.getByRole('link', { name: /View audit record/i }).click();
-    await expect(page.getByRole('heading', { name: 'Recorded Values' })).toBeVisible();
-    await expect(page.locator('.administration-audit-value-panel').last())
-      .toContainText(String(state.conversationId));
-  });
-
-  test('Messaging — CREATE user block', async ({ page }) => {
-    await page.goto(`/messages/${state.conversationId}/`);
-    await postWithCsrf(page, `/messages/block/${state.testUserId}/`);
-    await page.goto(`${AUDIT}?action=CREATE&target_type=user%20block`);
-    await expect(page.locator('.administration-audit-table tbody tr').first()).toBeVisible();
-  });
-
-  test('Messaging — DELETE user block', async ({ page }) => {
-    await page.goto('/messages/');
-    await postWithCsrf(page, `/messages/unblock/${state.testUserId}/`);
-    await page.goto(`${AUDIT}?action=DELETE&target_type=user%20block`);
-    await expect(page.locator('.administration-audit-table tbody tr').first()).toBeVisible();
-  });
-
-  test('Messaging — UPDATE conversation participant on leave', async ({ page }) => {
-    await page.goto(`/messages/${state.conversationId}/`);
-    await postWithCsrf(page, `/messages/${state.conversationId}/leave/`);
-    await page.goto(`${AUDIT}?action=UPDATE&target_type=conversation%20participant`);
-    await expect(page.locator('.administration-audit-table tbody tr').first()).toBeVisible();
-  });
-
-  test('Events — CREATE', async ({ page }) => {
-    state.eventTitle = `${RUN} Event`;
-    await page.goto('/events/create/');
-    await page.locator('#id_title').fill(state.eventTitle);
-    await page.locator('#id_description').fill('Audit verification event');
-    await page.locator('#id_start_at').fill('2027-06-01T12:00');
-    await page.locator('#id_end_at').fill('2027-06-01T13:00');
-    await page.locator('#id_visibility').selectOption('MEMBERS');
-    await page.getByRole('button', { name: 'Save Event' }).click();
-    state.eventId = idFrom(page.url(), /\/events\/(\d+)\/$/);
-    await assertAudit(page, 'CREATE', 'event', state.eventTitle);
-  });
-
-  test('Events — UPDATE', async ({ page }) => {
-    await page.goto(`/events/${state.eventId}/edit/`);
-    await page.locator('#id_description').fill('Audit verification event updated');
-    await page.getByRole('button', { name: 'Save Event' }).click();
-    await assertAudit(page, 'UPDATE', 'event', state.eventTitle!);
-  });
-
-  test('Events — DELETE', async ({ page }) => {
-    await page.goto(`/events/${state.eventId}/delete/`);
-    await page.locator('main form[method="post"] button[type="submit"]').click();
-    await assertAudit(page, 'DELETE', 'event', state.eventTitle!);
-  });
-
-  test('Voting — CREATE draft', async ({ page }) => {
-    state.voteTitle = `${RUN} Vote`;
-    await page.goto('/votes/manage/create/');
-    await page.locator('#id_title').fill(state.voteTitle);
-    await page.locator('#id_description').fill('Audit verification draft');
-    await page.getByRole('button', { name: 'Save as Draft' }).click();
-    state.voteId = idFrom(page.url(), /\/votes\/manage\/(\d+)\/$/);
-    await assertAudit(page, 'CREATE', 'Vote', state.voteTitle);
-  });
-
-  test('Voting — UPDATE draft', async ({ page }) => {
-    await page.goto(`/votes/manage/${state.voteId}/edit/`);
-    await page.locator('#id_description').fill('Audit verification draft updated');
-    await page.getByRole('button', { name: 'Save as Draft' }).click();
-    await assertAudit(page, 'UPDATE', 'Vote', state.voteTitle!);
-  });
-
-  test('Voting — DELETE draft', async ({ page }) => {
-    await page.goto(`/votes/manage/${state.voteId}/delete/`);
-    await page.locator('main form[method="post"] button[type="submit"]').click();
-    await assertAudit(page, 'DELETE', 'Vote', state.voteTitle!);
-  });
-
-
-  test('Accounts Admin — CREATE a disposable pending account', async ({ page }) => {
-    state.accountName = `${RUN}-account`.toLowerCase();
-    const password = `E2E-only-${Date.now()}-Test!`;
-    await page.goto('/admin/accounts/user/add/');
-    await page.locator('#id_username').fill(state.accountName);
-    await page.locator('#id_password1').fill(password);
-    await page.locator('#id_password2').fill(password);
-    await page.locator('#id_account_status').selectOption('PENDING');
-    await page.locator('input[name="_save"]').click();
-    await page.goto(`/admin/accounts/user/?q=${encodeURIComponent(state.accountName)}`);
-    await page.getByRole('link', { name: state.accountName, exact: true }).click();
-    state.accountId = idFrom(page.url(), /\/admin\/accounts\/user\/(\d+)\/change\//);
-    await adminAudit(page, 'CREATE', 'user account', state.accountName);
-  });
-
-  for (const [status, action] of [
-    ['MEMBER', 'APPROVE'],
-    ['SUSPENDED', 'SUSPEND'],
-    ['MEMBER', 'RESTORE'],
-  ] as const) {
-    test(`Accounts Admin — ${action}`, async ({ page }) => {
-      await page.goto(`/admin/accounts/user/${state.accountId}/change/`);
-      await page.locator('#id_account_status').selectOption(status);
-      await page.locator('input[name="_save"]').click();
-      await expect(page).toHaveURL(/\/admin\/accounts\/user\/(?:\?.*)?$/);
-      await adminAudit(page, action, 'user account', state.accountName!);
-    });
-  }
-
-  test('Accounts Admin — ASSIGN and REMOVE an application role', async ({ page }) => {
-    await page.goto(`/admin/accounts/user/${state.accountId}/change/`);
-    const choices = page.locator('#id_groups option');
-    const first = choices.first();
-    test.skip(await choices.count() === 0, 'No existing Django groups to assign');
-    state.groupValue = (await first.getAttribute('value'))!;
-    await page.locator('#id_groups').selectOption([state.groupValue]);
-    await page.locator('input[name="_save"]').click();
-    await adminAudit(page, 'ASSIGN', 'application role', state.accountName!);
-
-    await page.goto(`/admin/accounts/user/${state.accountId}/change/`);
-    await page.locator('#id_groups').selectOption([]);
-    await page.locator('input[name="_save"]').click();
-    await adminAudit(page, 'REMOVE', 'application role', state.accountName!);
-  });
-
 });

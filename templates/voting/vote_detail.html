@@ -85,14 +85,14 @@
     {% if vote.opens_at %}
         <p>
             Scheduled opening:
-            {{ vote.opens_at }}
+            {{ vote.opens_at }} {{ vote.opens_at|date:"T" }}
         </p>
     {% endif %}
 
     {% if vote.closes_at %}
         <p>
             Closes:
-            {{ vote.closes_at }}
+            {{ vote.closes_at }} {{ vote.closes_at|date:"T" }}
         </p>
     {% endif %}
 
