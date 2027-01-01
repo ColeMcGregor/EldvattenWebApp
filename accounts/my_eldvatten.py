@@ -214,6 +214,12 @@ def get_events_context(user):
 
 
 def get_todo_context(user):
+    if not user.has_member_access:
+        return {
+            "todo_actions": [],
+            "todo_votes": [],
+        }
+
     now = timezone.now()
 
     action_assignments = list(

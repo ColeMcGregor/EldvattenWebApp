@@ -33,10 +33,12 @@ class NotificationFixture(TestCase):
         cls.member = User.objects.create_user(
             username="notification_member",
             password="test-password",
+            account_status="MEMBER",
         )
         cls.other = User.objects.create_user(
             username="notification_other",
             password="test-password",
+            account_status="MEMBER",
         )
 
     def setUp(self):

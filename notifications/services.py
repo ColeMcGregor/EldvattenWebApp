@@ -1,16 +1,56 @@
 import json
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from pywebpush import WebPushException, webpush
+
+from accounts.models import LIMITED_ACCESS_STATUSES, MEMBER_ACCESS_FILTER
 
 from .models import (
     Notification,
     NotificationPreference,
     PushSubscription,
 )
+
+
+# The only notices Pending and Suspended accounts receive or see.
+# ACCOUNT is reserved for notices about the recipient's own membership.
+ACCOUNT_NOTICE_FILTER = Q(notification_type=Notification.Type.ACCOUNT) | Q(
+    notification_type=Notification.Type.SYSTEM,
+    source_type="BugReport",
+)
+
+
+def is_account_notice(notification_type, source_type):
+    return notification_type == Notification.Type.ACCOUNT or (
+        notification_type == Notification.Type.SYSTEM
+        and source_type == "BugReport"
+    )
+
+
+def get_recipient_filter(notification_type, source_type):
+    if is_account_notice(notification_type, source_type):
+        return MEMBER_ACCESS_FILTER | Q(
+            account_status__in=LIMITED_ACCESS_STATUSES,
+        )
+
+    return MEMBER_ACCESS_FILTER
+
+
+def get_visible_notifications(user):
+    """Return stored notifications the user's current status may see."""
+    notifications = Notification.objects.filter(user=user)
+
+    if user.has_member_access:
+        return notifications
+
+    if user.has_account_access:
+        return notifications.filter(ACCOUNT_NOTICE_FILTER)
+
+    return notifications.none()
 
 
 def user_allows_push(
@@ -50,6 +90,14 @@ def create_notifications(
             continue
 
         recipient_ids.add(recipient.pk)
+
+    if recipient_ids:
+        recipient_ids = set(
+            get_user_model().objects
+            .filter(pk__in=recipient_ids)
+            .filter(get_recipient_filter(notification_type, source_type))
+            .values_list("pk", flat=True)
+        )
 
     if not recipient_ids:
         return []
@@ -115,8 +163,17 @@ def send_push_notifications(notifications):
 def send_push_notification(notification):
     now = timezone.now()
 
+    # The recipient's status may have changed since creation.
+    eligible_users = get_user_model().objects.filter(
+        get_recipient_filter(
+            notification.notification_type,
+            notification.source_type,
+        ),
+        pk=notification.user_id,
+    )
+
     subscriptions = PushSubscription.objects.filter(
-        user_id=notification.user_id,
+        user_id__in=eligible_users.values("pk"),
         enabled=True,
         active=True,
     ).filter(
@@ -227,8 +284,7 @@ def mark_notification_unread(notification):
 def mark_all_notifications_read(user):
     now = timezone.now()
 
-    return Notification.objects.filter(
-        user=user,
+    return get_visible_notifications(user).filter(
         is_read=False,
     ).update(
         is_read=True,
@@ -237,8 +293,7 @@ def mark_all_notifications_read(user):
 
 
 def get_unread_notification_count(user):
-    return Notification.objects.filter(
-        user=user,
+    return get_visible_notifications(user).filter(
         is_read=False,
     ).count()
 
@@ -249,9 +304,7 @@ def get_user_notifications(
     read_state="all",
     notification_type="all",
 ):
-    notifications = Notification.objects.filter(
-        user=user,
-    )
+    notifications = get_visible_notifications(user)
 
     if read_state == "unread":
         notifications = notifications.filter(
@@ -278,8 +331,7 @@ def get_user_notifications(
 
 
 def get_unread_notifications(user):
-    return Notification.objects.filter(
-        user=user,
+    return get_visible_notifications(user).filter(
         is_read=False,
     ).order_by(
         "-created_at",

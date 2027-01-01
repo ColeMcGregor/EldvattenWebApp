@@ -15,13 +15,15 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
+from accounts.services import get_account_home_url
+
 from .forms import NotificationPreferenceForm
 from .models import (
-    Notification,
     NotificationPreference,
     PushSubscription,
 )
 from .services import (
+    get_visible_notifications,
     mark_all_notifications_read,
     mark_notification_read,
     mark_notification_unread,
@@ -166,9 +168,8 @@ def notification_preferences_update(request):
 @login_required
 def notification_open(request, notification_id):
     notification = get_object_or_404(
-        Notification,
+        get_visible_notifications(request.user),
         id=notification_id,
-        user=request.user,
     )
 
     mark_notification_read(
@@ -205,9 +206,8 @@ def notification_mark_read(
         )
 
     notification = get_object_or_404(
-        Notification,
+        get_visible_notifications(request.user),
         id=notification_id,
-        user=request.user,
     )
 
     mark_notification_read(
@@ -239,9 +239,8 @@ def notification_mark_unread(
         )
 
     notification = get_object_or_404(
-        Notification,
+        get_visible_notifications(request.user),
         id=notification_id,
-        user=request.user,
     )
 
     mark_notification_unread(
@@ -299,6 +298,9 @@ def push_login_sync(request):
     return render(
         request,
         "notifications/push_login_sync.html",
+        {
+            "redirect_url": get_account_home_url(request.user),
+        },
     )
 
 

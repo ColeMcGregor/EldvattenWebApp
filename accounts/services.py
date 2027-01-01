@@ -3,11 +3,14 @@ import unicodedata
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
+from django.contrib.auth import SESSION_KEY, logout
+from django.contrib.auth.backends import ModelBackend
 from django.contrib.auth.models import Group
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import F, Q
+from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
@@ -18,6 +21,7 @@ from notifications.models import Notification
 from notifications.services import create_notifications
 
 from .models import (
+    MEMBER_ACCESS_FILTER,
     AccountStatus,
     PasswordResetThrottle,
     User,
@@ -68,6 +72,138 @@ def time_zone_middleware(get_response):
     return middleware
 
 
+class AccountStatusBackend(ModelBackend):
+    """
+    Apply account status to sign-in and role permissions.
+
+    Disabled accounts cannot sign in. Roles stay assigned to other
+    non-members but grant nothing until the account is a Member.
+    """
+
+    def user_can_authenticate(self, user):
+        return super().user_can_authenticate(user) and user.can_sign_in
+
+    def get_user_permissions(self, user_obj, obj=None):
+        if not getattr(user_obj, "has_member_access", False):
+            return set()
+
+        return super().get_user_permissions(user_obj, obj)
+
+    def get_group_permissions(self, user_obj, obj=None):
+        if not getattr(user_obj, "has_member_access", False):
+            return set()
+
+        return super().get_group_permissions(user_obj, obj)
+
+    def get_all_permissions(self, user_obj, obj=None):
+        if not getattr(user_obj, "has_member_access", False):
+            return set()
+
+        return super().get_all_permissions(user_obj, obj)
+
+
+# Every route not listed below requires member access.
+RESTRICTED_ACCOUNT_ROUTES = frozenset({
+    "home",
+    "about",
+    "calendar",
+    "tavern",
+    "contact",
+    "privacy",
+    "service_worker",
+    "register",
+    "login",
+    "logout",
+    "account_status",
+    "password_reset",
+    "password_reset_done",
+    "password_reset_confirm",
+    "password_reset_complete",
+    "events:event_list",
+    "events:event_detail",
+    "feedback:report_bug",
+    "feedback:report_received",
+})
+
+LIMITED_ACCOUNT_ROUTES = frozenset({
+    "notification_setup",
+    "my_eldvatten_password_change",
+    "profile_image",
+    "feedback:my_reports",
+    "feedback:my_report_detail",
+    "notifications:notification_list",
+    "notifications:notification_open",
+    "notifications:notification_mark_read",
+    "notifications:notification_mark_unread",
+    "notifications:notification_mark_all_read",
+    "notifications:push_login_sync",
+    "notifications:push_public_key",
+    "notifications:push_subscribe",
+    "notifications:push_status",
+    "notifications:push_set_enabled",
+    "notifications:push_set_active",
+})
+
+PENDING_ACCOUNT_ROUTES = frozenset({
+    "my_eldvatten_account_update",
+})
+
+# Entry points that send restricted accounts to their status page.
+ACCOUNT_ENTRY_ROUTES = frozenset({
+    "tavern_main",
+    "my_eldvatten",
+})
+
+
+def get_account_home_url(user):
+    return reverse(
+        "tavern_main" if user.has_member_access else "account_status"
+    )
+
+
+def account_can_access_route(user, route):
+    if user.has_member_access or route in RESTRICTED_ACCOUNT_ROUTES:
+        return True
+
+    if user.has_account_access and route in LIMITED_ACCOUNT_ROUTES:
+        return True
+
+    return (
+        user.account_status == AccountStatus.PENDING
+        and route in PENDING_ACCOUNT_ROUTES
+    )
+
+
+class AccountAccessMiddleware:
+    """Limit signed-in non-members to the routes their status allows."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        # The backend refused this session's account, so end the session.
+        if SESSION_KEY in request.session and not request.user.is_authenticated:
+            logout(request)
+
+        return self.get_response(request)
+
+    def process_view(self, request, view_func, view_args, view_kwargs):
+        user = request.user
+
+        if not user.is_authenticated or user.has_member_access:
+            return None
+
+        route = request.resolver_match.view_name
+
+        if account_can_access_route(user, route):
+            return None
+
+        if route in ACCOUNT_ENTRY_ROUTES and request.method in ("GET", "HEAD"):
+            return redirect("account_status")
+
+        raise PermissionDenied
+
+
 ACCOUNT_STATUS_TRANSITIONS = {
     AccountStatus.PENDING: {
         AccountStatus.MEMBER,
@@ -91,12 +227,6 @@ ACCOUNT_STATUS_TRANSITIONS = {
 }
 
 
-PASSWORD_RESET_ACCOUNT_STATUSES = {
-    AccountStatus.PENDING,
-    AccountStatus.MEMBER,
-    AccountStatus.SUSPENDED,
-}
-
 PASSWORD_RESET_WINDOW = timedelta(hours=1)
 PASSWORD_RESET_EMAIL_LIMIT = 3
 PASSWORD_RESET_IP_LIMIT = 10
@@ -115,6 +245,7 @@ def get_membership_approvers():
     return (
         User.objects
         .filter(is_active=True)
+        .filter(MEMBER_ACCESS_FILTER)
         .filter(
             Q(is_superuser=True)
             | Q(
@@ -514,7 +645,7 @@ def can_reset_password(account):
     return (
         account is not None
         and account.is_active
-        and account.account_status in PASSWORD_RESET_ACCOUNT_STATUSES
+        and account.has_account_access
         and account.has_usable_password()
     )
 

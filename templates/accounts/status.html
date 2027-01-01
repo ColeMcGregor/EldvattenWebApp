@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Account Status | EldVatten{% endblock %}
+
+{% block content %}
+
+<section class="page-section registration-page account-status-page">
+    <div class="site-width">
+
+        <div class="registration-container account-status-stack">
+
+            <div class="registration-heading">
+                <h1 class="section-heading">{{ status_heading }}</h1>
+                <p>{{ status_explanation }}</p>
+            </div>
+
+            {% if messages %}
+                <div class="account-status-messages" role="status">
+                    {% for message in messages %}
+                        <p>{{ message }}</p>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <section class="card" aria-labelledby="account-status-heading">
+                <div class="card-body">
+                    <p class="card-meta">{{ request.user.get_account_status_display }}</p>
+                    <h2 class="card-title" id="account-status-heading">
+                        Signed in as {{ request.user.username }}
+                    </h2>
+
+                    <div class="button-row">
+                        <a class="button button-primary" href="{% url 'contact' %}">
+                            Contact EldVatten
+                        </a>
+
+                        {% if request.user.has_account_access %}
+                            <a class="button button-secondary" href="{% url 'feedback:my_reports' %}">
+                                My Bug Reports
+                            </a>
+                        {% endif %}
+
+                        <form method="post" action="{% url 'logout' %}" data-sign-out>
+                            {% csrf_token %}
+                            <button class="button button-secondary" type="submit">
+                                Sign Out
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </section>
+
+            {% if password_change_form %}
+                <section class="card" aria-labelledby="account-notices-heading">
+                    <div class="card-body">
+                        <h2 class="card-title" id="account-notices-heading">Notifications</h2>
+
+                        {% if notifications %}
+                            <ul class="account-status-notices">
+                                {% for notification in notifications %}
+                                    <li>
+                                        <a href="{% url 'notifications:notification_open' notification.id %}?next={{ request.path|urlencode }}">
+                                            {{ notification.title }}
+                                        </a>
+                                        {% if not notification.is_read %}
+                                            <span class="account-status-new">New</span>
+                                        {% endif %}
+                                        {% if notification.message %}
+                                            <p>{{ notification.message }}</p>
+                                        {% endif %}
+                                        <p class="card-text">{{ notification.created_at|date:"M j, Y g:i A T" }}</p>
+                                    </li>
+                                {% endfor %}
+                            </ul>
+
+                            {% if unread_count %}
+                                <form method="post" action="{% url 'notifications:notification_mark_all_read' %}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="next" value="{{ request.path }}">
+                                    <button class="button button-secondary" type="submit">
+                                        Mark All as Read
+                                    </button>
+                                </form>
+                            {% endif %}
+                        {% else %}
+                            <p class="card-text">You have no notifications about your account.</p>
+                        {% endif %}
+
+                        <div class="account-status-push">
+                            <p id="device-push-status" aria-live="polite">
+                                Checking notification status...
+                            </p>
+                            <button class="button button-secondary" id="enable-device-push-button" type="button" hidden>
+                                Enable Push on This Device
+                            </button>
+                            <button class="button button-secondary" id="disable-device-push-button" type="button" hidden>
+                                Disable Push on This Device
+                            </button>
+                        </div>
+                    </div>
+                </section>
+            {% endif %}
+
+            {% if account_settings_form %}
+                <details class="card account-status-panel">
+                    <summary class="card-title">Edit Profile</summary>
+
+                    <form class="card-body" method="post" action="{% url 'my_eldvatten_account_update' %}" enctype="multipart/form-data">
+                        {% csrf_token %}
+
+                        <div class="form-field">
+                            <label for="{{ account_settings_form.display_name.id_for_label }}">Display Name</label>
+                            {{ account_settings_form.display_name }}
+                        </div>
+
+                        <div class="form-field">
+                            <label for="{{ account_settings_form.eldvatten_name.id_for_label }}">EldVatten Name</label>
+                            {{ account_settings_form.eldvatten_name }}
+                            <p class="card-text">
+                                This is the name other members will see. Leave it blank to use your display name.
+                            </p>
+                        </div>
+
+                        <div class="form-field">
+                            <label for="{{ account_settings_form.time_zone.id_for_label }}">Time Zone</label>
+                            {{ account_settings_form.time_zone }}
+                        </div>
+
+                        <div class="form-field">
+                            {% if request.user.profile_image %}
+                                <img
+                                    class="account-status-avatar"
+                                    src="{% url 'profile_image' request.user.pk %}"
+                                    alt="Your current profile picture"
+                                    width="88"
+                                    height="88"
+                                >
+                            {% endif %}
+                            <label for="{{ account_settings_form.profile_image.id_for_label }}">Profile Picture</label>
+                            {{ account_settings_form.profile_image }}
+                            <p class="card-text">Upload a PNG or JPEG image, 5 MB or smaller.</p>
+                            {% if request.user.profile_image %}
+                                <label class="account-status-check" for="{{ account_settings_form.remove_profile_image.id_for_label }}">
+                                    {{ account_settings_form.remove_profile_image }}
+                                    Remove current profile picture
+                                </label>
+                            {% endif %}
+                        </div>
+
+                        <button class="button button-primary" type="submit">Save Profile</button>
+                    </form>
+                </details>
+            {% endif %}
+
+            {% if password_change_form %}
+                <details class="card account-status-panel" id="password"{% if password_open %} open{% endif %}>
+                    <summary class="card-title">Change Password</summary>
+
+                    <form class="card-body" method="post" action="{% url 'my_eldvatten_password_change' %}">
+                        {% csrf_token %}
+
+                        <input type="text" autocomplete="username" value="{{ request.user.username }}" hidden readonly>
+
+                        <div class="form-field">
+                            <label for="{{ password_change_form.old_password.id_for_label }}">Current Password</label>
+                            {{ password_change_form.old_password }}
+                        </div>
+
+                        <div class="form-field">
+                            <label for="{{ password_change_form.new_password1.id_for_label }}">New Password</label>
+                            {{ password_change_form.new_password1 }}
+                        </div>
+
+                        <div class="password-requirements">
+                            <span>Use at least 8 characters.</span>
+                            <span>Avoid common passwords or personal information.</span>
+                            <span>Your password cannot be entirely numeric.</span>
+                        </div>
+
+                        <div class="form-field">
+                            <label for="{{ password_change_form.new_password2.id_for_label }}">Confirm New Password</label>
+                            {{ password_change_form.new_password2 }}
+                        </div>
+
+                        <button class="button button-primary" type="submit">Change Password</button>
+                    </form>
+                </details>
+            {% endif %}
+
+        </div>
+
+    </div>
+</section>
+
+<script src="{% static 'js/accounts/account-menu.js' %}" defer></script>
+{% if password_change_form %}
+    <script src="{% static 'js/notifications/push-settings.js' %}" defer></script>
+{% endif %}
+
+{% endblock %}

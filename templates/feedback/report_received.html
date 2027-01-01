@@ -27,7 +27,7 @@
 
             <div class="button-row">
 
-                {% if request.user.is_authenticated %}
+                {% if request.user.has_account_access %}
                     <a
                         href="{% url 'feedback:my_reports' %}"
                         class="button button-primary"

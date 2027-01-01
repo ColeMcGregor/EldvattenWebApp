@@ -88,6 +88,19 @@ class AccountStatus(models.TextChoices):
     DISABLED = "DISABLED", "Disabled"
 
 
+# Statuses that keep limited access to their own account while
+# community content is closed to them.
+LIMITED_ACCESS_STATUSES = (
+    AccountStatus.PENDING,
+    AccountStatus.SUSPENDED,
+)
+
+# Superusers are exempt so the site owner cannot be locked out.
+MEMBER_ACCESS_FILTER = models.Q(account_status=AccountStatus.MEMBER) | models.Q(
+    is_superuser=True,
+)
+
+
 def profile_image_storage():
     return FileSystemStorage(
         location=settings.PRIVATE_MEDIA_ROOT,
@@ -144,6 +157,21 @@ class User(AbstractUser):
             or self.get_full_name().strip()
             or self.username
         )
+
+    @property
+    def has_member_access(self):
+        return self.is_superuser or self.account_status == AccountStatus.MEMBER
+
+    @property
+    def has_account_access(self):
+        return (
+            self.has_member_access
+            or self.account_status in LIMITED_ACCESS_STATUSES
+        )
+
+    @property
+    def can_sign_in(self):
+        return self.is_superuser or self.account_status != AccountStatus.DISABLED
 
     class Meta:
         permissions = [

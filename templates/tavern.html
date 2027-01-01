@@ -26,7 +26,16 @@
 
         <div class="button-row">
 
-            {% if request.user.is_authenticated %}
+            {% if request.user.is_authenticated and not request.user.has_member_access %}
+
+                <a
+                    class="button button-primary"
+                    href="{% url 'account_status' %}"
+                >
+                    Account Status
+                </a>
+
+            {% elif request.user.is_authenticated %}
 
                 <a
                     class="button button-primary"

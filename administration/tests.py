@@ -279,6 +279,10 @@ class MemberRosterExportTests(TestCase):
         self.assertTrue(rows[1][0].startswith("'="))
 
     def test_export_requires_account_management_permission(self):
+        User.objects.filter(pk__in=[self.manager.pk, self.approver.pk]).update(
+            account_status=AccountStatus.MEMBER,
+        )
+
         self.client.force_login(self.manager)
         self.assertEqual(
             self.client.get(self.url).status_code,
@@ -304,6 +308,10 @@ class MemberRosterExportTests(TestCase):
         )
 
     def test_export_button_respects_permission(self):
+        User.objects.filter(pk__in=[self.manager.pk, self.approver.pk]).update(
+            account_status=AccountStatus.MEMBER,
+        )
+
         page_url = reverse("administration:account_list")
 
         self.assertContains(

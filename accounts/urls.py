@@ -17,6 +17,11 @@ urlpatterns = [
         name="notification_setup",
     ),
     path(
+        "status/",
+        views.account_status,
+        name="account_status",
+    ),
+    path(
         "my-eldvatten/",
         views.my_eldvatten,
         name="my_eldvatten",

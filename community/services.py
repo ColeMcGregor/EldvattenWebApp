@@ -35,7 +35,6 @@ from .models import (
 
 
 FORUM_READ_ACCOUNT_STATUSES = {
-    AccountStatus.PENDING,
     AccountStatus.MEMBER,
 }
 

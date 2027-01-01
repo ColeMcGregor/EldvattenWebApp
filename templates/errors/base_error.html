@@ -41,9 +41,15 @@
                     <a class="error-button error-button-primary" href="/">
                         Return Home
                     </a>
-                    <a class="error-button error-button-secondary" href="/community/">
-                        The Tavern
-                    </a>
+                    {% if request.user.is_authenticated and not request.user.has_member_access %}
+                        <a class="error-button error-button-secondary" href="/accounts/status/">
+                            Account Status
+                        </a>
+                    {% else %}
+                        <a class="error-button error-button-secondary" href="/community/">
+                            The Tavern
+                        </a>
+                    {% endif %}
                 </nav>
             </div>
         </section>

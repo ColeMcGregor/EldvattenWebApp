@@ -391,6 +391,7 @@ def can_view_event(
     if (
         user.is_authenticated
         and user.id == event.organizer_id
+        and user.has_member_access
     ):
         return True
 

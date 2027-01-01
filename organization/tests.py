@@ -55,15 +55,15 @@ class OrganizationFixtures(TestCase):
             username="org_admin", email="org_admin@example.test", password="test-password"
         )
         cls.member = User.objects.create_user(
-            username="org_member_one", password="test-password",
+            username="org_member_one", account_status="MEMBER", password="test-password",
             eldvatten_name="Zora Weaver", display_name="Ordinary One",
         )
         cls.other_member = User.objects.create_user(
-            username="org_member_two", password="test-password",
+            username="org_member_two", account_status="MEMBER", password="test-password",
             eldvatten_name="Astrid Weaver", display_name="Ordinary Two",
         )
         cls.third_member = User.objects.create_user(
-            username="org_member_three", password="test-password",
+            username="org_member_three", account_status="MEMBER", password="test-password",
             display_name="Mira Fallback",
         )
         cls.status = ChapterStatus.objects.create(name="Active test status")
@@ -281,7 +281,7 @@ class OrganizationAccessTests(OrganizationFixtures):
             with self.subTest(permission=permission):
                 # Use independent accounts so permissions never accumulate.
                 user = User.objects.create_user(
-                    username=f"org_nav_{expected_route}",
+                    username=f"org_nav_{expected_route}", account_status="MEMBER",
                     password="test-password",
                 )
                 self.grant(user, permission)
@@ -308,7 +308,7 @@ class OrganizationAccessTests(OrganizationFixtures):
         for permission, route, expected_tab in cases:
             with self.subTest(route=route):
                 user = User.objects.create_user(
-                    username=f"org_tabs_{route}",
+                    username=f"org_tabs_{route}", account_status="MEMBER",
                     password="test-password",
                 )
                 self.grant(user, permission)
@@ -1653,7 +1653,7 @@ class HouseholdLeadershipWorkflowTests(OrganizationFixtures):
         response = self.client.get(reverse("organization:household_manage"))
         self.assertEqual([t["title"] for t in response.context["tabs"]], ["Households & Memberships"])
 
-        user = User.objects.create_user(username="leadership_only", password="test-password")
+        user = User.objects.create_user(username="leadership_only", account_status="MEMBER", password="test-password")
         self.grant(user, "view_householdleadership")
         self.client.force_login(user)
         response = self.client.get(reverse("organization:index"))
@@ -1743,7 +1743,7 @@ class MemberChoiceTests(OrganizationFixtures):
                 self.assertEqual(displayed_names, sorted(displayed_names))
 
     def test_user_name_fallbacks_are_used_when_eldvatten_name_is_missing(self):
-        other = User.objects.create_user(username="fallback_username", password="test-password")
+        other = User.objects.create_user(username="fallback_username", account_status="MEMBER", password="test-password")
         choices = {str(value): str(label) for value, label in GroupMembershipForm().fields["user"].choices}
         self.assertEqual(choices[str(other.pk)], "fallback_username (@fallback_username)")
         self.assertEqual(choices[str(self.third_member.pk)], "Mira Fallback (@org_member_three)")
@@ -2275,7 +2275,7 @@ class SponsorshipManagementTests(OrganizationFixtures):
 
     def test_current_and_historical_pagination(self):
         initiates = [
-            User.objects.create_user(username=f"sponsored_user_{i}", password="test-password")
+            User.objects.create_user(username=f"sponsored_user_{i}", account_status="MEMBER", password="test-password")
             for i in range(26)
         ]
         InitiateSponsorship.objects.bulk_create([
@@ -2485,7 +2485,10 @@ class RegistryInspectorTests(OrganizationFixtures):
         self.assertNotContains(response, self.member.community_name)
 
     def test_inspector_current_relationships_paginate_25_per_selection(self):
-        users = [User.objects.create_user(username=f"reg_member_{index:02}") for index in range(27)]
+        users = [
+            User.objects.create_user(username=f"reg_member_{index:02}", account_status="MEMBER")
+            for index in range(27)
+        ]
         HouseholdMembership.objects.bulk_create([
             HouseholdMembership(
                 user=user, household=self.household,

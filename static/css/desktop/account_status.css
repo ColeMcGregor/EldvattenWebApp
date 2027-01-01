@@ -1,0 +1,90 @@
+/* Account status page for Pending, Suspended, and Rejected accounts */
+
+.account-status-stack {
+    display: grid;
+    gap: var(--space-medium);
+}
+
+.account-status-stack .registration-heading {
+    margin-bottom: 0;
+}
+
+.account-status-page .card-title {
+    overflow-wrap: anywhere;
+}
+
+.account-status-page button.button {
+    cursor: pointer;
+    font: inherit;
+    font-weight: 700;
+}
+
+.account-status-page .button[hidden] {
+    display: none;
+}
+
+.account-status-messages {
+    padding: var(--space-small) var(--space-medium);
+    background: var(--surface-muted);
+    border-left: 4px solid var(--eldvatten-gold);
+    border-radius: var(--radius-small);
+}
+
+.account-status-messages p,
+.account-status-notices p,
+.account-status-push p {
+    margin: 0;
+}
+
+.account-status-notices {
+    display: grid;
+    gap: var(--space-small);
+    margin: 0 0 var(--space-medium);
+    padding: 0;
+    list-style: none;
+}
+
+.account-status-notices li {
+    padding-bottom: var(--space-small);
+    border-bottom: 1px solid var(--border-color);
+    overflow-wrap: anywhere;
+}
+
+.account-status-notices a {
+    font-weight: 700;
+    text-decoration: underline;
+}
+
+.account-status-new {
+    margin-left: 0.5rem;
+    color: var(--eldvatten-red);
+    font-size: 0.9rem;
+    font-weight: 700;
+}
+
+.account-status-push {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-small);
+    margin-top: var(--space-medium);
+}
+
+.account-status-panel summary {
+    margin: 0;
+    padding: var(--space-medium);
+    cursor: pointer;
+}
+
+.account-status-panel form {
+    padding-top: 0;
+}
+
+.account-status-avatar {
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.account-status-check input {
+    width: auto;
+    margin-right: 0.4rem;
+}

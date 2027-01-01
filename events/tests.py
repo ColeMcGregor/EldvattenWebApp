@@ -1035,17 +1035,17 @@ class EventListRedirectTests(EventTestBase):
             "events/event_list_app.html",
         )
 
-    def test_authenticated_pending_account_is_not_redirected(self):
+    def test_authenticated_pending_account_is_sent_to_public_calendar(self):
         self.client.force_login(self.pending_user)
 
         response = self.client.get(
             reverse("events:event_list"),
         )
 
-        self.assertEqual(response.status_code, 200)
-        self.assertTemplateUsed(
+        self.assertRedirects(
             response,
-            "events/event_list_app.html",
+            reverse("calendar"),
+            fetch_redirect_response=False,
         )
 
 

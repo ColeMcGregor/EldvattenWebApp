@@ -617,8 +617,8 @@ class ForumAccountPermissionTests(
             )
         )
 
-    def test_pending_user_can_read_forum(self):
-        self.assertTrue(
+    def test_pending_user_cannot_read_forum(self):
+        self.assertFalse(
             user_can_read_forum(
                 self.pending_user
             )
@@ -985,7 +985,7 @@ class ForumTargetPermissionTests(
             )
         )
 
-        self.assertTrue(
+        self.assertFalse(
             user_can_access_board(
                 self.pending_user,
                 board,
@@ -1006,7 +1006,7 @@ class ForumTargetPermissionTests(
             )
         )
 
-    def test_specific_pending_user_target_can_be_read(self):
+    def test_specific_pending_user_target_cannot_be_read(self):
         board = self.create_board(
             "Pending User Board"
         )
@@ -1016,7 +1016,7 @@ class ForumTargetPermissionTests(
             user=self.pending_user,
         )
 
-        self.assertTrue(
+        self.assertFalse(
             user_can_access_board(
                 self.pending_user,
                 board,

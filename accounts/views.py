@@ -29,6 +29,10 @@ from django.views.decorators.http import (
 )
 
 from administration.permissions import has_any_permission
+from notifications.services import (
+    get_unread_notification_count,
+    get_user_notifications,
+)
 
 from .directory import (
     allowed_directory_groups,
@@ -44,7 +48,7 @@ from .forms import (
     UserPasswordResetForm,
     UserSetPasswordForm,
 )
-from .models import User
+from .models import AccountStatus, User
 from .my_eldvatten import (
     build_my_eldvatten_context,
     get_active_section,
@@ -54,6 +58,7 @@ from .my_eldvatten import (
 from .services import (
     can_reset_password,
     consume_password_reset_quota,
+    get_account_home_url,
     register_account,
     reset_account_password,
 )
@@ -89,7 +94,7 @@ def register(request):
 @login_required
 def notification_setup(request):
     if request.user.push_prompt_seen:
-        return redirect("tavern_main")
+        return redirect(get_account_home_url(request.user))
 
     if request.method == "POST":
         if request.POST.get("action") == "skip":
@@ -101,12 +106,73 @@ def notification_setup(request):
                 ],
             )
 
-            return redirect("tavern_main")
+            return redirect(get_account_home_url(request.user))
 
     return render(
         request,
         "notifications/push_setup.html",
+        {
+            "redirect_url": get_account_home_url(request.user),
+        },
     )
+
+
+ACCOUNT_STATUS_MESSAGES = {
+    AccountStatus.PENDING: (
+        "Approval Pending",
+        "Your registration is waiting for approval. The Tavern and "
+        "member tools will open once an EldVatten approver accepts it.",
+    ),
+    AccountStatus.SUSPENDED: (
+        "Account Suspended",
+        "Your access to The Tavern and member tools is paused. "
+        "Contact EldVatten if you have questions about this suspension.",
+    ),
+    AccountStatus.REJECTED: (
+        "Registration Not Approved",
+        "Your request to join EldVatten was not approved. "
+        "Contact EldVatten if you have questions about this decision.",
+    ),
+}
+
+
+def get_settings_url(user, *, password_open=False):
+    if user.has_member_access:
+        url = f"{reverse('my_eldvatten')}?section=settings"
+        return f"{url}&password=open" if password_open else url
+
+    url = reverse("account_status")
+    return f"{url}?password=open#password" if password_open else url
+
+
+@login_required
+@require_GET
+@never_cache
+def account_status(request):
+    user = request.user
+
+    if user.has_member_access:
+        return redirect("tavern_main")
+
+    heading, explanation = ACCOUNT_STATUS_MESSAGES[user.account_status]
+
+    context = {
+        "status_heading": heading,
+        "status_explanation": explanation,
+    }
+
+    if user.has_account_access:
+        context.update({
+            "notifications": list(get_user_notifications(user)[:20]),
+            "unread_count": get_unread_notification_count(user),
+            "password_change_form": UserPasswordChangeForm(user=user),
+            "password_open": request.GET.get("password") == "open",
+        })
+
+    if user.account_status == AccountStatus.PENDING:
+        context["account_settings_form"] = AccountSettingsForm(instance=user)
+
+    return render(request, "accounts/status.html", context)
 
 
 @login_required
@@ -188,12 +254,7 @@ def my_eldvatten_account_update(request):
                     error,
                 )
 
-    settings_url = (
-        f"{reverse('my_eldvatten')}"
-        "?section=settings"
-    )
-
-    return redirect(settings_url)
+    return redirect(get_settings_url(request.user))
 
 
 @login_required
@@ -279,12 +340,7 @@ def my_eldvatten_password_change(request):
             "Password changed.",
         )
 
-        settings_url = (
-            f"{reverse('my_eldvatten')}"
-            "?section=settings"
-        )
-
-        return redirect(settings_url)
+        return redirect(get_settings_url(user))
 
     for errors in form.errors.values():
         for error in errors:
@@ -293,18 +349,14 @@ def my_eldvatten_password_change(request):
                 error,
             )
 
-    settings_url = (
-        f"{reverse('my_eldvatten')}"
-        "?section=settings"
-        "&password=open"
+    return redirect(
+        get_settings_url(request.user, password_open=True)
     )
-
-    return redirect(settings_url)
 
 
 def user_login(request):
     if request.user.is_authenticated:
-        return redirect("tavern_main")
+        return redirect(get_account_home_url(request.user))
 
     if request.method == "POST":
         form = LoginForm(

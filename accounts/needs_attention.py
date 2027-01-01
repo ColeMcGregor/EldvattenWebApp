@@ -181,6 +181,9 @@ def get_event_attention_items(user):
 def get_needs_attention_items(user):
     items = []
 
+    if not user.has_member_access:
+        return items
+
     items.extend(
         get_action_attention_items(user)
     )

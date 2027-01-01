@@ -1,6 +1,10 @@
 
 def has_any_permission(user, permissions):
-    if not user.is_authenticated or not user.is_active:
+    if (
+        not user.is_authenticated
+        or not user.is_active
+        or not user.has_member_access
+    ):
         return False
 
     if user.is_superuser:
@@ -13,7 +17,11 @@ def has_any_permission(user, permissions):
 
 
 def has_permission_prefix(user, prefixes):
-    if not user.is_authenticated or not user.is_active:
+    if (
+        not user.is_authenticated
+        or not user.is_active
+        or not user.has_member_access
+    ):
         return False
 
     if user.is_superuser:
@@ -27,7 +35,11 @@ def has_permission_prefix(user, prefixes):
 
 
 def can_access_administration(user):
-    if not user.is_authenticated or not user.is_active:
+    if (
+        not user.is_authenticated
+        or not user.is_active
+        or not user.has_member_access
+    ):
         return False
 
     if user.is_superuser or user.is_staff:

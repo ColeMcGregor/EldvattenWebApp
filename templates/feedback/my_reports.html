@@ -123,6 +123,14 @@
                 Reports submitted anonymously are not included in this list.
             </p>
 
+            {% if not request.user.has_member_access %}
+                <p>
+                    <a class="button button-secondary" href="{% url 'account_status' %}">
+                        Back to Account Status
+                    </a>
+                </p>
+            {% endif %}
+
         </div>
     </div>
 </section>

@@ -233,7 +233,10 @@ def record_target_changes(
 
 
 def event_list(request):
-    if not request.user.is_authenticated:
+    if (
+        not request.user.is_authenticated
+        or not request.user.has_member_access
+    ):
         return redirect("calendar")
     now = timezone.now()
     scope = request.GET.get("scope", "all")
@@ -373,7 +376,10 @@ def event_detail(
         request,
         (
             "events/event_detail_app.html"
-            if request.user.is_authenticated
+            if (
+                request.user.is_authenticated
+                and request.user.has_member_access
+            )
             else "events/event_detail.html"
         ),
         {

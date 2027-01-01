@@ -26,6 +26,18 @@ The application brings community discussions, messaging, events, voting, members
 
 Organization records are used throughout the application for authorization, targeting, and eligibility. **Messages are application-managed and are not end-to-end encrypted.** Features may be at different implementation or acceptance stages depending on the branch.
 
+### Account status access
+
+| Status | Access |
+| --- | --- |
+| **Member** | Community features, plus any assigned roles. |
+| **Pending** | Account status page, profile editing, password changes, account notifications, and own bug reports. |
+| **Suspended** | Account status page, password changes, account notifications, and own bug reports. Roles and older notifications return when membership is restored. |
+| **Rejected** | Account status page only. |
+| **Disabled** | Cannot sign in. |
+
+`AccountAccessMiddleware` in `accounts/services.py` enforces these rules. New routes are members-only unless they are added to one of its allowlists. Account notifications are those of type `ACCOUNT` and bug report updates. Superusers are exempt from these status limits.
+
 ## Technology and architecture
 
 | Component | Technology |

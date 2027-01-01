@@ -11,7 +11,7 @@ from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.core import mail
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.test import Client, RequestFactory, TestCase, override_settings
-from django.urls import reverse
+from django.urls import URLResolver, get_resolver, reverse
 from django.utils import timezone
 from django.utils.html import escape
 from django.utils.formats import date_format
@@ -22,9 +22,15 @@ from accounts.forms import (
     RegistrationForm,
 )
 from accounts.models import AccountStatus, PasswordResetThrottle
+from accounts.my_eldvatten import get_posts_context, get_todo_context
+from accounts.needs_attention import get_needs_attention_items
 from accounts.services import (
+    ACCOUNT_ENTRY_ROUTES,
+    LIMITED_ACCOUNT_ROUTES,
     PASSWORD_RESET_EMAIL_LIMIT,
     PASSWORD_RESET_IP_LIMIT,
+    PENDING_ACCOUNT_ROUTES,
+    RESTRICTED_ACCOUNT_ROUTES,
     change_account_status,
     get_allowed_account_statuses,
     get_membership_approvers,
@@ -32,8 +38,11 @@ from accounts.services import (
     set_account_active,
     set_account_groups,
 )
+from administration.permissions import can_access_administration
 from audit.models import AuditLog
+from community.services import user_is_forum_moderator
 from events.models import Event
+from events.services import can_view_event
 from accounts.directory import (
     DIRECTORY_SEARCH_MAX_LENGTH,
     DIRECTORY_SEARCH_MAX_TERMS,
@@ -49,6 +58,8 @@ from community.models import (
     ForumThreadTarget,
 )
 from notifications.models import Notification
+from notifications.services import create_notifications
+from voting.models import Vote, VoteEligibleUser
 from messaging.models import UserBlock
 
 
@@ -264,27 +275,21 @@ class MyEldvattenPostsTests(TestCase):
         self.member.account_status = AccountStatus.SUSPENDED
         self.member.save(update_fields=["account_status"])
 
-        self.assert_post_hidden(self.posts_response(), self.post)
+        self.assertEqual(get_posts_context(self.member)["my_posts"], [])
 
-    def test_pending_member_can_see_own_posts(self):
+    def test_pending_member_cannot_see_own_posts(self):
         pending_user = User.objects.create_user(
             username="posts_pending_member",
             password="test-password",
             account_status=AccountStatus.PENDING,
         )
-        pending_post = ForumPost.objects.create(
+        ForumPost.objects.create(
             thread=self.thread,
             author=pending_user,
             body="Pending member's own forum post.",
         )
 
-        response = self.posts_response(user=pending_user)
-
-        self.assertEqual(
-            self.visible_post_ids(response),
-            {pending_post.pk},
-        )
-        self.assertContains(response, escape(pending_post.body))
+        self.assertEqual(get_posts_context(pending_user)["my_posts"], [])
 
     def test_empty_state_is_displayed_without_posts(self):
         self.post.delete()
@@ -2969,9 +2974,10 @@ class SignOutTests(TestCase):
             account_status=AccountStatus.PENDING,
         )
 
-        response = self.client.get(reverse("my_eldvatten"))
+        response = self.client.get(reverse("account_status"))
 
-        self.assertContains(response, "data-sign-out", count=2)
+        self.assertContains(response, "data-sign-out", count=1)
+        self.assertContains(response, "js/accounts/account-menu.js")
 
     def test_sign_out_ends_session(self):
         self.assertEqual(self.client.get(reverse("logout")).status_code, 405)
@@ -2980,3 +2986,342 @@ class SignOutTests(TestCase):
 
         self.assertRedirects(response, reverse("home"), fetch_redirect_response=False)
         self.assertNotIn("_auth_user_id", self.client.session)
+
+
+class AccountAccessTests(TestCase):
+    password = "Copper!41Meadow#Otter"
+    restricted = (
+        AccountStatus.PENDING,
+        AccountStatus.SUSPENDED,
+        AccountStatus.REJECTED,
+    )
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.users = {
+            status: User.objects.create_user(
+                username=f"access_{status.lower()}",
+                password=cls.password,
+                account_status=status,
+            )
+            for status in AccountStatus
+        }
+        cls.member = cls.users[AccountStatus.MEMBER]
+        cls.pending = cls.users[AccountStatus.PENDING]
+        cls.suspended = cls.users[AccountStatus.SUSPENDED]
+        cls.rejected = cls.users[AccountStatus.REJECTED]
+        cls.disabled = cls.users[AccountStatus.DISABLED]
+
+        cls.vote = Vote.objects.create(
+            title="Access Test Vote",
+            created_by=cls.member,
+            requires_quorum=False,
+            status=Vote.Status.OPEN,
+            opened_at=timezone.now(),
+        )
+        for user in cls.users.values():
+            VoteEligibleUser.objects.create(vote=cls.vote, user=user)
+
+    def set_status(self, user, status):
+        User.objects.filter(pk=user.pk).update(account_status=status)
+        return User.objects.get(pk=user.pk)
+
+    def grant(self, user, *codenames):
+        user.user_permissions.add(
+            *Permission.objects.filter(codename__in=codenames)
+        )
+        return User.objects.get(pk=user.pk)
+
+    def make_event(self, organizer, visibility):
+        start = timezone.now() + timedelta(days=1)
+        return Event.objects.create(
+            title="Access Test Event",
+            start_at=start,
+            end_at=start + timedelta(hours=2),
+            organizer=organizer,
+            visibility=visibility,
+        )
+
+    def app_routes(self, patterns=None, prefix="", namespace=""):
+        if patterns is None:
+            patterns = get_resolver().url_patterns
+
+        for pattern in patterns:
+            route = prefix + str(pattern.pattern)
+            if isinstance(pattern, URLResolver):
+                if pattern.namespace != "admin":
+                    yield from self.app_routes(
+                        pattern.url_patterns,
+                        route,
+                        f"{pattern.namespace}:" if pattern.namespace else "",
+                    )
+            else:
+                url = "/" + re.sub(r"<[^>]+>", "1", route)
+                yield namespace + pattern.name, url
+
+    def notice(self, user, title, **fields):
+        fields.setdefault("notification_type", Notification.Type.MESSAGE)
+        return Notification.objects.create(user=user, title=title, **fields)
+
+    def test_every_unlisted_route_is_closed_to_non_members(self):
+        routes = dict(self.app_routes())
+        listed = (
+            RESTRICTED_ACCOUNT_ROUTES
+            | LIMITED_ACCOUNT_ROUTES
+            | PENDING_ACCOUNT_ROUTES
+            | ACCOUNT_ENTRY_ROUTES
+        )
+        self.assertEqual(listed - routes.keys(), set())
+
+        allowed = {
+            AccountStatus.PENDING: LIMITED_ACCOUNT_ROUTES | PENDING_ACCOUNT_ROUTES,
+            AccountStatus.SUSPENDED: LIMITED_ACCOUNT_ROUTES,
+            AccountStatus.REJECTED: frozenset(),
+        }
+        all_permissions = list(Permission.objects.all())
+
+        for status in self.restricted:
+            user = self.users[status]
+            user.is_staff = True
+            user.save(update_fields=["is_staff"])
+            user.user_permissions.set(all_permissions)
+            self.client.force_login(user)
+
+            for name, url in {**routes, "admin:index": "/admin/"}.items():
+                if name in RESTRICTED_ACCOUNT_ROUTES or name in allowed[status]:
+                    continue
+                with self.subTest(status=status, route=name):
+                    response = self.client.get(url)
+                    if name in ACCOUNT_ENTRY_ROUTES:
+                        self.assertRedirects(
+                            response,
+                            reverse("account_status"),
+                            fetch_redirect_response=False,
+                        )
+                    else:
+                        self.assertEqual(response.status_code, 403)
+
+    def test_sign_in_lands_on_the_right_page(self):
+        for status, landing in (
+            (AccountStatus.MEMBER, "tavern_main"),
+            (AccountStatus.PENDING, "account_status"),
+            (AccountStatus.SUSPENDED, "account_status"),
+        ):
+            with self.subTest(status=status):
+                self.client.logout()
+                response = self.client.post(reverse("login"), {
+                    "username": self.users[status].username,
+                    "password": self.password,
+                })
+                self.assertRedirects(
+                    response,
+                    reverse("notifications:push_login_sync"),
+                    fetch_redirect_response=False,
+                )
+                self.assertContains(
+                    self.client.get(response.url),
+                    f'data-redirect-url="{reverse(landing)}"',
+                )
+
+        self.client.force_login(self.rejected)
+        self.assertRedirects(self.client.get(reverse("login")), reverse("account_status"))
+
+        self.client.force_login(self.member)
+        self.assertRedirects(
+            self.client.get(reverse("account_status")),
+            reverse("tavern_main"),
+            fetch_redirect_response=False,
+        )
+
+    def test_disabled_account_cannot_sign_in(self):
+        response = self.client.post(reverse("login"), {
+            "username": self.disabled.username,
+            "password": self.password,
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_disabling_ends_an_open_session(self):
+        self.client.force_login(self.member)
+        self.set_status(self.member, AccountStatus.DISABLED)
+
+        self.client.get(reverse("home"))
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_status_page_offers_only_allowed_tools(self):
+        profile = f'action="{reverse("my_eldvatten_account_update")}"'
+        password = f'action="{reverse("my_eldvatten_password_change")}"'
+        reports = f'href="{reverse("feedback:my_reports")}"'
+
+        for user, heading, tools in (
+            (self.pending, "Approval Pending", {profile, password, reports}),
+            (self.suspended, "Account Suspended", {password, reports}),
+            (self.rejected, "Registration Not Approved", set()),
+        ):
+            with self.subTest(status=user.account_status):
+                self.client.force_login(user)
+                response = self.client.get(reverse("account_status"))
+                self.assertContains(response, heading)
+                self.assertContains(response, "Contact EldVatten")
+                for tool in (profile, password, reports):
+                    check = self.assertContains if tool in tools else self.assertNotContains
+                    check(response, tool)
+
+                history = self.client.get(reverse("feedback:my_reports"))
+                self.assertEqual(history.status_code, 200 if reports in tools else 403)
+
+    def test_profile_and_password_changes_follow_status(self):
+        self.client.force_login(self.pending)
+        response = self.client.post(
+            reverse("my_eldvatten_account_update"),
+            {"display_name": "New Name"},
+        )
+        self.assertRedirects(response, reverse("account_status"))
+        self.pending.refresh_from_db()
+        self.assertEqual(self.pending.display_name, "New Name")
+
+        data = {
+            "old_password": self.password,
+            "new_password1": "Violet!82Harbor#Falcon",
+            "new_password2": "Violet!82Harbor#Falcon",
+        }
+        url = reverse("my_eldvatten_password_change")
+
+        self.client.force_login(self.rejected)
+        self.assertEqual(self.client.post(url, data).status_code, 403)
+
+        self.client.force_login(self.suspended)
+        self.assertEqual(
+            self.client.post(
+                reverse("my_eldvatten_account_update"),
+                {"display_name": "Blocked"},
+            ).status_code,
+            403,
+        )
+        response = self.client.post(url, {**data, "old_password": "wrong"})
+        self.assertEqual(
+            response.url,
+            reverse("account_status") + "?password=open#password",
+        )
+        self.assertTrue(self.client.get(response.url).context["password_open"])
+        self.assertRedirects(self.client.post(url, data), reverse("account_status"))
+        self.suspended.refresh_from_db()
+        self.assertTrue(self.suspended.check_password(data["new_password1"]))
+
+    def test_roles_pause_during_suspension_and_return_after(self):
+        manager = self.grant(self.member, "approve_membership", "moderate_forum")
+        self.assertTrue(manager.has_perm("accounts.approve_membership"))
+
+        manager.account_status = AccountStatus.SUSPENDED
+        manager.save(update_fields=["account_status"])
+
+        self.assertFalse(manager.has_perm("accounts.approve_membership"))
+        self.assertEqual(manager.get_user_permissions(), set())
+        self.assertFalse(user_is_forum_moderator(manager))
+        self.assertFalse(can_access_administration(manager))
+        self.assertNotIn(manager, get_membership_approvers())
+        self.assertEqual(manager.user_permissions.count(), 2)
+
+        manager = self.set_status(manager, AccountStatus.MEMBER)
+        self.assertTrue(manager.has_perm("accounts.approve_membership"))
+        self.assertTrue(user_is_forum_moderator(manager))
+
+    def test_superuser_is_exempt_from_status_limits(self):
+        owner = User.objects.create_superuser(
+            username="access_owner",
+            email="owner@example.test",
+            password=self.password,
+        )
+        self.assertEqual(owner.account_status, AccountStatus.PENDING)
+        self.client.force_login(owner)
+        self.assertEqual(self.client.get(reverse("administration:index")).status_code, 200)
+
+        self.set_status(owner, AccountStatus.DISABLED)
+        self.assertTrue(Client().login(username="access_owner", password=self.password))
+
+    def test_votes_and_todo_require_membership(self):
+        url = reverse("voting:vote_detail", args=[self.vote.pk])
+
+        self.client.force_login(self.member)
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertEqual(len(get_todo_context(self.member)["todo_votes"]), 1)
+
+        self.client.force_login(self.suspended)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(get_todo_context(self.suspended)["todo_votes"], [])
+        self.assertEqual(get_needs_attention_items(self.suspended), [])
+
+    def test_non_members_see_only_public_events(self):
+        private = self.make_event(self.suspended, Event.Visibility.MEMBERS)
+        public = self.make_event(self.member, Event.Visibility.PUBLIC)
+
+        self.assertFalse(can_view_event(self.suspended, private))
+
+        self.client.force_login(self.suspended)
+        self.assertEqual(
+            self.client.get(reverse("events:event_detail", args=[private.pk])).status_code,
+            403,
+        )
+        self.assertTemplateUsed(
+            self.client.get(reverse("events:event_detail", args=[public.pk])),
+            "events/event_detail.html",
+        )
+
+    def test_new_notifications_follow_status(self):
+        def recipients(**fields):
+            return {
+                item.user_id
+                for item in create_notifications(
+                    recipients=self.users.values(),
+                    title="Notice",
+                    **fields,
+                )
+            }
+
+        limited = {self.member.pk, self.pending.pk, self.suspended.pk}
+        self.assertEqual(
+            recipients(notification_type=Notification.Type.MESSAGE),
+            {self.member.pk},
+        )
+        self.assertEqual(
+            recipients(notification_type=Notification.Type.SYSTEM, source_type="User"),
+            {self.member.pk},
+        )
+        self.assertEqual(
+            recipients(notification_type=Notification.Type.ACCOUNT),
+            limited,
+        )
+        self.assertEqual(
+            recipients(notification_type=Notification.Type.SYSTEM, source_type="BugReport"),
+            limited,
+        )
+
+    def test_old_notifications_are_hidden_until_restored(self):
+        hidden = self.notice(self.suspended, "Private community notice")
+        self.notice(
+            self.suspended,
+            "Your account notice",
+            notification_type=Notification.Type.ACCOUNT,
+        )
+        self.client.force_login(self.suspended)
+
+        response = self.client.get(reverse("account_status"))
+        self.assertContains(response, "Your account notice")
+        self.assertNotContains(response, "Private community notice")
+        self.assertEqual(response.context["unread_count"], 1)
+
+        for name in ("notification_open", "notification_mark_read"):
+            response = self.client.post(
+                reverse(f"notifications:{name}", args=[hidden.pk])
+            )
+            self.assertEqual(response.status_code, 404)
+
+        self.client.post(reverse("notifications:notification_mark_all_read"))
+        hidden.refresh_from_db()
+        self.assertFalse(hidden.is_read)
+
+        self.set_status(self.suspended, AccountStatus.MEMBER)
+        self.assertContains(
+            self.client.get(reverse("my_eldvatten") + "?section=notifications"),
+            "Private community notice",
+        )
