@@ -32,6 +32,7 @@ from .models import (
 from .services import (
     calculate_vote_result,
     can_user_vote,
+    close_expired_votes,
     close_vote,
     get_required_quorum_count,
     get_vote_participation_count,
@@ -155,6 +156,8 @@ def audit_vote_open(request, vote, old_value):
 
 @login_required
 def vote_list(request):
+    close_expired_votes()
+
     votes = (
         Vote.objects
         .filter(
@@ -220,6 +223,8 @@ def vote_list(request):
 
 @login_required
 def vote_detail(request, vote_id):
+    close_expired_votes()
+
     vote = get_object_or_404(
         Vote.objects.prefetch_related(
             "options",
@@ -305,6 +310,8 @@ def vote_submit(request, vote_id):
             "voting:vote_detail",
             vote_id=vote_id,
         )
+
+    close_expired_votes()
 
     vote = get_object_or_404(
         Vote,
@@ -583,6 +590,11 @@ def vote_submit(request, vote_id):
     raise_exception=True,
 )
 def vote_manage_list(request):
+    report_closed_expired_votes(
+        request,
+        close_expired_votes(),
+    )
+
     votes = Vote.objects.select_related(
         "created_by",
     ).order_by(
@@ -603,6 +615,8 @@ def vote_manage_list(request):
     raise_exception=True,
 )
 def vote_manage_detail(request, vote_id):
+    close_expired_votes()
+
     vote = get_object_or_404(
         Vote.objects.select_related(
             "created_by",
@@ -907,6 +921,8 @@ def vote_create(request):
 )
 @transaction.atomic
 def vote_edit(request, vote_id):
+    close_expired_votes()
+
     vote = get_object_or_404(
         Vote,
         id=vote_id,
@@ -1211,6 +1227,49 @@ def vote_open(request, vote_id):
     return redirect(
         "voting:vote_manage_detail",
         vote_id=opened_vote.id,
+    )
+
+
+def report_closed_expired_votes(request, closed_votes):
+    count = len(closed_votes)
+
+    if count == 1:
+        message = "Closed 1 expired vote."
+    else:
+        message = f"Closed {count} expired votes."
+
+    if count:
+        messages.success(
+            request,
+            message,
+        )
+
+
+@permission_required(
+    "voting.change_vote",
+    raise_exception=True,
+)
+def vote_close_expired(request):
+    if request.method != "POST":
+        return redirect(
+            "voting:vote_manage_list",
+        )
+
+    closed_votes = close_expired_votes()
+
+    if closed_votes:
+        report_closed_expired_votes(
+            request,
+            closed_votes,
+        )
+    else:
+        messages.info(
+            request,
+            "No expired votes were open.",
+        )
+
+    return redirect(
+        "voting:vote_manage_list",
     )
 
 

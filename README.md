@@ -409,6 +409,7 @@ The accounts have varied statuses, memberships, permissions, ranks, and leadersh
 | --- | --- |
 | `cleanup_orphaned_resource_files` | Identifies or cleans up files no longer associated with Resources |
 | `cleanup_submission_throttles` | Cleans up expired submission-throttling records |
+| `close_expired_votes` | Closes open votes whose scheduled close time has passed. Manage Votes does this as well. |
 
 Expired password-reset throttling records are removed automatically as new reset requests arrive.
 

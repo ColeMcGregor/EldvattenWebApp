@@ -8,6 +8,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import AccountStatus, User
+from audit.models import AuditLog
+from audit.services import record_audit_event
 from notifications.models import Notification
 from notifications.services import create_notifications
 from organization.models import (
@@ -727,6 +729,7 @@ def close_vote(vote):
     if (
         vote.requires_all_responses
         and not has_all_required_responses(vote)
+        and not vote_close_deadline_passed(vote)
     ):
         raise ValidationError(
             "This vote requires a response from every eligible voter before it can close."
@@ -748,3 +751,96 @@ def close_vote(vote):
     )
 
     return calculate_vote_result(vote)
+
+
+def vote_close_deadline_passed(vote, now=None):
+    if vote.closes_at is None:
+        return False
+
+    return (now or timezone.now()) >= vote.closes_at
+
+
+def vote_close_audit_values(vote):
+    return {
+        "title": vote.title,
+        "status": vote.status,
+        "closes_at": (
+            vote.closes_at.isoformat()
+            if vote.closes_at
+            else None
+        ),
+        "opened_at": (
+            vote.opened_at.isoformat()
+            if vote.opened_at
+            else None
+        ),
+        "closed_at": (
+            vote.closed_at.isoformat()
+            if vote.closed_at
+            else None
+        ),
+    }
+
+
+@transaction.atomic
+def close_expired_vote(vote):
+    vote = Vote.objects.select_for_update().get(
+        id=vote.id,
+    )
+
+    if (
+        vote.status != Vote.Status.OPEN
+        or not vote_close_deadline_passed(vote)
+    ):
+        return None
+
+    old_value = vote_close_audit_values(vote)
+    result = close_vote(vote)
+    vote.refresh_from_db()
+
+    record_audit_event(
+        action=AuditLog.Action.UPDATE,
+        target_type="Vote",
+        target_id=vote.id,
+        target_label=vote.title,
+        old_value=old_value,
+        new_value=vote_close_audit_values(vote),
+        effective_at=vote.closed_at,
+        source=AuditLog.Source.SYSTEM,
+        method=AuditLog.Method.AUTOMATIC,
+        notes=(
+            "Vote closed after its scheduled close time. "
+            f"Result: {result['reason']}"
+        ),
+    )
+
+    return vote
+
+
+def close_expired_votes():
+    expired_ids = list(
+        Vote.objects.filter(
+            status=Vote.Status.OPEN,
+            closes_at__lte=timezone.now(),
+        ).values_list(
+            "id",
+            flat=True,
+        )
+    )
+
+    closed_votes = []
+
+    for vote_id in expired_ids:
+        vote = Vote.objects.filter(
+            id=vote_id,
+        ).first()
+
+        if vote is None:
+            continue
+
+        closed_vote = close_expired_vote(vote)
+
+        if closed_vote is not None:
+            closed_votes.append(closed_vote)
+
+    return closed_votes

@@ -13,6 +13,7 @@ from .models import (
     VoteResponse,
 )
 from .services import (
+    close_expired_votes,
     close_vote,
     get_vote_participation_count,
     get_vote_response_count,
@@ -247,6 +248,13 @@ class VoteAdmin(admin.ModelAdmin):
         "open_selected_votes",
         "close_selected_votes",
     )
+
+    def changelist_view(self, request, extra_context=None):
+        close_expired_votes()
+        return super().changelist_view(
+            request,
+            extra_context,
+        )
 
     def get_readonly_fields(self, request, obj=None):
         fields = list(

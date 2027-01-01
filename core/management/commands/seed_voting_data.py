@@ -33,6 +33,7 @@ from voting.models import (
 )
 from voting.services import (
     calculate_vote_result,
+    close_expired_votes,
     close_vote,
     open_vote,
     submit_vote_comment,
@@ -287,6 +288,7 @@ class Command(BaseCommand):
         self.create_draft_votes()
         self.create_open_votes()
         self.create_closed_votes()
+        close_expired_votes()
 
         seeded_votes = Vote.objects.filter(title__startswith=SEED_PREFIX)
         eligibility = VoteEligibleUser.objects.filter(vote__in=seeded_votes)

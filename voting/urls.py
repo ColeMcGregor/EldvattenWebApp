@@ -18,6 +18,11 @@ urlpatterns = [
         name="vote_manage_list",
     ),
     path(
+        "manage/close-expired/",
+        views.vote_close_expired,
+        name="vote_close_expired",
+    ),
+    path(
         "manage/create/",
         views.vote_create,
         name="vote_create",

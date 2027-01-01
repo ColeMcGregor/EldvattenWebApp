@@ -177,6 +177,6 @@ result = str(user.pk)
     await submit(admin.locator('input[name="_save"]'));
     await signIn(page, prefix, password, STATUS_URL);
     await expect(heading(page, 'Account Suspended')).toBeVisible();
-    await expect(link(page, 'Account suspended')).toBeVisible();
+    await expect(link(page, 'Account suspended')).toHaveCount(2);
   });
 });

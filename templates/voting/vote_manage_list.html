@@ -29,6 +29,15 @@
         </ul>
     {% endif %}
 
+    {% if perms.voting.change_vote %}
+        <form method="post" action="{% url 'voting:vote_close_expired' %}">
+            {% csrf_token %}
+            <button class="voting-button" type="submit">
+                Close Expired Votes
+            </button>
+        </form>
+    {% endif %}
+
     {% if perms.voting.add_vote %}
         <p>
             <a href="{% url 'voting:vote_create' %}">

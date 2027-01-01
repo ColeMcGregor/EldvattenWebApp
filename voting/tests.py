@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser, Permission
 from django.core.exceptions import ValidationError
+from django.core.management import call_command
 from django.db import close_old_connections, connection
 from django.template.loader import render_to_string
 from django.test import RequestFactory, TestCase, TransactionTestCase
@@ -36,6 +37,7 @@ from .models import (
 from .services import (
     calculate_vote_result,
     can_user_vote,
+    close_expired_votes,
     close_vote,
     get_required_quorum_count,
     get_vote_participation_count,
@@ -1697,4 +1699,133 @@ class VotingCommunityNameTests(VotingTestBase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "&lt;script&gt;alert(1)&lt;/script&gt;")
         self.assertNotContains(response, "<script>alert(1)</script>")
+
+
+class VotingLifecycleTests(VotingTestBase):
+    def expire_vote(self, vote=None):
+        vote = vote or self.vote
+        Vote.objects.filter(pk=vote.pk).update(
+            closes_at=timezone.now() - timedelta(minutes=1),
+        )
+        vote.refresh_from_db()
+        return vote
+
+    def test_expired_required_response_vote_can_close(self):
+        self.vote.requires_all_responses = True
+        self.vote.closes_at = timezone.now() + timedelta(minutes=5)
+        self.vote.save(
+            update_fields=[
+                "requires_all_responses",
+                "closes_at",
+            ]
+        )
+        self.add_target(self.other_member)
+        self.open_ballot()
+        submit_vote_response(
+            self.vote,
+            self.member,
+            self.yes,
+        )
+
+        with self.assertRaises(ValidationError):
+            close_vote(self.vote)
+
+        self.expire_vote()
+        close_vote(self.vote)
+        self.vote.refresh_from_db()
+
+        self.assertEqual(self.vote.status, Vote.Status.CLOSED)
+        self.assertEqual(
+            calculate_vote_result(self.vote)["reason"],
+            "All required responses have not been received.",
+        )
+
+    def test_close_expired_votes_closes_due_votes_and_audits(self):
+        self.vote.closes_at = timezone.now() + timedelta(minutes=5)
+        self.vote.save(update_fields=["closes_at"])
+        self.open_ballot()
+        submit_vote_response(
+            self.vote,
+            self.member,
+            self.yes,
+        )
+        self.expire_vote()
+
+        still_open = self.make_vote(
+            "Still Open",
+            users=(self.member,),
+            closes_at=timezone.now() + timedelta(days=1),
+        )
+        self.open_ballot(still_open)
+
+        closed = close_expired_votes()
+        self.vote.refresh_from_db()
+        still_open.refresh_from_db()
+
+        self.assertEqual(closed, [self.vote])
+        self.assertEqual(self.vote.status, Vote.Status.CLOSED)
+        self.assertEqual(still_open.status, Vote.Status.OPEN)
+        self.assertTrue(
+            AuditLog.objects.filter(
+                target_type="Vote",
+                target_id=str(self.vote.pk),
+                source=AuditLog.Source.SYSTEM,
+                method=AuditLog.Method.AUTOMATIC,
+                notes__startswith="Vote closed after its scheduled close time.",
+            ).exists()
+        )
+
+    def test_member_sees_result_after_expired_vote_is_opened(self):
+        self.vote.closes_at = timezone.now() + timedelta(minutes=5)
+        self.vote.save(update_fields=["closes_at"])
+        self.open_ballot()
+        submit_vote_response(
+            self.vote,
+            self.member,
+            self.yes,
+        )
+        self.expire_vote()
+
+        self.client.force_login(self.member)
+        response = self.client.get(
+            self.url("vote_detail", self.vote)
+        )
+        self.vote.refresh_from_db()
+
+        self.assertEqual(self.vote.status, Vote.Status.CLOSED)
+        self.assertContains(response, "Closed")
+        self.assertContains(response, "Result")
+        self.assertNotContains(response, "Cast your vote")
+
+    def test_close_expired_votes_command_closes_due_votes(self):
+        self.vote.closes_at = timezone.now() + timedelta(minutes=5)
+        self.vote.save(update_fields=["closes_at"])
+        self.open_ballot()
+        self.expire_vote()
+
+        call_command("close_expired_votes")
+        self.vote.refresh_from_db()
+
+        self.assertEqual(self.vote.status, Vote.Status.CLOSED)
+
+    def test_manage_votes_closes_expired_votes_and_reports_them(self):
+        self.vote.closes_at = timezone.now() + timedelta(minutes=5)
+        self.vote.save(update_fields=["closes_at"])
+        self.open_ballot()
+        self.expire_vote()
+
+        self.client.force_login(self.viewer)
+        response = self.client.get(self.url("vote_manage_list"))
+        self.assertNotContains(response, "Close Expired Votes")
+        self.assertContains(response, "Closed 1 expired vote.")
+        self.vote.refresh_from_db()
+        self.assertEqual(self.vote.status, Vote.Status.CLOSED)
+
+        self.client.force_login(self.manager)
+        response = self.client.post(
+            self.url("vote_close_expired"),
+            follow=True,
+        )
+        self.assertContains(response, "No expired votes were open.")
+        self.assertContains(response, "Close Expired Votes")
 
