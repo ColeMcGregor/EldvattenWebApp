@@ -10,25 +10,29 @@ from audit.models import AuditLog
 from notifications.models import Notification
 from organization.models import Chapter, ChapterStatus, CitizenshipClass, CitizenshipRecord
 
-from .forms import ConversationForm, ConversationTargetFormSet, MessageForm
+from .forms import ConversationForm, ConversationTargetFormSet, MessageForm, MessageReportForm
 from .models import (
     Conversation,
     ConversationParticipant,
     ConversationTarget,
     Message,
     MessageRead,
+    MessageReport,
     UserBlock,
 )
 from .services import (
+    create_message_report,
     get_accessible_conversations,
     get_conversation_display_title,
     get_message_recipient_users,
     get_unread_message_count,
     get_visible_messages,
     resolve_conversation_targets,
+    resolve_message_report,
     send_conversation_message,
     set_conversation_muted,
     user_can_access_conversation,
+    user_can_report_message,
     user_is_conversation_muted,
     users_are_blocked,
 )
@@ -442,3 +446,147 @@ class MessagingWorkflowTests(MessagingFixture):
         self.assertEqual(self.client.post(self.url("block_user", self.alice.pk)).status_code, 403)
         self.assertEqual(self.client.post(self.url("block_user", self.pending.pk)).status_code, 404)
         self.assertFalse(UserBlock.objects.exists())
+
+
+class MessageReportTests(MessagingFixture):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.admin = User.objects.create_superuser(
+            username="message_admin",
+            email="message-admin@example.test",
+            password="test-password",
+            account_status=AccountStatus.MEMBER,
+        )
+
+    def report_url(self, message):
+        return reverse("messaging:message_report", args=[message.pk])
+
+    def review_url(self, report):
+        return reverse("administration:message_report_detail", args=[report.pk])
+
+    def direct_message(self, *, sender=None, body="Please review this"):
+        conversation = self.direct(self.alice, self.bob)
+        message = Message.objects.create(
+            conversation=conversation,
+            sender=sender or self.bob,
+            body=body,
+        )
+        return conversation, message
+
+    def test_member_can_report_received_direct_message(self):
+        conversation, message = self.direct_message()
+        self.assertTrue(user_can_report_message(self.alice, message))
+        self.client.force_login(self.alice)
+        detail = self.client.get(self.url("conversation_detail", conversation.pk))
+        self.assertContains(detail, self.report_url(message))
+        response = self.client.post(self.report_url(message), {"reason": "This message is abusive."})
+        self.assertRedirects(
+            response,
+            self.url("conversation_detail", conversation.pk),
+            fetch_redirect_response=False,
+        )
+        report = MessageReport.objects.get()
+        self.assertEqual(report.reporter_id, self.alice.pk)
+        self.assertEqual(report.message_id, message.pk)
+        self.assertEqual(report.message_body, "Please review this")
+        self.assertEqual(report.status, MessageReport.Status.OPEN)
+        log = AuditLog.objects.get(target_type=report._meta.verbose_name, target_id=str(report.pk))
+        self.assertEqual(log.actor_id, self.alice.pk)
+        self.assertNotIn("Please review this", str(log.new_value))
+        notice = Notification.objects.get(user=self.admin, source_type="MessageReport")
+        self.assertEqual(notice.title, "New direct message report")
+        self.assertNotIn("Please review this", notice.message)
+        self.assertEqual(notice.target_url, self.review_url(report))
+
+    def test_member_cannot_report_own_group_or_unseen_message(self):
+        conversation, own_message = self.direct_message(sender=self.alice, body="My own note")
+        group = self.group()
+        group_message = Message.objects.create(conversation=group, sender=self.bob, body="Group note")
+        blocked = Message.objects.create(
+            conversation=conversation,
+            sender=self.bob,
+            body="Blocked note",
+            delivery_status=Message.DeliveryStatus.BLOCKED,
+        )
+        self.assertFalse(user_can_report_message(self.alice, own_message))
+        self.assertFalse(user_can_report_message(self.alice, group_message))
+        self.assertFalse(user_can_report_message(self.alice, blocked))
+        self.assertFalse(user_can_report_message(self.cara, own_message))
+        self.client.force_login(self.alice)
+        self.assertEqual(self.client.get(self.report_url(own_message)).status_code, 403)
+        self.assertEqual(self.client.get(self.report_url(group_message)).status_code, 403)
+        self.client.force_login(self.pending)
+        self.assertEqual(self.client.get(self.report_url(own_message)).status_code, 403)
+
+    def test_duplicate_open_report_is_rejected_and_form_requires_reason(self):
+        _, message = self.direct_message()
+        create_message_report(user=self.alice, message=message, reason="First report")
+        form = MessageReportForm(data={"reason": "   "})
+        self.assertFalse(form.is_valid())
+        self.client.force_login(self.alice)
+        response = self.client.post(self.report_url(message), {"reason": "Second report"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "You already have an open report for this message.")
+        self.assertEqual(MessageReport.objects.count(), 1)
+
+    def test_report_snapshot_survives_message_delete(self):
+        _, message = self.direct_message(body="Keep this copy")
+        report = create_message_report(user=self.alice, message=message, reason="Need a copy")
+        message.delete()
+        report.refresh_from_db()
+        self.assertIsNone(report.message_id)
+        self.assertEqual(report.message_body, "Keep this copy")
+
+    def test_superuser_can_review_report_and_member_cannot(self):
+        _, message = self.direct_message()
+        report = create_message_report(user=self.alice, message=message, reason="Needs review")
+        list_url = reverse("administration:message_report_list")
+        self.client.force_login(self.alice)
+        self.assertEqual(self.client.get(list_url).status_code, 403)
+        self.assertEqual(self.client.get(self.review_url(report)).status_code, 403)
+        self.client.force_login(self.admin)
+        listing = self.client.get(list_url)
+        detail = self.client.get(self.review_url(report))
+        self.assertEqual(listing.status_code, 200)
+        self.assertEqual(detail.status_code, 200)
+        self.assertContains(listing, "Message Report #")
+        self.assertContains(detail, "Please review this")
+        self.assertContains(detail, "Astrid")
+        response = self.client.post(
+            self.review_url(report),
+            {"status": MessageReport.Status.RESOLVED, "resolution_note": "Warned the sender."},
+        )
+        self.assertRedirects(response, self.review_url(report), fetch_redirect_response=False)
+        report.refresh_from_db()
+        self.assertEqual(report.status, MessageReport.Status.RESOLVED)
+        self.assertEqual(report.reviewed_by_id, self.admin.pk)
+        self.assertEqual(report.resolution_note, "Warned the sender.")
+        notice = Notification.objects.get(user=self.alice, source_type="MessageReport")
+        self.assertEqual(notice.title, "Direct message report reviewed")
+        log = AuditLog.objects.get(
+            action=AuditLog.Action.UPDATE,
+            target_type="MessageReport",
+            target_id=str(report.pk),
+        )
+        self.assertEqual(log.actor_id, self.admin.pk)
+        self.assertNotIn("Please review this", str(log.new_value))
+
+    def test_reviewed_report_cannot_be_reviewed_again(self):
+        _, message = self.direct_message()
+        report = create_message_report(user=self.alice, message=message, reason="Needs review")
+        resolve_message_report(
+            user=self.admin,
+            report=report,
+            status=MessageReport.Status.DISMISSED,
+            resolution_note="No action.",
+        )
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            self.review_url(report),
+            {"status": MessageReport.Status.RESOLVED, "resolution_note": "Changed"},
+        )
+        self.assertRedirects(response, self.review_url(report), fetch_redirect_response=False)
+        report.refresh_from_db()
+        self.assertEqual(report.status, MessageReport.Status.DISMISSED)
+        self.assertEqual(report.resolution_note, "No action.")

@@ -700,6 +700,17 @@
     font-weight: 700;
 }
 
+.messages-message-report-link {
+    color: var(--text-muted);
+
+    text-decoration: underline;
+}
+
+.messages-message-report-link:hover,
+.messages-message-report-link:focus-visible {
+    color: var(--eldvatten-red);
+}
+
 .messages-thread-empty {
     margin: auto;
 
@@ -1227,7 +1238,138 @@ button[type="button"]:hover {
 .messages-conversation-type-tabs button:focus-visible,
 .messages-target-row-header button:focus-visible,
 .messages-add-target:focus-visible,
-.messages-modal-actions button:focus-visible {
+.messages-modal-actions button:focus-visible,
+.messages-message-report-link:focus-visible,
+.messages-report-actions a:focus-visible,
+.messages-report-actions button:focus-visible {
     outline: 2px solid var(--eldvatten-red);
     outline-offset: 2px;
+}
+
+
+/* Message Report */
+
+.messages-report-page {
+    max-width: 42rem;
+
+    padding: 1.25rem 1.5rem 1.5rem;
+}
+
+.messages-report-breadcrumb {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+
+    gap: 0.4rem;
+
+    margin-bottom: 1rem;
+
+    color: var(--text-muted);
+
+    font-size: 0.85rem;
+}
+
+.messages-report-header {
+    margin-bottom: 1rem;
+}
+
+.messages-report-description {
+    margin: 0.35rem 0 0;
+
+    color: var(--text-muted);
+}
+
+.messages-report-preview {
+    margin-bottom: 1rem;
+
+    padding: 0.85rem 1rem;
+
+    background: var(--surface-muted);
+
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-small);
+}
+
+.messages-report-preview p {
+    margin: 0.45rem 0;
+
+    overflow-wrap: anywhere;
+}
+
+.messages-report-preview time {
+    color: var(--text-muted);
+
+    font-size: 0.75rem;
+}
+
+.messages-report-page form {
+    padding: 1rem;
+
+    background: var(--surface);
+
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-small);
+}
+
+.messages-report-field {
+    display: grid;
+
+    gap: 0.3rem;
+}
+
+.messages-report-field label {
+    font-size: 0.82rem;
+    font-weight: 700;
+}
+
+.messages-report-reason,
+.messages-report-field textarea {
+    width: 100%;
+    min-width: 0;
+
+    padding: 0.55rem 0.65rem;
+
+    background: var(--surface);
+
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-small);
+
+    color: var(--text-main);
+
+    font: inherit;
+    line-height: 1.45;
+
+    resize: vertical;
+}
+
+.messages-report-reason:focus,
+.messages-report-field textarea:focus {
+    outline: 1px solid var(--eldvatten-red);
+    outline-offset: 1px;
+}
+
+.messages-report-errors,
+.messages-report-field .errorlist {
+    color: var(--eldvatten-red);
+
+    font-size: 0.78rem;
+}
+
+.messages-report-field .errorlist {
+    margin: 0.2rem 0 0;
+    padding-left: 1.2rem;
+}
+
+.messages-report-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+
+    gap: 0.5rem;
+
+    margin-top: 1rem;
+    padding-top: 0.75rem;
+
+    border-top: 1px solid var(--border-color);
 }

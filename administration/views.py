@@ -5,7 +5,7 @@ import csv
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Prefetch, Q
 from django.http import Http404, HttpResponse
@@ -29,9 +29,13 @@ from accounts.services import (
     set_account_groups,
 )
 from audit.models import AuditLog
+from audit.services import record_audit_event
 from feedback.forms import BugReportManagementForm
 from feedback.models import BugReport
 from feedback.services import update_bug_report
+from messaging.forms import MessageReportReviewForm
+from messaging.models import MessageReport
+from messaging.services import resolve_message_report
 from organization.models import (
     CitizenshipRecord,
     GovernanceMembership,
@@ -118,6 +122,16 @@ def require_audit_access(user):
 
 
 def require_bug_report_access(user):
+    if not (
+        user.is_authenticated
+        and user.is_active
+        and user.is_staff
+        and user.is_superuser
+    ):
+        raise PermissionDenied
+
+
+def require_message_report_access(user):
     if not (
         user.is_authenticated
         and user.is_active
@@ -432,6 +446,158 @@ def bug_report_detail(request, report_id):
     return render(
         request,
         "administration/bug_report_detail.html",
+        {
+            "report": report,
+            "form": form,
+        },
+    )
+
+
+def message_report_audit_values(report):
+    return {
+        "message_id": report.message_id,
+        "conversation_id": report.reported_conversation_id,
+        "message_sender_id": report.message_sender_id,
+        "reporter_id": report.reporter_id,
+        "status": report.status,
+        "reviewed_by_id": report.reviewed_by_id,
+    }
+
+
+@login_required
+def message_report_list(request):
+    require_message_report_access(request.user)
+
+    status = request.GET.get(
+        "status",
+        "",
+    ).strip()
+
+    valid_statuses = {
+        value
+        for value, label in MessageReport.Status.choices
+    }
+
+    if status not in valid_statuses:
+        status = ""
+
+    reports = MessageReport.objects.select_related(
+        "reporter",
+        "message_sender",
+    ).all()
+
+    if status:
+        reports = reports.filter(
+            status=status,
+        )
+
+    reports = reports.order_by(
+        "-created_at",
+        "-pk",
+    )
+
+    paginator = Paginator(
+        reports,
+        25,
+    )
+
+    page = paginator.get_page(
+        request.GET.get("page"),
+    )
+
+    query_parameters = request.GET.copy()
+    query_parameters.pop("page", None)
+
+    return render(
+        request,
+        "administration/message_reports.html",
+        {
+            "page": page,
+            "reports": page.object_list,
+            "status_choices": MessageReport.Status.choices,
+            "selected_status": status,
+            "filter_query": query_parameters.urlencode(),
+        },
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def message_report_detail(request, report_id):
+    require_message_report_access(request.user)
+
+    report = get_object_or_404(
+        MessageReport.objects.select_related(
+            "reporter",
+            "message_sender",
+            "reviewed_by",
+        ),
+        pk=report_id,
+    )
+
+    form = None
+
+    if report.status == MessageReport.Status.OPEN:
+        form = MessageReportReviewForm(
+            request.POST or None
+        )
+
+        if request.method == "POST" and form.is_valid():
+            old_value = message_report_audit_values(report)
+
+            try:
+                report = resolve_message_report(
+                    user=request.user,
+                    report=report,
+                    status=form.cleaned_data["status"],
+                    resolution_note=form.cleaned_data["resolution_note"],
+                )
+            except ValidationError as error:
+                form.add_error(
+                    None,
+                    " ".join(error.messages)
+                    if hasattr(error, "messages")
+                    else str(error),
+                )
+            else:
+                record_audit_event(
+                    actor=request.user,
+                    request=request,
+                    action=AuditLog.Action.UPDATE,
+                    target_type="MessageReport",
+                    target_id=report.pk,
+                    target_label=str(report),
+                    old_value=old_value,
+                    new_value=message_report_audit_values(report),
+                    source=AuditLog.Source.WEB_APP,
+                    method=AuditLog.Method.MANUAL,
+                    notes="Direct message report reviewed.",
+                )
+
+                messages.success(
+                    request,
+                    "Message report updated.",
+                )
+
+                return redirect(
+                    "administration:message_report_detail",
+                    report_id=report.pk,
+                )
+
+    elif request.method == "POST":
+        messages.error(
+            request,
+            "Only an open report can be reviewed.",
+        )
+
+        return redirect(
+            "administration:message_report_detail",
+            report_id=report.pk,
+        )
+
+    return render(
+        request,
+        "administration/message_report_detail.html",
         {
             "report": report,
             "form": form,

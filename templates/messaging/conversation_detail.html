@@ -243,6 +243,15 @@
                         >
                             {{ conversation_message.created_at|date:"M j, Y g:i A" }}
                         </time>
+
+                        {% if conversation_message.can_report_for_user %}
+                            <a
+                                class="messages-message-report-link"
+                                href="{% url 'messaging:message_report' conversation_message.id %}"
+                            >
+                                Report
+                            </a>
+                        {% endif %}
                     </div>
                 </article>
             {% empty %}

@@ -8,6 +8,7 @@ from .models import (
     ConversationParticipant,
     Message,
     MessageRead,
+    MessageReport,
     UserBlock,
 )
 
@@ -22,6 +23,26 @@ def get_audit_values(obj):
             "created_at": (
                 obj.created_at.isoformat()
                 if obj.created_at
+                else None
+            ),
+        }
+
+    if isinstance(obj, MessageReport):
+        return {
+            "message_id": obj.message_id,
+            "conversation_id": obj.reported_conversation_id,
+            "message_sender_id": obj.message_sender_id,
+            "reporter_id": obj.reporter_id,
+            "status": obj.status,
+            "reviewed_by_id": obj.reviewed_by_id,
+            "created_at": (
+                obj.created_at.isoformat()
+                if obj.created_at
+                else None
+            ),
+            "reviewed_at": (
+                obj.reviewed_at.isoformat()
+                if obj.reviewed_at
                 else None
             ),
         }
@@ -167,6 +188,59 @@ class MessageReadAdmin(AuditedMessagingAdmin):
     search_fields = (
         "user__username",
         "user__display_name",
+    )
+
+
+@admin.register(MessageReport)
+class MessageReportAdmin(AuditedMessagingAdmin):
+    list_display = (
+        "id",
+        "reporter",
+        "message_sender",
+        "status",
+        "created_at",
+        "reviewed_at",
+        "reviewed_by",
+    )
+
+    list_filter = (
+        "status",
+        "created_at",
+        "reviewed_at",
+    )
+
+    search_fields = (
+        "reason",
+        "resolution_note",
+        "reporter__username",
+        "reporter__display_name",
+        "message_sender__username",
+        "message_sender__display_name",
+    )
+
+    ordering = (
+        "status",
+        "-created_at",
+    )
+
+    readonly_fields = (
+        "message",
+        "reported_conversation_id",
+        "message_sender",
+        "message_body",
+        "message_created_at",
+        "reporter",
+        "reason",
+        "created_at",
+        "reviewed_at",
+        "reviewed_by",
+    )
+
+    raw_id_fields = (
+        "message",
+        "message_sender",
+        "reporter",
+        "reviewed_by",
     )
 
 

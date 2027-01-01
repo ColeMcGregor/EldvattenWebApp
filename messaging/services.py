@@ -1,6 +1,11 @@
+from django.core.exceptions import (
+    PermissionDenied,
+    ValidationError,
+)
 from django.db import transaction
 from django.db.models import Q
 from django.urls import reverse
+from django.utils import timezone
 
 from accounts.models import (
     AccountStatus,
@@ -27,6 +32,7 @@ from .models import (
     ConversationTarget,
     ConversationUserState,
     Message,
+    MessageReport,
     UserBlock,
 )
 
@@ -774,3 +780,218 @@ def send_conversation_message(
     )
 
     return message
+
+
+def user_can_review_message_reports(user):
+    return (
+        user.is_authenticated
+        and user.is_active
+        and user.is_staff
+        and user.is_superuser
+    )
+
+
+def user_can_report_message(
+    user,
+    message,
+):
+    if not (
+        user.is_authenticated
+        and user.is_active
+        and user.account_status
+        == AccountStatus.MEMBER
+    ):
+        return False
+
+    conversation = message.conversation
+
+    if (
+        conversation.conversation_type
+        != Conversation.ConversationType.DIRECT
+    ):
+        return False
+
+    if not user_can_access_conversation(
+        user,
+        conversation,
+    ):
+        return False
+
+    if message.sender_id == user.id:
+        return False
+
+    return (
+        get_visible_messages(
+            conversation=conversation,
+            user=user,
+        )
+        .filter(
+            pk=message.pk,
+        )
+        .exists()
+    )
+
+
+def create_message_report(
+    *,
+    user,
+    message,
+    reason,
+):
+    if not user_can_report_message(
+        user,
+        message,
+    ):
+        raise PermissionDenied
+
+    reason = reason.strip()
+
+    if not reason:
+        raise ValidationError(
+            "A report reason is required."
+        )
+
+    if MessageReport.objects.filter(
+        message=message,
+        reporter=user,
+        status=MessageReport.Status.OPEN,
+    ).exists():
+        raise ValidationError(
+            "You already have an open "
+            "report for this message."
+        )
+
+    report = MessageReport(
+        message=message,
+        reported_conversation_id=(
+            message.conversation_id
+        ),
+        message_sender=message.sender,
+        message_body=message.body,
+        message_created_at=message.created_at,
+        reporter=user,
+        reason=reason,
+    )
+
+    report.full_clean()
+    report.save()
+
+    administrators = (
+        User.objects
+        .filter(
+            is_active=True,
+            is_staff=True,
+            is_superuser=True,
+        )
+        .exclude(
+            pk=user.pk,
+        )
+    )
+
+    if administrators:
+        create_notifications(
+            recipients=administrators,
+            notification_type=(
+                Notification.Type.SYSTEM
+            ),
+            title="New direct message report",
+            message=(
+                "A direct message has been reported "
+                "and requires administrator review."
+            ),
+            source_type="MessageReport",
+            source_id=report.pk,
+            target_url=reverse(
+                "administration:message_report_detail",
+                args=[report.pk],
+            ),
+        )
+
+    return report
+
+
+@transaction.atomic
+def resolve_message_report(
+    *,
+    user,
+    report,
+    status,
+    resolution_note="",
+):
+    if not user_can_review_message_reports(
+        user
+    ):
+        raise PermissionDenied
+
+    if report.status != MessageReport.Status.OPEN:
+        raise ValidationError(
+            "Only an open report can be reviewed."
+        )
+
+    if status not in {
+        MessageReport.Status.RESOLVED,
+        MessageReport.Status.DISMISSED,
+    }:
+        raise ValidationError(
+            "A report may only be "
+            "resolved or dismissed."
+        )
+
+    report.status = status
+    report.reviewed_at = timezone.now()
+    report.reviewed_by = user
+    report.resolution_note = (
+        resolution_note.strip()
+    )
+
+    report.full_clean()
+    report.save(
+        update_fields=[
+            "status",
+            "reviewed_at",
+            "reviewed_by",
+            "resolution_note",
+        ]
+    )
+
+    if (
+        report.reporter is not None
+        and report.reporter_id != user.id
+        and report.reporter.is_active
+    ):
+        target_url = reverse(
+            "notifications:notification_list"
+        )
+
+        if (
+            report.message_id is not None
+            and user_can_access_conversation(
+                report.reporter,
+                report.message.conversation,
+            )
+        ):
+            target_url = reverse(
+                "messaging:conversation_detail",
+                args=[
+                    report.reported_conversation_id,
+                ],
+            )
+
+        create_notifications(
+            recipients=[
+                report.reporter,
+            ],
+            notification_type=(
+                Notification.Type.MESSAGE
+            ),
+            title="Direct message report reviewed",
+            message=(
+                "A report you submitted "
+                f"was {status.lower()}."
+            ),
+            source_type="MessageReport",
+            source_id=report.pk,
+            target_url=target_url,
+        )
+
+    return report

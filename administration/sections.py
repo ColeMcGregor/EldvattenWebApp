@@ -225,7 +225,7 @@ ADMINISTRATION_SECTIONS = (
         "slug": "system",
         "title": "Audit & System",
         "description": (
-            "Audit history, bug reports, and "
+            "Audit history, bug reports, message reports, and "
             "system administration"
         ),
         "permissions": (
@@ -433,6 +433,17 @@ def get_section_links(user, section_slug):
                 ),
                 "url": reverse(
                     "administration:bug_report_list"
+                ),
+            })
+
+            links.append({
+                "title": "Message Reports",
+                "description": (
+                    "Review reported direct messages "
+                    "and record the outcome."
+                ),
+                "url": reverse(
+                    "administration:message_report_list"
                 ),
             })
 

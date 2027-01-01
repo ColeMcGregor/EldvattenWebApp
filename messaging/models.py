@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models import Q
 
 from organization.models import (
     Chapter,
@@ -388,3 +389,119 @@ class UserBlock(models.Model):
             f"{self.blocker} blocked "
             f"{self.blocked}"
         )
+
+
+class MessageReport(models.Model):
+    class Status(models.TextChoices):
+        OPEN = "OPEN", "Open"
+        RESOLVED = "RESOLVED", "Resolved"
+        DISMISSED = "DISMISSED", "Dismissed"
+
+    message = models.ForeignKey(
+        Message,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="reports",
+    )
+
+    reported_conversation_id = models.PositiveIntegerField()
+
+    message_sender = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="reported_messages",
+    )
+
+    message_body = models.TextField()
+
+    message_created_at = models.DateTimeField()
+
+    reporter = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="message_reports",
+    )
+
+    reason = models.TextField()
+
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.OPEN,
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+    )
+
+    reviewed_at = models.DateTimeField(
+        blank=True,
+        null=True,
+    )
+
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="+",
+    )
+
+    resolution_note = models.TextField(
+        blank=True,
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["message", "reporter"],
+                condition=Q(status="OPEN"),
+                name="unique_open_message_report",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["status", "created_at"],
+                name="message_report_status_idx",
+            ),
+        ]
+        ordering = [
+            "-created_at",
+        ]
+
+    def clean(self):
+        super().clean()
+
+        if (
+            self.reporter_id is not None
+            and self.message_sender_id is not None
+            and self.message_sender_id == self.reporter_id
+        ):
+            raise ValidationError(
+                {
+                    "reporter": (
+                        "A user cannot report their own message."
+                    )
+                }
+            )
+
+        if (
+            self.message_id is not None
+            and self.message.conversation.conversation_type
+            != Conversation.ConversationType.DIRECT
+        ):
+            raise ValidationError(
+                {
+                    "message": (
+                        "Only direct messages can be reported."
+                    )
+                }
+            )
+
+    def __str__(self):
+        return f"Message Report #{self.pk}"

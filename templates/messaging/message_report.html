@@ -1,0 +1,97 @@
+{% extends "app/base_desktop.html" %}
+
+{% block title %}
+    Report Message | Messages | EldVatten
+{% endblock %}
+
+{% block nav_messages %}active{% endblock %}
+
+{% block app_content %}
+
+<section class="messages-report-page">
+
+    <nav class="messages-report-breadcrumb" aria-label="Breadcrumb">
+
+        <a href="{% url 'messaging:conversation_list' %}">
+            Messages
+        </a>
+
+        <span aria-hidden="true">/</span>
+
+        <a href="{% url 'messaging:conversation_detail' conversation.id %}">
+            {{ conversation.display_title }}
+        </a>
+
+        <span aria-hidden="true">/</span>
+
+        <span aria-current="page">Report Message</span>
+
+    </nav>
+
+    <header class="messages-report-header">
+
+        <h1 class="section-heading">
+            Report Message
+        </h1>
+
+        <p class="messages-report-description">
+            Explain why this direct message needs administrator review.
+        </p>
+
+    </header>
+
+    <article class="messages-report-preview" aria-label="Reported message">
+
+        <strong>
+            {{ reported_message.sender.community_name }}
+        </strong>
+
+        <p>
+            {{ reported_message.body|linebreaksbr }}
+        </p>
+
+        <time datetime="{{ reported_message.created_at|date:'c' }}">
+            {{ reported_message.created_at|date:"M j, Y g:i A" }}
+        </time>
+
+    </article>
+
+    <form method="post">
+
+        {% csrf_token %}
+
+        {% if form.non_field_errors %}
+            <div class="messages-report-errors" role="alert">
+                {{ form.non_field_errors }}
+            </div>
+        {% endif %}
+
+        <div class="messages-report-field">
+
+            <label for="{{ form.reason.id_for_label }}">
+                Reason
+            </label>
+
+            {{ form.reason }}
+
+            {{ form.reason.errors }}
+
+        </div>
+
+        <div class="messages-report-actions">
+
+            <a href="{% url 'messaging:conversation_detail' conversation.id %}">
+                Cancel
+            </a>
+
+            <button class="messages-send-button" type="submit">
+                Submit Report
+            </button>
+
+        </div>
+
+    </form>
+
+</section>
+
+{% endblock %}

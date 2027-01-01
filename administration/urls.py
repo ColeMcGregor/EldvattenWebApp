@@ -54,6 +54,16 @@ urlpatterns = [
         name="bug_report_detail",
     ),
     path(
+        "system/message-reports/",
+        views.message_report_list,
+        name="message_report_list",
+    ),
+    path(
+        "system/message-reports/<int:report_id>/",
+        views.message_report_detail,
+        name="message_report_detail",
+    ),
+    path(
         "<slug:section_slug>/",
         views.administration_section,
         name="section",

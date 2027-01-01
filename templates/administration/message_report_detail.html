@@ -1,0 +1,311 @@
+{% extends "app/base_desktop.html" %}
+
+{% block title %}
+    Message Report #{{ report.pk }} | Administration | EldVatten
+{% endblock %}
+
+{% block nav_administration %}active{% endblock %}
+{% block app_shell_class %}app-two-column{% endblock %}
+{% block app_right_rail %}{% endblock %}
+
+{% block app_content %}
+
+<div class="administration-page administration-audit-page">
+
+    <nav
+        class="administration-breadcrumb"
+        aria-label="Breadcrumb"
+    >
+
+        <a href="{% url 'administration:index' %}">
+            Administration
+        </a>
+
+        <span aria-hidden="true">/</span>
+
+        <a href="{% url 'administration:section' 'system' %}">
+            Audit &amp; System
+        </a>
+
+        <span aria-hidden="true">/</span>
+
+        <a href="{% url 'administration:message_report_list' %}">
+            Message Reports
+        </a>
+
+        <span aria-hidden="true">/</span>
+
+        <span aria-current="page">
+            Report #{{ report.pk }}
+        </span>
+
+    </nav>
+
+    <header class="administration-header">
+
+        <h1 class="section-heading">
+            Message Report #{{ report.pk }}
+        </h1>
+
+        <p class="administration-description">
+            Review the reported direct message and record the outcome.
+        </p>
+
+    </header>
+
+    {% if messages %}
+
+        <div
+            class="administration-audit-results"
+            role="status"
+        >
+
+            {% for message in messages %}
+                <p>{{ message }}</p>
+            {% endfor %}
+
+        </div>
+
+    {% endif %}
+
+    <section
+        class="administration-audit-results"
+        aria-labelledby="message-report-summary-heading"
+    >
+
+        <div class="administration-audit-results-header">
+
+            <h2 id="message-report-summary-heading">
+                Report Summary
+            </h2>
+
+        </div>
+
+        <dl class="administration-audit-detail-grid">
+
+            <dt>Report ID</dt>
+            <dd>{{ report.pk }}</dd>
+
+            <dt>Status</dt>
+            <dd>{{ report.get_status_display }}</dd>
+
+            <dt>Submitted</dt>
+            <dd>
+                <time datetime="{{ report.created_at|date:'c' }}">
+                    {{ report.created_at|date:"F j, Y, g:i A T" }}
+                </time>
+            </dd>
+
+            <dt>Reporter</dt>
+            <dd>
+
+                {% if report.reporter %}
+
+                    {{ report.reporter.community_name }}
+                    (@{{ report.reporter.username }})
+
+                {% else %}
+
+                    Former member
+
+                {% endif %}
+
+            </dd>
+
+            <dt>Message sender</dt>
+            <dd>
+
+                {% if report.message_sender %}
+
+                    {{ report.message_sender.community_name }}
+                    (@{{ report.message_sender.username }})
+
+                {% else %}
+
+                    Former member
+
+                {% endif %}
+
+            </dd>
+
+            <dt>Conversation</dt>
+            <dd>{{ report.reported_conversation_id }}</dd>
+
+            <dt>Message sent</dt>
+            <dd>
+                <time datetime="{{ report.message_created_at|date:'c' }}">
+                    {{ report.message_created_at|date:"F j, Y, g:i A T" }}
+                </time>
+            </dd>
+
+            {% if report.reviewed_at %}
+
+                <dt>Reviewed</dt>
+                <dd>
+                    <time datetime="{{ report.reviewed_at|date:'c' }}">
+                        {{ report.reviewed_at|date:"F j, Y, g:i A T" }}
+                    </time>
+                </dd>
+
+            {% endif %}
+
+            {% if report.reviewed_by %}
+
+                <dt>Reviewed by</dt>
+                <dd>
+                    {{ report.reviewed_by.community_name }}
+                    (@{{ report.reviewed_by.username }})
+                </dd>
+
+            {% endif %}
+
+        </dl>
+
+    </section>
+
+    <section
+        class="administration-audit-results"
+        aria-labelledby="message-report-reason-heading"
+    >
+
+        <div class="administration-audit-results-header">
+
+            <h2 id="message-report-reason-heading">
+                Report Reason
+            </h2>
+
+        </div>
+
+        <p style="white-space: pre-wrap; overflow-wrap: anywhere;">{{ report.reason }}</p>
+
+    </section>
+
+    <section
+        class="administration-audit-results"
+        aria-labelledby="message-report-body-heading"
+    >
+
+        <div class="administration-audit-results-header">
+
+            <h2 id="message-report-body-heading">
+                Reported Message
+            </h2>
+
+        </div>
+
+        <p style="white-space: pre-wrap; overflow-wrap: anywhere;">{{ report.message_body }}</p>
+
+    </section>
+
+    {% if report.resolution_note %}
+
+        <section
+            class="administration-audit-results"
+            aria-labelledby="message-report-note-heading"
+        >
+
+            <div class="administration-audit-results-header">
+
+                <h2 id="message-report-note-heading">
+                    Resolution Note
+                </h2>
+
+            </div>
+
+            <p style="white-space: pre-wrap; overflow-wrap: anywhere;">{{ report.resolution_note }}</p>
+
+        </section>
+
+    {% endif %}
+
+    {% if form %}
+
+        <section
+            class="administration-audit-filters"
+            aria-labelledby="message-report-management-heading"
+        >
+
+            <h2 id="message-report-management-heading">
+                Review Report
+            </h2>
+
+            <form method="post">
+
+                {% csrf_token %}
+
+                {% if form.non_field_errors %}
+
+                    <div class="form-errors" role="alert">
+                        {{ form.non_field_errors }}
+                    </div>
+
+                {% endif %}
+
+                <div class="administration-audit-filter-grid">
+
+                    <div class="administration-audit-filter-field">
+
+                        {{ form.status.label_tag }}
+                        {{ form.status }}
+
+                        {% if form.status.errors %}
+                            <div class="form-errors" role="alert">
+                                {{ form.status.errors }}
+                            </div>
+                        {% endif %}
+
+                    </div>
+
+                </div>
+
+                <div class="form-field">
+
+                    {{ form.resolution_note.label_tag }}
+                    {{ form.resolution_note }}
+
+                    {% if form.resolution_note.errors %}
+                        <div class="form-errors" role="alert">
+                            {{ form.resolution_note.errors }}
+                        </div>
+                    {% endif %}
+
+                </div>
+
+                <div class="administration-audit-filter-actions">
+
+                    <button
+                        type="submit"
+                        class="administration-audit-button"
+                    >
+                        Save Review
+                    </button>
+
+                    <a
+                        class="administration-audit-clear-link"
+                        href="{% url 'administration:message_report_list' %}"
+                    >
+                        Back to Message Reports
+                    </a>
+
+                </div>
+
+            </form>
+
+        </section>
+
+    {% endif %}
+
+    <footer class="administration-section-footer">
+
+        <a
+            class="administration-back-link"
+            href="{% url 'administration:message_report_list' %}"
+        >
+            &larr; Back to Message Reports
+        </a>
+
+    </footer>
+
+</div>
+
+{% endblock %}

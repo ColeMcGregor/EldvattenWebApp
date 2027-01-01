@@ -3,6 +3,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import (
     login_required,
 )
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.http import HttpResponseForbidden
 from django.shortcuts import (
@@ -24,6 +25,7 @@ from .forms import (
     ConversationForm,
     ConversationTargetFormSet,
     MessageForm,
+    MessageReportForm,
 )
 from .models import (
     Conversation,
@@ -33,6 +35,7 @@ from .models import (
     UserBlock,
 )
 from .services import (
+    create_message_report,
     get_accessible_conversations,
     get_active_participation,
     get_conversation_display_title,
@@ -41,6 +44,7 @@ from .services import (
     send_conversation_message,
     set_conversation_muted,
     user_can_access_conversation,
+    user_can_report_message,
     user_is_conversation_muted,
 )
 
@@ -211,6 +215,39 @@ def message_values(message):
             message.created_at.isoformat()
         ),
     }
+
+
+def message_report_values(report):
+    return {
+        "report_id": report.pk,
+        "message_id": report.message_id,
+        "conversation_id": (
+            report.reported_conversation_id
+        ),
+        "message_sender_id": (
+            report.message_sender_id
+        ),
+        "reporter_id": report.reporter_id,
+        "status": report.status,
+        "reviewed_by_id": report.reviewed_by_id,
+        "created_at": (
+            report.created_at.isoformat()
+            if report.created_at
+            else None
+        ),
+        "reviewed_at": (
+            report.reviewed_at.isoformat()
+            if report.reviewed_at
+            else None
+        ),
+    }
+
+
+def validation_message(error):
+    if hasattr(error, "messages"):
+        return " ".join(error.messages)
+
+    return str(error)
 
 
 def block_values(block):
@@ -410,6 +447,18 @@ def conversation_detail(
         ],
         ignore_conflicts=True,
     )
+
+    visible_messages = list(
+        visible_messages
+    )
+
+    for conversation_message in visible_messages:
+        conversation_message.can_report_for_user = (
+            user_can_report_message(
+                request.user,
+                conversation_message,
+            )
+        )
 
     blocked_user_ids = set(
         UserBlock.objects
@@ -985,4 +1034,111 @@ def unblock_user(
 
     return redirect(
         "messaging:conversation_list",
+    )
+
+
+@login_required
+def message_report(
+    request,
+    message_id,
+):
+    if not is_member(request.user):
+        return HttpResponseForbidden()
+
+    message = get_object_or_404(
+        Message.objects
+        .select_related(
+            "conversation",
+            "sender",
+        ),
+        pk=message_id,
+    )
+
+    if not user_can_report_message(
+        request.user,
+        message,
+    ):
+        return HttpResponseForbidden()
+
+    form = MessageReportForm(
+        request.POST or None
+    )
+
+    if (
+        request.method == "POST"
+        and form.is_valid()
+    ):
+        try:
+            report = create_message_report(
+                user=request.user,
+                message=message,
+                reason=(
+                    form.cleaned_data[
+                        "reason"
+                    ]
+                ),
+            )
+        except ValidationError as error:
+            form.add_error(
+                None,
+                validation_message(error),
+            )
+
+        else:
+            record_audit_event(
+                actor=request.user,
+                request=request,
+                action=AuditLog.Action.CREATE,
+                target_type=(
+                    report
+                    ._meta
+                    .verbose_name
+                ),
+                target_id=report.pk,
+                target_label=str(report),
+                new_value=(
+                    message_report_values(
+                        report
+                    )
+                ),
+                source=(
+                    AuditLog.Source.WEB_APP
+                ),
+                method=(
+                    AuditLog.Method.MANUAL
+                ),
+                notes=(
+                    "Direct message reported."
+                ),
+            )
+
+            messages.success(
+                request,
+                "Message reported.",
+            )
+
+            return redirect(
+                "messaging:conversation_detail",
+                conversation_id=(
+                    message.conversation_id
+                ),
+            )
+
+    conversation = message.conversation
+
+    conversation.display_title = (
+        get_conversation_display_title(
+            conversation,
+            request.user,
+        )
+    )
+
+    return render(
+        request,
+        "messaging/message_report.html",
+        {
+            "conversation": conversation,
+            "reported_message": message,
+            "form": form,
+        },
     )

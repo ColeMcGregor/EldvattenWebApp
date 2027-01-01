@@ -52,4 +52,9 @@ urlpatterns = [
         views.unblock_user,
         name="unblock_user",
     ),
+    path(
+        "<int:message_id>/report/",
+        views.message_report,
+        name="message_report",
+    ),
 ]

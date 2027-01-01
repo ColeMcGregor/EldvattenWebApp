@@ -121,7 +121,7 @@ export async function removeRecords(prefix: string, conversationIds: string[] = 
 from django.apps import apps
 from django.db import transaction
 from community.models import ForumCategory, ForumBoard, ForumThread, ForumPost, ForumPostReport
-from messaging.models import Conversation, Message
+from messaging.models import Conversation, Message, MessageReport
 from notifications.models import Notification
 
 prefix = args['prefix']
@@ -145,7 +145,10 @@ with transaction.atomic():
     categories.delete()
 
     conversations = Conversation.objects.filter(title__startswith=prefix) | Conversation.objects.filter(pk__in=args['conversations'])
-    remove(Message.objects.filter(conversation__in=conversations), 'Message')
+    messages = Message.objects.filter(conversation__in=conversations)
+    remove(MessageReport.objects.filter(message__in=messages), 'MessageReport')
+    remove(MessageReport.objects.filter(reported_conversation_id__in=conversations.values_list('pk', flat=True)), 'MessageReport')
+    remove(messages, 'Message')
     conversations.delete()
 
     for label, field in [

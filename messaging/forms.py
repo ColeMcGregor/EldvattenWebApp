@@ -14,6 +14,7 @@ from .models import (
     Conversation,
     ConversationTarget,
     Message,
+    MessageReport,
     UserBlock,
 )
 
@@ -331,3 +332,70 @@ class MessageForm(forms.ModelForm):
                 }
             ),
         }
+
+
+class MessageReportForm(forms.ModelForm):
+    class Meta:
+        model = MessageReport
+        fields = (
+            "reason",
+        )
+        widgets = {
+            "reason": forms.Textarea(
+                attrs={
+                    "class": (
+                        "messages-report-reason"
+                    ),
+                    "rows": 5,
+                }
+            ),
+        }
+
+    def clean_reason(self):
+        reason = (
+            self.cleaned_data.get(
+                "reason",
+                "",
+            )
+            or ""
+        ).strip()
+
+        if not reason:
+            raise forms.ValidationError(
+                "A report reason is required."
+            )
+
+        return reason
+
+
+class MessageReportReviewForm(forms.Form):
+    status = forms.ChoiceField(
+        choices=(
+            (
+                MessageReport.Status.RESOLVED,
+                MessageReport.Status.RESOLVED.label,
+            ),
+            (
+                MessageReport.Status.DISMISSED,
+                MessageReport.Status.DISMISSED.label,
+            ),
+        ),
+    )
+
+    resolution_note = forms.CharField(
+        required=False,
+        widget=forms.Textarea(
+            attrs={
+                "rows": 5,
+            }
+        ),
+    )
+
+    def clean_resolution_note(self):
+        return (
+            self.cleaned_data.get(
+                "resolution_note",
+                "",
+            )
+            or ""
+        ).strip()

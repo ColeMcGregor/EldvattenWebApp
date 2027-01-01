@@ -16,12 +16,12 @@ The application brings community discussions, messaging, events, voting, members
 | **The Tavern** | Category → Board → Thread → Post forum, subscriptions, targeted visibility, drafts, moderation, reports, search, and auditing |
 | **Events** | Creation, invitations, visibility, RSVPs, attendance, calendars, and public upcoming events |
 | **Actions** | Assignments, deadlines, completion tracking, and links to Tavern Threads |
-| **Messaging** | Direct and group conversations, blocking, muting, membership controls, and notifications |
+| **Messaging** | Direct and group conversations, blocking, muting, membership controls, direct message reports, and notifications |
 | **Voting** | Eligibility targeting, anonymous and identified ballots, quorum, required responses, voting lifecycles, and results |
 | **Resources** | Private file uploads, external links, visibility targeting, authorized downloads, and management |
 | **Notifications** | In-app and Web Push notifications, preferences, and read/unread state |
 | **Directory** | Member browsing, filtering, and profiles |
-| **Administration and audit** | Member and organizational management, permission-controlled operations, and audit records |
+| **Administration and audit** | Member and organizational management, permission-controlled operations, message report review, and audit records |
 | **Public website** | Information about EldVatten, public calendar, and upcoming events |
 
 Organization records are used throughout the application for authorization, targeting, and eligibility. **Messages are application-managed and are not end-to-end encrypted.** Features may be at different implementation or acceptance stages depending on the branch.
