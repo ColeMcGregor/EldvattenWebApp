@@ -148,6 +148,18 @@ PENDING_ACCOUNT_ROUTES = frozenset({
     "my_eldvatten_account_update",
 })
 
+# Rejected accounts may finish signing in, then read and clear
+# their membership notices.
+REJECTED_ACCOUNT_ROUTES = frozenset({
+    "notifications:notification_list",
+    "notifications:notification_open",
+    "notifications:notification_mark_read",
+    "notifications:notification_mark_unread",
+    "notifications:notification_mark_all_read",
+    "notifications:push_login_sync",
+    "notifications:push_set_active",
+})
+
 # Entry points that send restricted accounts to their status page.
 ACCOUNT_ENTRY_ROUTES = frozenset({
     "tavern_main",
@@ -166,6 +178,12 @@ def account_can_access_route(user, route):
         return True
 
     if user.has_account_access and route in LIMITED_ACCOUNT_ROUTES:
+        return True
+
+    if (
+        user.account_status == AccountStatus.REJECTED
+        and route in REJECTED_ACCOUNT_ROUTES
+    ):
         return True
 
     return (
@@ -486,7 +504,64 @@ def change_account_status(
         method=AuditLog.Method.MANUAL,
     )
 
+    notify_account_status_change(
+        account=account,
+        old_status=old_status,
+        new_status=status,
+    )
+
     return account
+
+
+def notify_account_status_change(*, account, old_status, new_status):
+    if old_status == new_status:
+        return []
+
+    if new_status == AccountStatus.MEMBER:
+        if old_status == AccountStatus.SUSPENDED:
+            title = "Membership restored"
+            message = (
+                "Your EldVatten membership has been restored."
+            )
+        else:
+            title = "Membership approved"
+            message = (
+                "Your EldVatten membership has been approved."
+            )
+        target_url = reverse("tavern_main")
+    elif new_status == AccountStatus.REJECTED:
+        title = "Registration not approved"
+        message = (
+            "Your request to join EldVatten was not approved."
+        )
+        target_url = reverse("account_status")
+    elif new_status == AccountStatus.SUSPENDED:
+        title = "Account suspended"
+        message = "Your EldVatten membership has been suspended."
+        target_url = reverse("account_status")
+    elif new_status == AccountStatus.DISABLED:
+        title = "Account disabled"
+        message = "Your EldVatten account has been disabled."
+        target_url = ""
+    elif new_status == AccountStatus.PENDING:
+        title = "Registration reopened"
+        message = (
+            "Your EldVatten registration is waiting "
+            "for approval again."
+        )
+        target_url = reverse("account_status")
+    else:
+        return []
+
+    return create_notifications(
+        recipients=[account],
+        notification_type=Notification.Type.ACCOUNT,
+        title=title,
+        message=message,
+        source_type="AccountStatus",
+        source_id=account.pk,
+        target_url=target_url,
+    )
 
 
 @transaction.atomic

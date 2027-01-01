@@ -6,6 +6,7 @@ from audit.models import AuditLog
 from audit.services import record_audit_event
 
 from .models import AccountStatus, User
+from .services import notify_account_status_change
 
 
 class CustomUserAdmin(UserAdmin):
@@ -114,6 +115,13 @@ class CustomUserAdmin(UserAdmin):
             source=AuditLog.Source.ADMIN,
             method=AuditLog.Method.MANUAL,
         )
+
+        if change and old_status != obj.account_status:
+            notify_account_status_change(
+                account=obj,
+                old_status=old_status,
+                new_status=obj.account_status,
+            )
 
     def save_related(self, request, form, formsets, change):
         user = form.instance

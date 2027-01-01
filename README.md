@@ -33,10 +33,10 @@ Organization records are used throughout the application for authorization, targ
 | **Member** | Community features, plus any assigned roles. |
 | **Pending** | Account status page, profile editing, password changes, account notifications, and own bug reports. |
 | **Suspended** | Account status page, password changes, account notifications, and own bug reports. Roles and older notifications return when membership is restored. |
-| **Rejected** | Account status page only. |
+| **Rejected** | Account status page and membership notices. |
 | **Disabled** | Cannot sign in. |
 
-`AccountAccessMiddleware` in `accounts/services.py` enforces these rules. New routes are members-only unless they are added to one of its allowlists. Account notifications are those of type `ACCOUNT` and bug report updates. Superusers are exempt from these status limits.
+`AccountAccessMiddleware` in `accounts/services.py` enforces these rules. New routes are members-only unless they are added to one of its allowlists. Membership notices use type `ACCOUNT`. Pending and Suspended accounts also see bug report updates. Superusers are exempt from these status limits.
 
 ## Technology and architecture
 
@@ -487,7 +487,7 @@ npx playwright test e2e/tavern-suite.spec.ts --project=chromium
 
 | File | Covers |
 | --- | --- |
-| `e2e/account-suite.spec.ts` | Account menu and signing out |
+| `e2e/account-suite.spec.ts` | Account menu, signing out, and membership status notices |
 | `e2e/audit-verification-suite.spec.ts` | Audit records produced across the app and Django admin |
 | `e2e/feedback-suite.spec.ts` | Bug reports, triage, and member follow-up |
 | `e2e/notifications-suite.spec.ts` | Notification feed, preferences, and push devices |

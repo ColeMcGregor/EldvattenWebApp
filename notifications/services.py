@@ -7,7 +7,12 @@ from django.db.models import Q
 from django.utils import timezone
 from pywebpush import WebPushException, webpush
 
-from accounts.models import LIMITED_ACCESS_STATUSES, MEMBER_ACCESS_FILTER
+from accounts.models import (
+    ACCOUNT_NOTICE_STATUSES,
+    LIMITED_ACCESS_STATUSES,
+    MEMBER_ACCESS_FILTER,
+    AccountStatus,
+)
 
 from .models import (
     Notification,
@@ -16,23 +21,33 @@ from .models import (
 )
 
 
-# The only notices Pending and Suspended accounts receive or see.
-# ACCOUNT is reserved for notices about the recipient's own membership.
-ACCOUNT_NOTICE_FILTER = Q(notification_type=Notification.Type.ACCOUNT) | Q(
+# ACCOUNT notices are about the recipient's own membership.
+# Bug-report updates are also visible to Pending and Suspended accounts.
+MEMBERSHIP_NOTICE_FILTER = Q(notification_type=Notification.Type.ACCOUNT)
+ACCOUNT_NOTICE_FILTER = MEMBERSHIP_NOTICE_FILTER | Q(
     notification_type=Notification.Type.SYSTEM,
     source_type="BugReport",
 )
 
 
-def is_account_notice(notification_type, source_type):
-    return notification_type == Notification.Type.ACCOUNT or (
+def is_bug_report_notice(notification_type, source_type):
+    return (
         notification_type == Notification.Type.SYSTEM
         and source_type == "BugReport"
     )
 
 
 def get_recipient_filter(notification_type, source_type):
-    if is_account_notice(notification_type, source_type):
+    if notification_type == Notification.Type.ACCOUNT:
+        # Disabled accounts cannot sign in, but the notice is kept
+        # so it is waiting if the account is later reopened.
+        return (
+            MEMBER_ACCESS_FILTER
+            | Q(account_status__in=ACCOUNT_NOTICE_STATUSES)
+            | Q(account_status=AccountStatus.DISABLED)
+        )
+
+    if is_bug_report_notice(notification_type, source_type):
         return MEMBER_ACCESS_FILTER | Q(
             account_status__in=LIMITED_ACCESS_STATUSES,
         )
@@ -49,6 +64,9 @@ def get_visible_notifications(user):
 
     if user.has_account_access:
         return notifications.filter(ACCOUNT_NOTICE_FILTER)
+
+    if user.account_status == AccountStatus.REJECTED:
+        return notifications.filter(MEMBERSHIP_NOTICE_FILTER)
 
     return notifications.none()
 

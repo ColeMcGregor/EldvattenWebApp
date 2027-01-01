@@ -95,6 +95,11 @@ LIMITED_ACCESS_STATUSES = (
     AccountStatus.SUSPENDED,
 )
 
+# Rejected accounts can read membership notices, but not bug-report updates.
+ACCOUNT_NOTICE_STATUSES = LIMITED_ACCESS_STATUSES + (
+    AccountStatus.REJECTED,
+)
+
 # Superusers are exempt so the site owner cannot be locked out.
 MEMBER_ACCESS_FILTER = models.Q(account_status=AccountStatus.MEMBER) | models.Q(
     is_superuser=True,
@@ -167,6 +172,13 @@ class User(AbstractUser):
         return (
             self.has_member_access
             or self.account_status in LIMITED_ACCESS_STATUSES
+        )
+
+    @property
+    def can_view_account_notices(self):
+        return (
+            self.has_member_access
+            or self.account_status in ACCOUNT_NOTICE_STATUSES
         )
 
     @property

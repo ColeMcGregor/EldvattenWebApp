@@ -30,6 +30,7 @@ from accounts.services import (
     PASSWORD_RESET_EMAIL_LIMIT,
     PASSWORD_RESET_IP_LIMIT,
     PENDING_ACCOUNT_ROUTES,
+    REJECTED_ACCOUNT_ROUTES,
     RESTRICTED_ACCOUNT_ROUTES,
     change_account_status,
     get_allowed_account_statuses,
@@ -3069,6 +3070,7 @@ class AccountAccessTests(TestCase):
             RESTRICTED_ACCOUNT_ROUTES
             | LIMITED_ACCOUNT_ROUTES
             | PENDING_ACCOUNT_ROUTES
+            | REJECTED_ACCOUNT_ROUTES
             | ACCOUNT_ENTRY_ROUTES
         )
         self.assertEqual(listed - routes.keys(), set())
@@ -3076,7 +3078,7 @@ class AccountAccessTests(TestCase):
         allowed = {
             AccountStatus.PENDING: LIMITED_ACCOUNT_ROUTES | PENDING_ACCOUNT_ROUTES,
             AccountStatus.SUSPENDED: LIMITED_ACCOUNT_ROUTES,
-            AccountStatus.REJECTED: frozenset(),
+            AccountStatus.REJECTED: REJECTED_ACCOUNT_ROUTES,
         }
         all_permissions = list(Permission.objects.all())
 
@@ -3106,6 +3108,7 @@ class AccountAccessTests(TestCase):
             (AccountStatus.MEMBER, "tavern_main"),
             (AccountStatus.PENDING, "account_status"),
             (AccountStatus.SUSPENDED, "account_status"),
+            (AccountStatus.REJECTED, "account_status"),
         ):
             with self.subTest(status=status):
                 self.client.logout()
@@ -3124,6 +3127,10 @@ class AccountAccessTests(TestCase):
                 )
 
         self.client.force_login(self.rejected)
+        self.assertContains(
+            self.client.get(reverse("notifications:push_login_sync")),
+            f'data-redirect-url="{reverse("account_status")}"',
+        )
         self.assertRedirects(self.client.get(reverse("login")), reverse("account_status"))
 
         self.client.force_login(self.member)
@@ -3163,9 +3170,12 @@ class AccountAccessTests(TestCase):
                 response = self.client.get(reverse("account_status"))
                 self.assertContains(response, heading)
                 self.assertContains(response, "Contact EldVatten")
+                self.assertContains(response, "Notifications")
                 for tool in (profile, password, reports):
                     check = self.assertContains if tool in tools else self.assertNotContains
                     check(response, tool)
+                if user == self.rejected:
+                    self.assertNotContains(response, "Enable Push on This Device")
 
                 history = self.client.get(reverse("feedback:my_reports"))
                 self.assertEqual(history.status_code, 200 if reports in tools else 403)
@@ -3279,6 +3289,7 @@ class AccountAccessTests(TestCase):
             }
 
         limited = {self.member.pk, self.pending.pk, self.suspended.pk}
+        notices = limited | {self.rejected.pk, self.disabled.pk}
         self.assertEqual(
             recipients(notification_type=Notification.Type.MESSAGE),
             {self.member.pk},
@@ -3289,7 +3300,7 @@ class AccountAccessTests(TestCase):
         )
         self.assertEqual(
             recipients(notification_type=Notification.Type.ACCOUNT),
-            limited,
+            notices,
         )
         self.assertEqual(
             recipients(notification_type=Notification.Type.SYSTEM, source_type="BugReport"),
@@ -3325,3 +3336,142 @@ class AccountAccessTests(TestCase):
             self.client.get(reverse("my_eldvatten") + "?section=notifications"),
             "Private community notice",
         )
+
+
+class MembershipStatusNotificationTests(AccountManagementTestBase):
+    def setUp(self):
+        super().setUp()
+        self.pending.refresh_from_db()
+        self.member.refresh_from_db()
+
+    def notices(self, account):
+        return Notification.objects.filter(
+            user=account,
+            notification_type=Notification.Type.ACCOUNT,
+            source_type="AccountStatus",
+        )
+
+    def change(self, account, status, actor=None):
+        return self.change_status(
+            actor=actor or self.manager,
+            account=account,
+            status=status,
+        )
+
+    def test_each_status_change_notifies_the_account(self):
+        cases = (
+            (self.pending, AccountStatus.PENDING, AccountStatus.MEMBER, self.approver, "Membership approved", "tavern_main"),
+            (self.pending, AccountStatus.PENDING, AccountStatus.REJECTED, self.approver, "Registration not approved", "account_status"),
+            (self.pending, AccountStatus.PENDING, AccountStatus.DISABLED, self.manager, "Account disabled", None),
+            (self.member, AccountStatus.MEMBER, AccountStatus.SUSPENDED, self.manager, "Account suspended", "account_status"),
+            (self.member, AccountStatus.MEMBER, AccountStatus.DISABLED, self.manager, "Account disabled", None),
+            (self.member, AccountStatus.SUSPENDED, AccountStatus.MEMBER, self.manager, "Membership restored", "tavern_main"),
+            (self.member, AccountStatus.SUSPENDED, AccountStatus.DISABLED, self.manager, "Account disabled", None),
+            (self.pending, AccountStatus.REJECTED, AccountStatus.PENDING, self.manager, "Registration reopened", "account_status"),
+            (self.member, AccountStatus.DISABLED, AccountStatus.PENDING, self.manager, "Registration reopened", "account_status"),
+        )
+
+        for account, start, status, actor, title, destination in cases:
+            with self.subTest(start=start, status=status):
+                account.account_status = start
+                account.save(update_fields=["account_status"])
+                self.notices(account).delete()
+
+                self.change(account, status, actor=actor)
+                notice = self.notices(account).get()
+
+                self.assertEqual(notice.title, title)
+                self.assertEqual(
+                    notice.target_url,
+                    reverse(destination) if destination else "",
+                )
+
+    def test_unchanged_status_creates_no_notice(self):
+        self.change(self.member, AccountStatus.MEMBER)
+        self.assertFalse(self.notices(self.member).exists())
+
+    def test_failed_status_change_creates_no_notice(self):
+        with self.assertRaises(PermissionDenied):
+            self.change(self.pending, AccountStatus.DISABLED, actor=self.approver)
+
+        self.assertFalse(self.notices(self.pending).exists())
+
+    def test_limited_accounts_can_read_their_notice(self):
+        cases = (
+            (self.pending, AccountStatus.REJECTED, self.approver, "Registration not approved"),
+            (self.member, AccountStatus.SUSPENDED, self.manager, "Account suspended"),
+        )
+
+        for account, status, actor, title in cases:
+            with self.subTest(status=status):
+                self.change(account, status, actor=actor)
+                notice = self.notices(account).get()
+                self.client.force_login(account)
+
+                response = self.client.get(reverse("account_status"))
+                self.assertContains(response, title)
+
+                opened = self.client.get(
+                    reverse("notifications:notification_open", args=[notice.pk])
+                )
+                self.assertRedirects(
+                    opened,
+                    reverse("account_status"),
+                    fetch_redirect_response=False,
+                )
+                notice.refresh_from_db()
+                self.assertTrue(notice.is_read)
+                self.client.logout()
+
+        self.client.force_login(self.pending)
+        self.assertNotContains(
+            self.client.get(reverse("account_status")),
+            "Change Password",
+        )
+        self.assertEqual(
+            self.client.get(reverse("feedback:my_reports")).status_code,
+            403,
+        )
+
+    def test_pending_account_can_read_a_reopen_notice(self):
+        self.pending.account_status = AccountStatus.REJECTED
+        self.pending.save(update_fields=["account_status"])
+        self.change(self.pending, AccountStatus.PENDING)
+        self.client.force_login(self.pending)
+        self.assertContains(
+            self.client.get(reverse("account_status")),
+            "Registration reopened",
+        )
+
+    def test_approved_account_can_read_its_notice(self):
+        self.change(self.pending, AccountStatus.MEMBER, actor=self.approver)
+        self.client.force_login(self.pending)
+        self.assertContains(
+            self.client.get(reverse("my_eldvatten") + "?section=notifications"),
+            "Membership approved",
+        )
+
+    def test_django_admin_status_change_notifies_the_account(self):
+        from django.contrib.admin.sites import AdminSite
+        from accounts.admin import CustomUserAdmin
+
+        request = self.make_request(self.administrator)
+        self.member.account_status = AccountStatus.SUSPENDED
+        CustomUserAdmin(User, AdminSite()).save_model(
+            request,
+            self.member,
+            form=None,
+            change=True,
+        )
+
+        notice = self.notices(self.member).get()
+        self.assertEqual(notice.title, "Account suspended")
+
+        self.member.display_name = "Still Suspended"
+        CustomUserAdmin(User, AdminSite()).save_model(
+            request,
+            self.member,
+            form=None,
+            change=True,
+        )
+        self.assertEqual(self.notices(self.member).count(), 1)

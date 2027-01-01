@@ -51,7 +51,7 @@
                 </div>
             </section>
 
-            {% if password_change_form %}
+            {% if notifications is not None %}
                 <section class="card" aria-labelledby="account-notices-heading">
                     <div class="card-body">
                         <h2 class="card-title" id="account-notices-heading">Notifications</h2>
@@ -87,17 +87,19 @@
                             <p class="card-text">You have no notifications about your account.</p>
                         {% endif %}
 
-                        <div class="account-status-push">
-                            <p id="device-push-status" aria-live="polite">
-                                Checking notification status...
-                            </p>
-                            <button class="button button-secondary" id="enable-device-push-button" type="button" hidden>
-                                Enable Push on This Device
-                            </button>
-                            <button class="button button-secondary" id="disable-device-push-button" type="button" hidden>
-                                Disable Push on This Device
-                            </button>
-                        </div>
+                        {% if password_change_form %}
+                            <div class="account-status-push">
+                                <p id="device-push-status" aria-live="polite">
+                                    Checking notification status...
+                                </p>
+                                <button class="button button-secondary" id="enable-device-push-button" type="button" hidden>
+                                    Enable Push on This Device
+                                </button>
+                                <button class="button button-secondary" id="disable-device-push-button" type="button" hidden>
+                                    Disable Push on This Device
+                                </button>
+                            </div>
+                        {% endif %}
                     </div>
                 </section>
             {% endif %}

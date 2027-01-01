@@ -161,10 +161,14 @@ def account_status(request):
         "status_explanation": explanation,
     }
 
-    if user.has_account_access:
+    if user.can_view_account_notices:
         context.update({
             "notifications": list(get_user_notifications(user)[:20]),
             "unread_count": get_unread_notification_count(user),
+        })
+
+    if user.has_account_access:
+        context.update({
             "password_change_form": UserPasswordChangeForm(user=user),
             "password_open": request.GET.get("password") == "open",
         })
