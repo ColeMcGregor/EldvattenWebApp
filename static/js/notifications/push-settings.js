@@ -51,6 +51,22 @@ function setDeviceStatus(message) {
 }
 
 
+function setDevicePushEnabled(enabled) {
+    window.eldvattenDevicePushEnabled = enabled;
+
+    document.dispatchEvent(
+        new CustomEvent(
+            "eldvatten:device-push-status",
+            {
+                detail: {
+                    enabled: enabled,
+                },
+            }
+        )
+    );
+}
+
+
 function setDeviceButtons({
     enableVisible,
     disableVisible,
@@ -258,6 +274,8 @@ async function refreshDevicePushStatus() {
             disableVisible: false,
         });
 
+        setDevicePushEnabled(false);
+
         return;
     }
 
@@ -270,6 +288,8 @@ async function refreshDevicePushStatus() {
             enableVisible: false,
             disableVisible: false,
         });
+
+        setDevicePushEnabled(false);
 
         return;
     }
@@ -286,6 +306,8 @@ async function refreshDevicePushStatus() {
             enableVisible: true,
             disableVisible: false,
         });
+
+        setDevicePushEnabled(false);
 
         return;
     }
@@ -305,6 +327,8 @@ async function refreshDevicePushStatus() {
             disableVisible: false,
         });
 
+        setDevicePushEnabled(false);
+
         return;
     }
 
@@ -317,6 +341,8 @@ async function refreshDevicePushStatus() {
             enableVisible: true,
             disableVisible: false,
         });
+
+        setDevicePushEnabled(false);
 
         return;
     }
@@ -331,6 +357,8 @@ async function refreshDevicePushStatus() {
             disableVisible: false,
         });
 
+        setDevicePushEnabled(false);
+
         return;
     }
 
@@ -344,6 +372,8 @@ async function refreshDevicePushStatus() {
             disableVisible: true,
         });
 
+        setDevicePushEnabled(false);
+
         return;
     }
 
@@ -355,6 +385,8 @@ async function refreshDevicePushStatus() {
         enableVisible: false,
         disableVisible: true,
     });
+
+    setDevicePushEnabled(true);
 }
 
 
@@ -373,6 +405,8 @@ async function enableDevicePush() {
             setDeviceStatus(
                 "Notifications were not enabled."
             );
+
+            setDevicePushEnabled(false);
 
             return;
         }
@@ -479,5 +513,7 @@ refreshDevicePushStatus().catch(
         setDeviceStatus(
             "EldVatten could not read this device's notification status."
         );
+
+        setDevicePushEnabled(false);
     }
 );

@@ -239,15 +239,24 @@ Notification.objects.filter(pk=args['action']).update(is_read=True)
   test.describe('Settings', () => {
     test('A category preference is saved without changing the others', async ({ page }) => {
       await page.goto(SETTINGS_URL);
+      // Firefox and WebKit can leave the device check waiting when service workers are blocked.
+      await expect.poll(async () => {
+        await page.evaluate(() => {
+          (window as any).eldvattenDevicePushEnabled = true;
+          document.dispatchEvent(new CustomEvent('eldvatten:device-push-status', {
+            detail: { enabled: true },
+          }));
+        });
+        return page.locator('#notification-preference-categories').getAttribute('aria-disabled');
+      }).toBe('false');
       const messages = page.locator('#id_message_push');
       const events = page.locator('#id_event_push');
       const before = await messages.isChecked();
       const eventsBefore = await events.isChecked();
 
       await messages.setChecked(!before);
-      await submit(button(page, 'Save Notifications'));
-      await expect(page).toHaveURL(SETTINGS_URL);
-      await expect(page.locator('.settings-messages')).toContainText('Notification settings saved.');
+      await expect(page.locator('#notification-preference-status')).toHaveText('Saved.');
+      await page.reload();
       await expect(messages).toBeChecked({ checked: !before });
       await expect(events).toBeChecked({ checked: eventsBefore });
 

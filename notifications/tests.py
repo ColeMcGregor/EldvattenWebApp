@@ -292,15 +292,26 @@ class NotificationHTTPTests(NotificationFixture):
         self.assertEqual(get_notification_return_url(request), "/safe/path")
 
     def test_settings_creation_and_update(self):
-        url = reverse("notifications:notification_settings")
-        response = self.client.get(url)
-        self.assertEqual(response.status_code, 200)
-        self.assertTrue(NotificationPreference.objects.filter(user=self.member).exists())
+        settings_url = (
+            reverse("my_eldvatten")
+            + "?section=settings"
+        )
+        response = self.client.get(
+            reverse("notifications:notification_settings"),
+        )
+        self.assertRedirects(
+            response,
+            settings_url,
+            fetch_redirect_response=False,
+        )
         values = {name: "on" for name in (
             "push_enabled", "event_push", "message_push", "community_push", "account_push", "system_push"
         )}
-        response = self.client.post(url, values)
-        self.assertRedirects(response, url)
+        response = self.client.post(
+            reverse("notifications:notification_preferences_update"),
+            values,
+        )
+        self.assertRedirects(response, settings_url)
         settings = NotificationPreference.objects.get(user=self.member)
         self.assertFalse(settings.action_push)
         self.assertFalse(settings.vote_push)

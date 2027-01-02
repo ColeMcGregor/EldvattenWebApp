@@ -16,7 +16,6 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
 from accounts.services import get_account_home_url
-from core.device import get_app_template
 
 from .forms import NotificationPreferenceForm
 from .models import (
@@ -65,53 +64,10 @@ def notification_list(request):
 
 
 @login_required
+@require_GET
 def notification_settings(request):
-    preference, _ = (
-        NotificationPreference.objects.get_or_create(
-            user=request.user,
-        )
-    )
-
-    if request.method == "POST":
-        form = NotificationPreferenceForm(
-            request.POST,
-            instance=preference,
-        )
-
-        if form.is_valid():
-            form.save()
-
-            messages.success(
-                request,
-                "Notification settings saved.",
-            )
-
-            return redirect(
-                "notifications:notification_settings",
-            )
-    else:
-        form = NotificationPreferenceForm(
-            instance=preference,
-        )
-
-    template_name = get_app_template(
-        request,
-        desktop_template=(
-            "notifications/"
-            "notification_settings_desktop.html"
-        ),
-        mobile_template=(
-            "notifications/"
-            "notification_settings_mobile.html"
-        ),
-    )
-
-    return render(
-        request,
-        template_name,
-        {
-            "form": form,
-        },
+    return redirect(
+        f"{reverse('my_eldvatten')}?section=settings"
     )
 
 
@@ -129,14 +85,35 @@ def notification_preferences_update(request):
         instance=preference,
     )
 
+    wants_json = (
+        request.headers.get("X-Requested-With")
+        == "XMLHttpRequest"
+    )
+
     if form.is_valid():
         form.save()
+
+        if wants_json:
+            return JsonResponse(
+                {
+                    "success": True,
+                },
+            )
 
         messages.success(
             request,
             "Notification settings saved.",
         )
     else:
+        if wants_json:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "errors": form.errors,
+                },
+                status=400,
+            )
+
         for errors in form.errors.values():
             for error in errors:
                 messages.error(

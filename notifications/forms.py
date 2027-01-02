@@ -36,3 +36,46 @@ class NotificationPreferenceForm(forms.ModelForm):
             "system_push":
                 "System",
         }
+
+        widgets = {
+            "push_enabled": forms.CheckboxInput(
+                attrs={
+                    "aria-label": "Push Notifications",
+                },
+            ),
+            "message_push": forms.CheckboxInput(
+                attrs={
+                    "aria-label": "Messages",
+                },
+            ),
+            "action_push": forms.CheckboxInput(
+                attrs={
+                    "aria-label": "Actions",
+                },
+            ),
+            "vote_push": forms.CheckboxInput(
+                attrs={
+                    "aria-label": "Votes",
+                },
+            ),
+            "event_push": forms.CheckboxInput(
+                attrs={
+                    "aria-label": "Events",
+                },
+            ),
+            "community_push": forms.CheckboxInput(
+                attrs={
+                    "aria-label": "Community",
+                },
+            ),
+            "account_push": forms.CheckboxInput(
+                attrs={
+                    "aria-label": "Account",
+                },
+            ),
+            "system_push": forms.CheckboxInput(
+                attrs={
+                    "aria-label": "System",
+                },
+            ),
+        }

@@ -218,139 +218,10 @@
                 </h3>
 
                 <p>
-                    Choose which EldVatten updates can
-                    send push notifications.
+                    Push alerts for this account.
+                    The Notifications tab still keeps
+                    a record of these updates.
                 </p>
-
-            </header>
-
-            <div class="settings-section-body">
-
-                <form
-                    method="post"
-                    action="{% url 'notifications:notification_preferences_update' %}"
-                >
-
-                    {% csrf_token %}
-
-                    <div class="settings-toggle-row">
-
-                        <div>
-                            <strong>
-                                Push Notifications
-                            </strong>
-
-                            <p>
-                                Allow EldVatten to send
-                                push alerts.
-                            </p>
-                        </div>
-
-                        {{ notification_preference_form.push_enabled }}
-
-                    </div>
-
-
-                    <div class="settings-category-heading">
-                        Categories
-                    </div>
-
-
-                    <div class="settings-toggle-row">
-
-                        <span>
-                            Actions
-                        </span>
-
-                        {{ notification_preference_form.action_push }}
-
-                    </div>
-
-                    <div class="settings-toggle-row">
-
-                        <span>
-                            Votes
-                        </span>
-
-                        {{ notification_preference_form.vote_push }}
-
-                    </div>
-
-                    <div class="settings-toggle-row">
-
-                        <span>
-                            Events
-                        </span>
-
-                        {{ notification_preference_form.event_push }}
-
-                    </div>
-
-                    <div class="settings-toggle-row">
-
-                        <span>
-                            Messages
-                        </span>
-
-                        {{ notification_preference_form.message_push }}
-
-                    </div>
-
-                    <div class="settings-toggle-row">
-
-                        <span>
-                            Community
-                        </span>
-
-                        {{ notification_preference_form.community_push }}
-
-                    </div>
-
-                    <div class="settings-toggle-row">
-
-                        <span>
-                            Account
-                        </span>
-
-                        {{ notification_preference_form.account_push }}
-
-                    </div>
-
-                    <div class="settings-toggle-row">
-
-                        <span>
-                            System
-                        </span>
-
-                        {{ notification_preference_form.system_push }}
-
-                    </div>
-
-                    <div class="settings-form-actions">
-
-                        <button
-                            class="settings-primary-button"
-                            type="submit"
-                        >
-                            Save Notifications
-                        </button>
-
-                    </div>
-
-                </form>
-
-            </div>
-
-        </section>
-
-
-        <section class="settings-section">
-
-            <header class="settings-section-header">
-
-                <h3>
-                    Push Devices
-                </h3>
 
             </header>
 
@@ -396,6 +267,163 @@
                     </div>
 
                 </div>
+
+                <form
+                    id="notification-preference-form"
+                    method="post"
+                    action="{% url 'notifications:notification_preferences_update' %}"
+                >
+
+                    {% csrf_token %}
+
+                    <div class="settings-toggle-row">
+
+                        <div>
+                            <strong>
+                                Push Notifications
+                            </strong>
+
+                            <p>
+                                Allow EldVatten to send
+                                push alerts.
+                            </p>
+                        </div>
+
+                        <label class="settings-switch">
+                            {{ notification_preference_form.push_enabled }}
+                            <span aria-hidden="true"></span>
+                        </label>
+
+                    </div>
+
+                    <p
+                        class="settings-push-reason"
+                        id="notification-preference-reason"
+                        hidden
+                    ></p>
+
+                    <p
+                        class="settings-push-saved"
+                        id="notification-preference-status"
+                        aria-live="polite"
+                        hidden
+                    >
+                        Saved.
+                    </p>
+
+                    <div
+                        class="settings-push-categories is-unavailable"
+                        id="notification-preference-categories"
+                        aria-disabled="true"
+                    >
+
+                        <div class="settings-toggle-row">
+
+                            <span>
+                                Actions
+                            </span>
+
+                            <label class="settings-switch">
+                                {{ notification_preference_form.action_push }}
+                                <span aria-hidden="true"></span>
+                            </label>
+
+                        </div>
+
+                        <div class="settings-toggle-row">
+
+                            <span>
+                                Votes
+                            </span>
+
+                            <label class="settings-switch">
+                                {{ notification_preference_form.vote_push }}
+                                <span aria-hidden="true"></span>
+                            </label>
+
+                        </div>
+
+                        <div class="settings-toggle-row">
+
+                            <span>
+                                Events
+                            </span>
+
+                            <label class="settings-switch">
+                                {{ notification_preference_form.event_push }}
+                                <span aria-hidden="true"></span>
+                            </label>
+
+                        </div>
+
+                        <div class="settings-toggle-row">
+
+                            <span>
+                                Messages
+                            </span>
+
+                            <label class="settings-switch">
+                                {{ notification_preference_form.message_push }}
+                                <span aria-hidden="true"></span>
+                            </label>
+
+                        </div>
+
+                        <div class="settings-toggle-row">
+
+                            <span>
+                                Community
+                            </span>
+
+                            <label class="settings-switch">
+                                {{ notification_preference_form.community_push }}
+                                <span aria-hidden="true"></span>
+                            </label>
+
+                        </div>
+
+                        <div class="settings-toggle-row">
+
+                            <span>
+                                Account
+                            </span>
+
+                            <label class="settings-switch">
+                                {{ notification_preference_form.account_push }}
+                                <span aria-hidden="true"></span>
+                            </label>
+
+                        </div>
+
+                        <div class="settings-toggle-row">
+
+                            <span>
+                                System
+                            </span>
+
+                            <label class="settings-switch">
+                                {{ notification_preference_form.system_push }}
+                                <span aria-hidden="true"></span>
+                            </label>
+
+                        </div>
+
+                    </div>
+
+                    <noscript>
+                        <div class="settings-form-actions">
+
+                            <button
+                                class="settings-primary-button"
+                                type="submit"
+                            >
+                                Save Notifications
+                            </button>
+
+                        </div>
+                    </noscript>
+
+                </form>
 
             </div>
 

@@ -605,18 +605,30 @@ class MobileAppShellTests(TestCase):
         )
         self.assertContains(response, "mobile-my-eldvatten-tabs")
 
-    def test_mobile_notification_settings_keep_the_mobile_template(self):
+    def test_mobile_notification_settings_redirect_to_settings(self):
         response = self.get_page(
             "notifications:notification_settings",
             self.mobile_user_agent,
         )
 
-        self.assertEqual(response.status_code, 200)
-        self.assertTemplateUsed(
+        self.assertRedirects(
             response,
-            "notifications/notification_settings_mobile.html",
+            reverse("my_eldvatten") + "?section=settings",
+            fetch_redirect_response=False,
         )
-        self.assertContains(response, "app-mobile-body")
+
+        settings_page = self.client.get(
+            reverse("my_eldvatten") + "?section=settings",
+            HTTP_USER_AGENT=self.mobile_user_agent,
+        )
+
+        self.assertEqual(settings_page.status_code, 200)
+        self.assertTemplateUsed(
+            settings_page,
+            "accounts/my_eldvatten_mobile.html",
+        )
+        self.assertContains(settings_page, "app-mobile-body")
+        self.assertContains(settings_page, "This Device")
 
     def test_administration_stays_on_the_desktop_shell(self):
         response = self.get_page(
