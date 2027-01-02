@@ -1,3 +1,5 @@
+"""Public site views and the member Tavern home."""
+
 
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render
@@ -9,6 +11,7 @@ from events.queries import active_public_events, upcoming_public_events
 
 
 def home(request):
+    """Show the public homepage and upcoming public events."""
     return render(
         request,
         "home.html",
@@ -21,10 +24,12 @@ def home(request):
 
 
 def about(request):
+    """Show the public About page."""
     return render(request, "about.html")
 
 
 def calendar_view(request):
+    """Show the public event calendar for the selected month."""
     now = timezone.now()
     selected_month = selected_event_month(request.GET, now)
 
@@ -75,6 +80,7 @@ def calendar_view(request):
 
 
 def tavern(request):
+    """Show the public Tavern introduction page."""
     return render(
         request,
         "tavern.html",
@@ -83,10 +89,12 @@ def tavern(request):
 
 @login_required
 def tavern_main(request):
+    """Show the signed-in member's Tavern forum index."""
     return forum_index(request)
 
 
 def contact(request):
+    """Show the public Contact page."""
     return render(
         request,
         "contact.html",
@@ -94,6 +102,7 @@ def contact(request):
 
 
 def privacy(request):
+    """Show the public Privacy page."""
     return render(
         request,
         "privacy.html",

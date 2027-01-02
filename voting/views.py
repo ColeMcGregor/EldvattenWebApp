@@ -1,3 +1,5 @@
+"""Vote list, detail, ballot, and management views."""
+
 from django.contrib import messages
 from django.contrib.auth.decorators import (
     login_required,
@@ -46,6 +48,7 @@ from .services import (
 
 
 def vote_values(vote):
+    """Return the vote fields stored in an audit record."""
     return {
         "title": vote.title,
         "description": vote.description,
@@ -81,6 +84,7 @@ def vote_values(vote):
 
 
 def option_values(option):
+    """Return the option fields stored in an audit record."""
     return {
         "vote_id": option.vote_id,
         "label": option.label,
@@ -89,6 +93,7 @@ def option_values(option):
 
 
 def target_values(target):
+    """Return the eligibility-target fields stored in an audit record."""
     return {
         "vote_id": target.vote_id,
         "user_id": target.user_id,
@@ -108,6 +113,7 @@ def target_values(target):
 
 
 def comment_values(comment):
+    """Return the comment fields stored in an audit record."""
     return {
         "vote_id": comment.vote_id,
         "author_id": comment.author_id,
@@ -116,6 +122,7 @@ def comment_values(comment):
 
 
 def audit_vote_open(request, vote, old_value):
+    """Audit a vote opening and its frozen eligibility."""
     record_audit_event(
         action=AuditLog.Action.UPDATE,
         target_type="Vote",
@@ -156,6 +163,7 @@ def audit_vote_open(request, vote, old_value):
 
 @login_required
 def vote_list(request):
+    """Show the votes this member may see."""
     close_expired_votes()
 
     votes = (
@@ -223,6 +231,7 @@ def vote_list(request):
 
 @login_required
 def vote_detail(request, vote_id):
+    """Show one vote, its ballot, and its comments."""
     close_expired_votes()
 
     vote = get_object_or_404(
@@ -305,6 +314,7 @@ def vote_detail(request, vote_id):
 @login_required
 @transaction.atomic
 def vote_submit(request, vote_id):
+    """Submit a ballot or comment."""
     if request.method != "POST":
         return redirect(
             "voting:vote_detail",
@@ -590,6 +600,7 @@ def vote_submit(request, vote_id):
     raise_exception=True,
 )
 def vote_manage_list(request):
+    """Show votes for management."""
     report_closed_expired_votes(
         request,
         close_expired_votes(),
@@ -615,6 +626,7 @@ def vote_manage_list(request):
     raise_exception=True,
 )
 def vote_manage_detail(request, vote_id):
+    """Show one vote for management."""
     close_expired_votes()
 
     vote = get_object_or_404(
@@ -755,6 +767,7 @@ def vote_manage_detail(request, vote_id):
 )
 @transaction.atomic
 def vote_create(request):
+    """Create a vote."""
     if request.method == "POST":
         form = VoteForm(
             request.POST,
@@ -921,6 +934,7 @@ def vote_create(request):
 )
 @transaction.atomic
 def vote_edit(request, vote_id):
+    """Edit a draft vote."""
     close_expired_votes()
 
     vote = get_object_or_404(
@@ -1186,6 +1200,7 @@ def vote_edit(request, vote_id):
     raise_exception=True,
 )
 def vote_open(request, vote_id):
+    """Open a draft vote."""
     if request.method != "POST":
         return redirect(
             "voting:vote_manage_detail",
@@ -1231,6 +1246,7 @@ def vote_open(request, vote_id):
 
 
 def report_closed_expired_votes(request, closed_votes):
+    """Close expired votes before showing vote pages."""
     count = len(closed_votes)
 
     if count == 1:
@@ -1250,6 +1266,7 @@ def report_closed_expired_votes(request, closed_votes):
     raise_exception=True,
 )
 def vote_close_expired(request):
+    """Close votes whose scheduled close time has passed."""
     if request.method != "POST":
         return redirect(
             "voting:vote_manage_list",
@@ -1278,6 +1295,7 @@ def vote_close_expired(request):
     raise_exception=True,
 )
 def vote_close(request, vote_id):
+    """Close an open vote."""
     if request.method != "POST":
         return redirect(
             "voting:vote_manage_detail",
@@ -1341,6 +1359,7 @@ def vote_close(request, vote_id):
     raise_exception=True,
 )
 def vote_delete(request, vote_id):
+    """Delete a vote."""
     vote = get_object_or_404(
         Vote,
         id=vote_id,

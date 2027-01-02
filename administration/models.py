@@ -1,3 +1,3 @@
-from django.db import models
+"""Administration models."""
 
-# Create your models here.
+from django.db import models

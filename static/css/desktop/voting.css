@@ -1,3 +1,5 @@
+/* Voting pages. Desktop rules use .app-body; phone rules use .app-mobile-body. */
+
 .app-body .voting-page {
     min-width: 0;
     padding-bottom: 2rem;
@@ -153,7 +155,7 @@
 }
 
 .app-body .voting-page a:focus-visible, .app-body .voting-page button:focus-visible, .app-body .voting-page input:focus-visible, .app-body .voting-page select:focus-visible, .app-body .voting-page textarea:focus-visible {
-    outline: 2px solid var(--eldvatten-gold);
+    outline: 2px solid var(--eldvatten-red);
     outline-offset: 2px;
 }
 
@@ -222,7 +224,7 @@
     width: 100%;
     min-width: 0;
     padding: 0.5rem;
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--control-border);
     border-radius: var(--radius-small);
     background: var(--surface);
     color: var(--text-main);
@@ -304,7 +306,7 @@
 .app-body .voting-page input:not([type='checkbox']):not([type='radio']):not([type='hidden']), .app-body .voting-page textarea, .app-body .voting-page select {
     max-width: 100%;
     padding: 0.55rem;
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--control-border);
     border-radius: var(--radius-small);
     color: var(--text-main);
     background: var(--surface);
@@ -480,7 +482,7 @@
     min-height: 44px;
     padding: 0.55rem;
     background: var(--surface);
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--control-border);
     border-radius: var(--radius-small);
     color: var(--text-main);
     font: inherit;

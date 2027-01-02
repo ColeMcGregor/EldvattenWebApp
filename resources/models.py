@@ -1,3 +1,5 @@
+"""Resource records, files, and visibility targets."""
+
 
 from pathlib import Path
 
@@ -56,6 +58,7 @@ RESOURCE_UPLOAD_TYPE_ERROR = (
 
 
 def validate_resource_file(resource_file):
+    """Reject empty files, files over 100 MB, and disallowed types."""
     if not resource_file:
         return
 
@@ -89,6 +92,7 @@ def validate_resource_file(resource_file):
 
 
 class Resource(models.Model):
+    """A private file or external link shared with selected members."""
     class ResourceType(models.TextChoices):
         FILE = "FILE", "File"
         LINK = "LINK", "Link"
@@ -213,6 +217,7 @@ class Resource(models.Model):
 
 
 class ResourceTarget(models.Model):
+    """One include or exclude rule for who may see a resource."""
     class Effect(models.TextChoices):
         INCLUDE = "INCLUDE", "Include"
         EXCLUDE = "EXCLUDE", "Exclude"
@@ -392,6 +397,7 @@ def capture_previous_resource_file(
     update_fields=None,
     **kwargs,
 ):
+    """Remember the stored file before a resource is saved."""
     instance._previous_resource_file = None
 
     if raw or not instance.pk:
@@ -423,6 +429,7 @@ def cleanup_replaced_resource_file(
     using=None,
     **kwargs,
 ):
+    """Delete the previous file after a resource file is replaced."""
     if created or raw:
         return
 
@@ -462,6 +469,7 @@ def cleanup_deleted_resource_file(
     using=None,
     **kwargs,
 ):
+    """Delete the stored file after a resource is deleted."""
     if not instance.file:
         return
 

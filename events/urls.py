@@ -1,3 +1,5 @@
+"""Event list, detail, calendar, and management routes."""
+
 from django.urls import path
 
 from . import views

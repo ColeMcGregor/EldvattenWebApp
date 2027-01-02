@@ -1,3 +1,5 @@
+"""Seed development forum categories, boards, threads, and posts."""
+
 
 from datetime import timedelta
 
@@ -60,6 +62,7 @@ TENT_DISCUSSION = [
 
 
 class Command(BaseCommand):
+    """Create development forum records."""
     help = (
         "Create deterministic development Forum data for "
         "UI and feature testing."

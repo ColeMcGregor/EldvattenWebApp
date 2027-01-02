@@ -1,3 +1,5 @@
+"""Notification actions and push subscription endpoints."""
+
 import json
 from datetime import timedelta
 
@@ -31,6 +33,7 @@ from .services import (
 
 
 def get_notification_return_url(request):
+    """Return a same-site next URL, or None when the value is unsafe."""
     next_url = request.POST.get(
         "next",
     )
@@ -58,6 +61,7 @@ def get_notification_return_url(request):
 @login_required
 @require_GET
 def notification_list(request):
+    """Send the notification inbox to My EldVatten."""
     return redirect(
         f"{reverse('my_eldvatten')}?section=notifications"
     )
@@ -66,6 +70,7 @@ def notification_list(request):
 @login_required
 @require_GET
 def notification_settings(request):
+    """Send notification settings to the My EldVatten Settings page."""
     return redirect(
         f"{reverse('my_eldvatten')}?section=settings"
     )
@@ -74,6 +79,7 @@ def notification_settings(request):
 @login_required
 @require_POST
 def notification_preferences_update(request):
+    """Save account push preferences and return to Settings."""
     preference, _ = (
         NotificationPreference.objects.get_or_create(
             user=request.user,
@@ -131,6 +137,7 @@ def notification_preferences_update(request):
 
 @login_required
 def notification_open(request, notification_id):
+    """Mark a visible notification read and open its destination."""
     notification = get_object_or_404(
         get_visible_notifications(request.user),
         id=notification_id,
@@ -164,6 +171,7 @@ def notification_mark_read(
     request,
     notification_id,
 ):
+    """Mark one visible notification as read."""
     if request.method != "POST":
         return redirect(
             "notifications:notification_list",
@@ -197,6 +205,7 @@ def notification_mark_unread(
     request,
     notification_id,
 ):
+    """Mark one visible notification as unread."""
     if request.method != "POST":
         return redirect(
             "notifications:notification_list",
@@ -227,6 +236,7 @@ def notification_mark_unread(
 
 @login_required
 def notification_mark_all_read(request):
+    """Mark every notification the account may see as read."""
     if request.method != "POST":
         return redirect(
             "notifications:notification_list",
@@ -259,6 +269,7 @@ def notification_mark_all_read(request):
 @login_required
 @require_GET
 def push_login_sync(request):
+    """Restore this browser's push session after sign-in."""
     return render(
         request,
         "notifications/push_login_sync.html",
@@ -271,6 +282,7 @@ def push_login_sync(request):
 @login_required
 @require_GET
 def push_public_key(request):
+    """Return the VAPID public key used to subscribe this browser."""
     return JsonResponse(
         {
             "public_key": settings.VAPID_PUBLIC_KEY,
@@ -281,6 +293,7 @@ def push_public_key(request):
 @login_required
 @require_POST
 def push_subscribe(request):
+    """Save or refresh this browser's push subscription."""
     try:
         data = json.loads(
             request.body,
@@ -355,6 +368,7 @@ def push_subscribe(request):
 @login_required
 @require_POST
 def push_status(request):
+    """Return whether this browser's subscription is registered and usable."""
     try:
         data = json.loads(
             request.body,
@@ -414,6 +428,7 @@ def push_status(request):
 @login_required
 @require_POST
 def push_set_enabled(request):
+    """Enable or disable push alerts on one registered device."""
     try:
         data = json.loads(
             request.body,
@@ -473,6 +488,7 @@ def push_set_enabled(request):
 @login_required
 @require_POST
 def push_set_active(request):
+    """Mark one enabled device active or inactive for the current session."""
     try:
         data = json.loads(
             request.body,
@@ -535,6 +551,7 @@ def push_set_active(request):
 @login_required
 @require_POST
 def push_pause(request):
+    """Pause push alerts on one device for 1 to 24 hours."""
     try:
         data = json.loads(
             request.body,
@@ -602,6 +619,7 @@ def push_pause(request):
 @login_required
 @require_POST
 def push_reset_pause(request):
+    """Clear a pause on one device subscription."""
     try:
         data = json.loads(
             request.body,

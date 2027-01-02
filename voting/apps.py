@@ -1,3 +1,5 @@
+"""Django app configuration for voting."""
+
 from django.apps import AppConfig
 
 

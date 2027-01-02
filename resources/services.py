@@ -1,3 +1,5 @@
+"""Resource visibility and download rules."""
+
 
 import logging
 from pathlib import PurePosixPath
@@ -27,6 +29,7 @@ logger = logging.getLogger(__name__)
 
 
 def is_member(user):
+    """Return whether the user is an active member."""
     return (
         user.is_authenticated
         and user.is_active
@@ -35,6 +38,7 @@ def is_member(user):
 
 
 def resolve_resource_target(target):
+    """Return the members matched by one resource target."""
     user_ids = set(
         User.objects.filter(
             account_status=AccountStatus.MEMBER,
@@ -216,6 +220,7 @@ def resolve_resource_targets(
     resource,
     effect,
 ):
+    """Return the members matched by a set of resource targets."""
     resolved_user_ids = set()
 
     targets = resource.targets.filter(
@@ -233,6 +238,7 @@ def resolve_resource_targets(
 
 
 def resolve_resource_include_targets(resource):
+    """Return the members included by a resource's targets."""
     return resolve_resource_targets(
         resource,
         ResourceTarget.Effect.INCLUDE,
@@ -240,6 +246,7 @@ def resolve_resource_include_targets(resource):
 
 
 def resolve_resource_exclude_targets(resource):
+    """Return the members excluded by a resource's targets."""
     return resolve_resource_targets(
         resource,
         ResourceTarget.Effect.EXCLUDE,
@@ -250,6 +257,7 @@ def can_view_resource(
     user,
     resource,
 ):
+    """Return whether the user may open this resource."""
     if not resource.is_active:
         return False
 
@@ -295,6 +303,7 @@ def can_view_resource(
 
 
 def visible_resources_for_user(user):
+    """Return the resources this user may see."""
     if not user.is_authenticated:
         return Resource.objects.none()
 
@@ -326,6 +335,7 @@ def schedule_resource_file_cleanup(
     *,
     using,
 ):
+    """Delete a stored resource file after the current transaction."""
     if not file_name:
         return
 

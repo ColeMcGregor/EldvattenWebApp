@@ -1,3 +1,5 @@
+"""Django admin registration for actions and assignments."""
+
 from django.contrib import admin
 
 from audit.models import AuditLog

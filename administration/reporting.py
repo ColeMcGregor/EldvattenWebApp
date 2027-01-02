@@ -1,3 +1,5 @@
+"""Administration reporting queries."""
+
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
@@ -32,6 +34,7 @@ User = get_user_model()
 @login_required
 @require_GET
 def reporting_dashboard(request):
+    """Show administration counts for members, organization, and activity."""
     user = request.user
 
     if not (

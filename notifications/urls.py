@@ -1,3 +1,5 @@
+"""Notification and push routes."""
+
 from django.urls import path
 
 from . import views

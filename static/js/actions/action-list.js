@@ -1,3 +1,5 @@
+// Filter and sort the action list without reloading the page.
+
 (() => {
     "use strict";
 

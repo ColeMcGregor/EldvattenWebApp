@@ -106,7 +106,7 @@
 
     background: var(--surface);
 
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--control-border);
     border-radius: var(--radius-small);
 
     color: var(--text-main);
@@ -1315,7 +1315,7 @@
 
     background: var(--surface);
 
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--control-border);
     border-radius: var(--radius-small);
 
     color: var(--text-main);
@@ -1631,7 +1631,7 @@
     min-height: 44px;
     padding: 0.55rem 0.65rem;
     background: var(--surface);
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--control-border);
     border-radius: var(--radius-small);
     color: var(--text-main);
     font: inherit;

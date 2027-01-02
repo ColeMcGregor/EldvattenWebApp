@@ -1,17 +1,5 @@
 
-"""
-URL configuration for config project.
-
-The `urlpatterns` list routes URLs to views. For more information please see:
-    https://docs.djangoproject.com/en/6.1/topics/http/urls/
-Examples:
-Function views
-    1. Add an import:  from my_app import views
-    2. Add a URL to urlpatterns:  path('', views.home, name='home')
-Class-based views
-    1. Add an import:  from django.urls import include, path
-    2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
-"""
+"""Root URL routes for the EldVatten application."""
 
 from django.conf import settings
 from django.contrib import admin
@@ -21,6 +9,7 @@ from accounts.urls import directory_urlpatterns
 
 
 def service_worker(request):
+    """Serve the push service worker from the site root."""
     service_worker_path = (
         settings.BASE_DIR
         / "static"

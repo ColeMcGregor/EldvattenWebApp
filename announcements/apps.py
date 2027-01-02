@@ -1,3 +1,5 @@
+"""Django app configuration for announcements."""
+
 from django.apps import AppConfig
 
 

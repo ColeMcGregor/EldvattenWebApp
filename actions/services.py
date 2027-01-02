@@ -1,3 +1,5 @@
+"""Action visibility, assignment, and completion rules."""
+
 from django.urls import reverse
 from django.utils import timezone
 
@@ -20,6 +22,7 @@ from .models import ActionAssignment
 
 
 def resolve_action_target(target):
+    """Return the members matched by one action target."""
     user_ids = set(
         User.objects.filter(
             account_status=AccountStatus.MEMBER,
@@ -194,6 +197,7 @@ def resolve_action_target(target):
 
 
 def resolve_action_targets(action):
+    """Return the members matched by an action's targets."""
     resolved_user_ids = set()
 
     for target in action.targets.all():
@@ -205,6 +209,7 @@ def resolve_action_targets(action):
 
 
 def assignment_audit_values(assignment):
+    """Return the assignment fields stored in an audit record."""
     return {
         "action_id": assignment.action_id,
         "action": assignment.action.title,
@@ -243,6 +248,7 @@ def sync_action_assignments(
     source="SYSTEM",
     method="AUTOMATIC",
 ):
+    """Keep assignments aligned with the current action targets."""
     resolved_user_ids = resolve_action_targets(action)
 
     existing_assignments = {
@@ -459,6 +465,7 @@ def notify_action_updated(
     new_value,
     exclude_user_ids=None,
 ):
+    """Notify assignees that an action changed."""
     changed_fields = [
         label
         for field, label in ACTION_CHANGE_LABELS.items()

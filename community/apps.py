@@ -1,3 +1,5 @@
+"""Django app configuration for the forum."""
+
 from django.apps import AppConfig
 
 

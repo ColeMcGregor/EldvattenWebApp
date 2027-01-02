@@ -715,6 +715,132 @@
     padding: 1.1rem;
 }
 
+.app-body .settings-identity {
+    display: flex;
+    align-items: center;
+
+    gap: 1.15rem;
+
+    margin-bottom: 1.25rem;
+    padding: 1rem 1.1rem;
+
+    background: var(--surface-muted);
+
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-small);
+}
+
+.app-body .settings-identity-avatar {
+    display: block;
+
+    width: 5.5rem;
+    height: 5.5rem;
+
+    flex: 0 0 auto;
+
+    object-fit: cover;
+    object-position: center;
+
+    background: var(--surface);
+
+    border: 1px solid var(--border-color);
+    border-radius: 50%;
+}
+
+.app-body .settings-identity-details {
+    min-width: 0;
+}
+
+.app-body .settings-identity-label {
+    display: block;
+
+    color: var(--text-muted);
+
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+.app-body .settings-identity-name {
+    display: block;
+
+    margin-top: 0.15rem;
+
+    color: var(--text-main);
+
+    font-family: "EldVatten", Georgia, serif;
+    font-size: 1.85rem;
+    font-weight: normal;
+    line-height: 1.15;
+
+    overflow-wrap: anywhere;
+}
+
+.app-body .settings-identity-sub {
+    display: block;
+
+    margin-top: 0.25rem;
+
+    color: var(--text-muted);
+}
+
+.app-body .settings-file-control {
+    position: relative;
+
+    display: inline-flex;
+    width: fit-content;
+}
+
+.app-body .settings-file-control input[type="file"] {
+    position: absolute;
+    inset: 0;
+
+    width: 100%;
+    height: 100%;
+
+    opacity: 0;
+
+    cursor: pointer;
+}
+
+.app-body .settings-file-control label {
+    padding: 0.55rem 0.85rem;
+
+    background: var(--surface);
+
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-small);
+
+    color: var(--text-main);
+
+    cursor: pointer;
+}
+
+.app-body .settings-file-control:hover label {
+    border-color: var(--eldvatten-red);
+
+    color: var(--eldvatten-red);
+}
+
+.app-body .settings-file-control:focus-within label {
+    outline: 2px solid var(--eldvatten-red);
+    outline-offset: 2px;
+}
+
+.app-body .settings-signin {
+    display: grid;
+
+    gap: 0.25rem;
+
+    margin: 0.35rem 0 1rem;
+    padding-top: 0.35rem;
+
+    border-top: 1px solid var(--border-color);
+}
+
+.app-body .settings-signin .settings-field {
+    margin-bottom: 0.75rem;
+}
+
 .app-body .settings-field {
     display: grid;
 
@@ -736,7 +862,7 @@
 
     background: var(--surface);
 
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--control-border);
     border-radius: var(--radius-small);
 
     color: var(--text-main);
@@ -904,10 +1030,8 @@
     color: var(--olive);
 }
 
-.app-body .settings-push-categories.is-unavailable {
-    opacity: 0.55;
-
-    pointer-events: none;
+.app-body .settings-push-categories.is-unavailable .settings-switch {
+    cursor: not-allowed;
 }
 
 .app-body .settings-device-actions {
@@ -973,6 +1097,9 @@
 }
 
 .app-body .settings-modal-close {
+    min-width: 2.5rem;
+    min-height: 2.5rem;
+
     padding: 0.2rem 0.45rem;
 
     background: transparent;
@@ -1663,6 +1790,132 @@
     padding: 0.9rem;
 }
 
+.app-mobile-body .settings-identity {
+    display: flex;
+    align-items: center;
+
+    gap: 0.85rem;
+
+    margin-bottom: 1rem;
+    padding: 0.85rem 0.9rem;
+
+    background: var(--surface-muted);
+
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-small);
+}
+
+.app-mobile-body .settings-identity-avatar {
+    display: block;
+
+    width: 4.25rem;
+    height: 4.25rem;
+
+    flex: 0 0 auto;
+
+    object-fit: cover;
+    object-position: center;
+
+    background: var(--surface);
+
+    border: 1px solid var(--border-color);
+    border-radius: 50%;
+}
+
+.app-mobile-body .settings-identity-details {
+    min-width: 0;
+}
+
+.app-mobile-body .settings-identity-label {
+    display: block;
+
+    color: var(--text-muted);
+
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+
+.app-mobile-body .settings-identity-name {
+    display: block;
+
+    margin-top: 0.1rem;
+
+    color: var(--text-main);
+
+    font-family: "EldVatten", Georgia, serif;
+    font-size: 1.45rem;
+    font-weight: normal;
+    line-height: 1.15;
+
+    overflow-wrap: anywhere;
+}
+
+.app-mobile-body .settings-identity-sub {
+    display: block;
+
+    margin-top: 0.2rem;
+
+    color: var(--text-muted);
+
+    font-size: 0.88rem;
+}
+
+.app-mobile-body .settings-file-control {
+    position: relative;
+
+    display: inline-flex;
+    width: fit-content;
+}
+
+.app-mobile-body .settings-file-control input[type="file"] {
+    position: absolute;
+    inset: 0;
+
+    width: 100%;
+    height: 100%;
+
+    opacity: 0;
+
+    cursor: pointer;
+}
+
+.app-mobile-body .settings-file-control label {
+    display: inline-flex;
+    align-items: center;
+
+    min-height: 44px;
+    padding: 0.55rem 0.8rem;
+
+    background: var(--surface);
+
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-small);
+
+    color: var(--text-main);
+
+    cursor: pointer;
+}
+
+.app-mobile-body .settings-file-control:focus-within label {
+    outline: 2px solid var(--eldvatten-red);
+    outline-offset: 2px;
+}
+
+.app-mobile-body .settings-signin {
+    display: grid;
+
+    gap: 0.15rem;
+
+    margin: 0.25rem 0 0.85rem;
+    padding-top: 0.25rem;
+
+    border-top: 1px solid var(--border-color);
+}
+
+.app-mobile-body .settings-signin .settings-field {
+    margin-bottom: 0.7rem;
+}
+
 .app-mobile-body .settings-field {
     display: grid;
 
@@ -1683,7 +1936,7 @@
 
     background: var(--surface);
 
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--control-border);
     border-radius: var(--radius-small);
 
     color: var(--text-main);
@@ -1846,10 +2099,8 @@
     color: var(--olive);
 }
 
-.app-mobile-body .settings-push-categories.is-unavailable {
-    opacity: 0.55;
-
-    pointer-events: none;
+.app-mobile-body .settings-push-categories.is-unavailable .settings-switch {
+    cursor: not-allowed;
 }
 
 .app-mobile-body .settings-device-actions {
@@ -1922,6 +2173,9 @@
 }
 
 .app-mobile-body .settings-modal-close {
+    min-width: 44px;
+    min-height: 44px;
+
     padding: 0.2rem 0.45rem;
 
     background: transparent;

@@ -1,3 +1,5 @@
+"""Account access rules, time zones, and membership notices."""
+
 
 import unicodedata
 from datetime import timedelta
@@ -168,12 +170,14 @@ ACCOUNT_ENTRY_ROUTES = frozenset({
 
 
 def get_account_home_url(user):
+    """Return the Tavern for members, otherwise the account status page."""
     return reverse(
         "tavern_main" if user.has_member_access else "account_status"
     )
 
 
 def account_can_access_route(user, route):
+    """Return whether the account's status allows this named route."""
     if user.has_member_access or route in RESTRICTED_ACCOUNT_ROUTES:
         return True
 
@@ -252,6 +256,7 @@ PASSWORD_RESET_IP_LIMIT = 10
 
 @transaction.atomic
 def register_account(*, form):
+    """Save a new pending account and notify membership approvers."""
     account = form.save()
 
     notify_membership_approvers(account=account)
@@ -260,6 +265,7 @@ def register_account(*, form):
 
 
 def get_membership_approvers():
+    """Return active members who can approve new registrations."""
     return (
         User.objects
         .filter(is_active=True)
@@ -288,6 +294,7 @@ def get_membership_approvers():
 
 
 def notify_membership_approvers(*, account):
+    """Notify membership approvers that a new account is waiting."""
     recipients = get_membership_approvers()
 
     return create_notifications(
@@ -310,6 +317,7 @@ def notify_membership_approvers(*, account):
 
 
 def is_full_administrator(user):
+    """Return whether the user is an active staff superuser."""
     return (
         user.is_authenticated
         and user.is_active
@@ -319,11 +327,13 @@ def is_full_administrator(user):
 
 
 def require_full_administrator(user):
+    """Raise PermissionDenied unless the user is a full administrator."""
     if not is_full_administrator(user):
         raise PermissionDenied
 
 
 def require_account_manager(user):
+    """Raise PermissionDenied unless the user may manage accounts."""
     if not (
         user.is_authenticated
         and user.is_active
@@ -340,6 +350,7 @@ def validate_account_target(
     actor,
     account,
 ):
+    """Reject account changes aimed at the actor or at a superuser."""
     if actor.pk == account.pk:
         raise PermissionDenied(
             "You cannot modify your own account here."
@@ -357,6 +368,7 @@ def get_allowed_account_statuses(
     actor,
     account,
 ):
+    """Return the membership statuses this actor may assign to the account."""
     if not (
         actor.is_authenticated
         and actor.is_active
@@ -422,6 +434,7 @@ def get_status_audit_action(
     old_status,
     new_status,
 ):
+    """Map a membership status change onto the matching audit action."""
     if (
         old_status == AccountStatus.PENDING
         and new_status == AccountStatus.MEMBER
@@ -447,6 +460,11 @@ def change_account_status(
     status,
     request,
 ):
+    """
+    Change an account's membership status when the transition is allowed.
+
+    The change is audited and the account is notified.
+    """
     actor = request.user
 
     require_account_manager(actor)
@@ -514,6 +532,7 @@ def change_account_status(
 
 
 def notify_account_status_change(*, account, old_status, new_status):
+    """Notify the account that its membership status changed."""
     if old_status == new_status:
         return []
 
@@ -571,6 +590,7 @@ def set_account_active(
     is_active,
     request,
 ):
+    """Activate or deactivate an account as a full administrator."""
     actor = request.user
 
     require_full_administrator(actor)
@@ -625,6 +645,7 @@ def set_account_groups(
     groups,
     request,
 ):
+    """Replace an account's groups. Only a full administrator may do this."""
     actor = request.user
 
     require_full_administrator(actor)
@@ -717,6 +738,7 @@ def set_account_groups(
 
 
 def can_reset_password(account):
+    """Return whether the account may recover a password."""
     return (
         account is not None
         and account.is_active
@@ -726,6 +748,7 @@ def can_reset_password(account):
 
 
 def _consume_password_reset_quota(*, identifier, limit, now):
+    """Count one reset attempt against a hashed identifier and its limit."""
     identifier_hash = salted_hmac(
         "accounts.password_reset_throttle",
         identifier,

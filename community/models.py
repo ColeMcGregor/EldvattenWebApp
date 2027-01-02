@@ -1,3 +1,5 @@
+"""Forum categories, boards, threads, posts, drafts, and reports."""
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -18,6 +20,7 @@ from organization.models import (
 
 
 class ForumTargetBase(models.Model):
+    """Shared person and organization fields for a forum access target."""
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -182,6 +185,7 @@ class ForumTargetBase(models.Model):
 
 
 class ForumCategory(models.Model):
+    """A group of forum boards on The Tavern."""
     name = models.CharField(
         max_length=150,
         unique=True,
@@ -242,6 +246,7 @@ class ForumCategory(models.Model):
 
 
 class ForumBoard(models.Model):
+    """A forum board with visibility and thread-creation rules."""
     class ThreadCreationPolicy(models.TextChoices):
         OPEN = "OPEN", "Open"
         TARGETED = "TARGETED", "Targeted"
@@ -347,6 +352,7 @@ class ForumBoard(models.Model):
 
 
 class ForumBoardTarget(ForumTargetBase):
+    """One person or group allowed to see a board."""
     board = models.ForeignKey(
         ForumBoard,
         on_delete=models.CASCADE,
@@ -358,6 +364,7 @@ class ForumBoardTarget(ForumTargetBase):
 
 
 class ForumBoardThreadCreationTarget(ForumTargetBase):
+    """One person or group allowed to start threads on a board."""
     board = models.ForeignKey(
         ForumBoard,
         on_delete=models.CASCADE,
@@ -369,6 +376,7 @@ class ForumBoardThreadCreationTarget(ForumTargetBase):
 
 
 class ForumThread(models.Model):
+    """A discussion thread on a forum board."""
     board = models.ForeignKey(
         ForumBoard,
         on_delete=models.PROTECT,
@@ -519,6 +527,7 @@ class ForumThread(models.Model):
 
 
 class ForumThreadTarget(ForumTargetBase):
+    """One person or group allowed to see a thread."""
     thread = models.ForeignKey(
         ForumThread,
         on_delete=models.CASCADE,
@@ -530,6 +539,7 @@ class ForumThreadTarget(ForumTargetBase):
 
 
 class ForumPost(models.Model):
+    """A post in a forum thread."""
     thread = models.ForeignKey(
         ForumThread,
         on_delete=models.CASCADE,
@@ -609,6 +619,7 @@ class ForumPost(models.Model):
 
 
 class ForumPostQuote(models.Model):
+    """A quoted post included in another post."""
     post = models.ForeignKey(
         ForumPost,
         on_delete=models.CASCADE,
@@ -660,6 +671,7 @@ class ForumPostQuote(models.Model):
 
 
 class ForumPostAttachment(models.Model):
+    """A file attached to a forum post."""
     post = models.ForeignKey(
         ForumPost,
         on_delete=models.CASCADE,
@@ -703,6 +715,7 @@ class ForumPostAttachment(models.Model):
 
 
 class ForumThreadReadState(models.Model):
+    """How far a member has read in a thread."""
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -737,6 +750,7 @@ class ForumThreadReadState(models.Model):
 
 
 class ForumThreadSubscription(models.Model):
+    """A member following one thread."""
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -769,6 +783,7 @@ class ForumThreadSubscription(models.Model):
 
 
 class ForumBoardSubscription(models.Model):
+    """A member following one board."""
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -801,6 +816,7 @@ class ForumBoardSubscription(models.Model):
 
 
 class ForumPostReport(models.Model):
+    """A member report about a forum post."""
     class Status(models.TextChoices):
         OPEN = "OPEN", "Open"
         RESOLVED = "RESOLVED", "Resolved"
@@ -885,6 +901,7 @@ class ForumPostReport(models.Model):
 
 
 class ForumDraft(models.Model):
+    """Unfinished thread or post text saved by a member."""
     class DraftType(models.TextChoices):
         THREAD = "THREAD", "Thread"
         POST = "POST", "Post"

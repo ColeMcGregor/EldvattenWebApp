@@ -1,3 +1,5 @@
+"""Django admin registration for accounts and password-reset throttles."""
+
 
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin

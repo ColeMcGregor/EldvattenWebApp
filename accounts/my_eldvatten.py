@@ -1,3 +1,5 @@
+"""Context builders for the My EldVatten member pages."""
+
 
 from django.db.models import F, Q
 from django.utils import timezone
@@ -37,6 +39,7 @@ MY_ELDVATTEN_SECTIONS = (
 
 
 def get_active_section(request):
+    """Return the My EldVatten section named in the request, or profile."""
     active_section = request.GET.get(
         "section",
         "profile",
@@ -49,6 +52,7 @@ def get_active_section(request):
 
 
 def get_my_eldvatten_template(request):
+    """Return the phone or desktop My EldVatten template."""
     return get_app_template(
         request,
         desktop_template="accounts/my_eldvatten_desktop.html",
@@ -57,6 +61,7 @@ def get_my_eldvatten_template(request):
 
 
 def get_profile_context(user):
+    """Build the profile section context for one account."""
     citizenship_record = (
         user.citizenship_records
         .filter(ended_at__isnull=True)
@@ -148,6 +153,7 @@ def get_profile_context(user):
 
 
 def get_posts_context(user):
+    """Build the member's recent forum posts section."""
     posts = (
         ForumPost.objects
         .filter(
@@ -185,6 +191,7 @@ def get_posts_context(user):
 
 
 def get_events_context(user):
+    """Build the member's upcoming events section."""
     events = (
         Event.objects
         .select_related("organizer")
@@ -202,6 +209,7 @@ def get_events_context(user):
 
 
 def get_todo_context(user):
+    """Build the member's open actions and votes section."""
     if not user.has_member_access:
         return {
             "todo_actions": [],
@@ -262,6 +270,7 @@ def get_notification_context(
     user,
     query_parameters,
 ):
+    """Build the in-app notification feed for My EldVatten."""
     read_state = query_parameters.get(
         "state",
         "all",
@@ -311,6 +320,7 @@ def get_settings_context(
     user,
     query_parameters,
 ):
+    """Build the Settings section, including push preference state."""
     notification_preference = (
         NotificationPreference.objects
         .filter(
@@ -351,6 +361,7 @@ def build_my_eldvatten_context(
     active_section,
     query_parameters,
 ):
+    """Assemble the full My EldVatten page context."""
     context = {
         "active_section": active_section,
     }

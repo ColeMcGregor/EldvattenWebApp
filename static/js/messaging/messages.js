@@ -1,3 +1,5 @@
+// Conversation search, the new-conversation dialog, and the message thread.
+
 document.addEventListener(
     "DOMContentLoaded",
     () => {

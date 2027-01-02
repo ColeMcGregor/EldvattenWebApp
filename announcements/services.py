@@ -1,3 +1,5 @@
+"""Announcement visibility, publishing, and acknowledgment rules."""
+
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
@@ -26,6 +28,7 @@ from .models import Announcement, AnnouncementRecipient, AnnouncementTarget
 
 def user_can_publish_announcements(user):
     # MVP: only active superusers may publish official announcements.
+    """Return whether the user may publish official announcements."""
     return bool(
         user
         and user.is_authenticated
@@ -35,6 +38,7 @@ def user_can_publish_announcements(user):
 
 
 def user_is_approved_member(user):
+    """Return whether the user is an active approved member."""
     return bool(
         user
         and user.is_authenticated

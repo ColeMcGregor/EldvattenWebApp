@@ -1,3 +1,5 @@
+"""Seed required EldVatten organizational entities."""
+
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
@@ -11,6 +13,7 @@ from organization.models import (
 
 
 class Command(BaseCommand):
+    """Create development organization records and assignments."""
     help = "Create required EldVatten organizational entities."
 
     @transaction.atomic

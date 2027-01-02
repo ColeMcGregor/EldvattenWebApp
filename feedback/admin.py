@@ -1,3 +1,3 @@
-from django.contrib import admin
+"""Django admin registration for bug reports."""
 
-# Register your models here.
+from django.contrib import admin

@@ -1,5 +1,8 @@
+"""Permission checks for administration pages."""
+
 
 def has_any_permission(user, permissions):
+    """Return whether an active member has any of the named permissions."""
     if (
         not user.is_authenticated
         or not user.is_active
@@ -17,6 +20,7 @@ def has_any_permission(user, permissions):
 
 
 def has_permission_prefix(user, prefixes):
+    """Return whether an active member has a permission under any prefix."""
     if (
         not user.is_authenticated
         or not user.is_active
@@ -35,6 +39,7 @@ def has_permission_prefix(user, prefixes):
 
 
 def can_access_administration(user):
+    """Return whether the user may open the administration area."""
     if (
         not user.is_authenticated
         or not user.is_active

@@ -1,3 +1,5 @@
+"""Organization management views."""
+
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
@@ -70,6 +72,7 @@ from .models import (
 
 
 def can_view_chapters(user):
+    """Return whether the user may view chapters."""
     return has_any_permission(
         user,
         (
@@ -81,6 +84,7 @@ def can_view_chapters(user):
 
 
 def can_edit_chapters(user):
+    """Return whether the user may edit chapters."""
     return has_any_permission(
         user,
         ("organization.change_chapter",),
@@ -94,6 +98,7 @@ CHAPTER_TABS = (
 
 
 def chapter_status_audit_values(status):
+    """Return the chapter-status fields stored in an audit record."""
     return {
         "name": status.name,
         "description": status.description,
@@ -103,6 +108,7 @@ def chapter_status_audit_values(status):
 
 
 def chapter_tabs_for(user, active_route):
+    """Return the chapter management tabs this user may open."""
     accessible = get_organization_accessible_routes(user)
     return [
         {
@@ -116,6 +122,7 @@ def chapter_tabs_for(user, active_route):
 
 
 def chapter_audit_values(chapter):
+    """Return the chapter fields stored in an audit record."""
     return {
         "name": chapter.name,
         "description": chapter.description,
@@ -165,7 +172,7 @@ REGISTRY_RELATIONS = {
 
 
 def _registry_link(request, **updates):
-    """Build bookmarkable selection/pagination URLs while preserving filters."""
+    """Build selection and pagination URLs while keeping filters."""
     parameters = request.GET.copy()
     for key in ("action", "edit", "assignment"):
         parameters.pop(key, None)
@@ -209,7 +216,7 @@ def _registry_status(record):
 
 
 def _registry_relationships(request, context, selected, source=None):
-    """Get paginated relationships for one record, never for the entire register."""
+    """Return paginated relationships for one selected record."""
     route = request.resolver_match.url_name
     results = []
     relations = REGISTRY_RELATIONS.get(route, ())
@@ -289,7 +296,7 @@ def _registry_relationships(request, context, selected, source=None):
 
 
 def render_organization_register(request, context):
-    """Compose Registry & Inspector without changing existing write handlers."""
+    """Compose the registry and inspector without changing write handlers."""
     route = request.resolver_match.url_name
     sponsorships = context.pop("_registry_sponsorship_source", None)
 
@@ -415,6 +422,7 @@ def _redirect_to_registry(request, manage_url):
 
 @login_required
 def organization_index(request):
+    """Show the organization landing page."""
     areas = get_organization_management_areas(request.user)
 
     if not areas:
@@ -430,6 +438,7 @@ def organization_index(request):
 @login_required
 @require_http_methods(["GET", "POST"])
 def chapter_manage(request):
+    """Create, edit, or list chapters."""
     can_add = has_any_permission(
         request.user,
         ("organization.add_chapter",),
@@ -657,6 +666,7 @@ def chapter_manage(request):
 @login_required
 @require_http_methods(["GET", "POST"])
 def chapter_status_manage(request):
+    """Create, edit, or list chapter statuses."""
     can_view = has_any_permission(
         request.user, ("organization.view_chapterstatus",),
     )
@@ -832,6 +842,7 @@ def chapter_status_manage(request):
 @login_required
 @require_http_methods(["GET"])
 def chapter_detail(request, chapter_id):
+    """Show one chapter and its members."""
     if not can_view_chapters(request.user):
         raise PermissionDenied
 
@@ -1051,6 +1062,7 @@ def chapter_detail(request, chapter_id):
 
 
 def can_view_households(user):
+    """Return whether the user may view households."""
     return has_any_permission(
         user,
         (
@@ -1062,6 +1074,7 @@ def can_view_households(user):
 
 
 def can_edit_households(user):
+    """Return whether the user may edit households."""
     return has_any_permission(
         user,
         ("organization.change_household",),
@@ -1075,6 +1088,7 @@ HOUSEHOLD_TABS = (
 
 
 def household_audit_values(household):
+    """Return the household fields stored in an audit record."""
     return {
         "name": household.name,
         "description": household.description,
@@ -1085,6 +1099,7 @@ def household_audit_values(household):
 @login_required
 @require_http_methods(["GET", "POST"])
 def household_manage(request):
+    """Create, edit, or list households."""
     can_add = has_any_permission(
         request.user,
         ("organization.add_household",),
@@ -1425,6 +1440,7 @@ def household_manage(request):
 @login_required
 @require_http_methods(["GET"])
 def household_detail(request, household_id):
+    """Show one household and its members."""
     if not can_view_households(request.user):
         raise PermissionDenied
 
@@ -1582,6 +1598,7 @@ def household_detail(request, household_id):
 def household_leadership_manage(request):
     # The existing definition/assignment view handles both leadership types
     # and their appointments. It does not require household membership.
+    """Manage household leadership types and assignments."""
     options = {
         "model": HouseholdLeadershipType,
         "form_class": HouseholdLeadershipTypeForm,
@@ -1630,6 +1647,7 @@ def organization_definition_manage(
     assignment_fields, tabs=None, detail_route=None, detail_kwarg=None,
     extra_definition_fields=(), assignment_labels=None,
 ):
+    """Create or edit a shared organization definition."""
     model_name = model._meta.model_name
     assignment_name = assignment_model._meta.model_name
     can_add = has_any_permission(request.user, (f"organization.add_{model_name}",))
@@ -1931,6 +1949,7 @@ def organization_definition_manage(
 @login_required
 @require_http_methods(["GET", "POST"])
 def citizenship_manage(request):
+    """Manage citizenship classes and assignments."""
     return organization_definition_manage(
         request,
         model=CitizenshipClass,
@@ -1961,6 +1980,7 @@ def citizenship_manage(request):
 @login_required
 @require_http_methods(["GET", "POST"])
 def social_rank_manage(request):
+    """Manage social ranks and assignments."""
     return organization_definition_manage(
         request,
         model=SocialRank,
@@ -1996,6 +2016,7 @@ OFFICES_GOVERNANCE_TABS = (
 @login_required
 @require_http_methods(["GET", "POST"])
 def office_manage(request):
+    """Manage offices and assignments."""
     return organization_definition_manage(
         request,
         model=Office,
@@ -2027,6 +2048,7 @@ def office_manage(request):
 @login_required
 @require_http_methods(["GET", "POST"])
 def governance_manage(request):
+    """Manage governance bodies."""
     return organization_definition_manage(
         request,
         model=GovernanceBody,
@@ -2059,6 +2081,7 @@ def governance_manage(request):
 @login_required
 @require_http_methods(["GET"])
 def governance_detail(request, body_id):
+    """Show one governance body and its members."""
     can_view = has_any_permission(
         request.user,
         (
@@ -2154,6 +2177,7 @@ ORDERS_TABS = (
 @login_required
 @require_http_methods(["GET", "POST"])
 def order_manage(request):
+    """Manage Orders."""
     return organization_definition_manage(
         request,
         model=Order,
@@ -2187,6 +2211,7 @@ def order_manage(request):
 @login_required
 @require_http_methods(["GET", "POST"])
 def order_rank_manage(request):
+    """Manage ranks within an Order."""
     can_add = has_any_permission(request.user, ("organization.add_orderrank",))
     can_edit = has_any_permission(request.user, ("organization.change_orderrank",))
     can_view = has_any_permission(request.user, ("organization.view_orderrank",))
@@ -2318,6 +2343,7 @@ def order_rank_manage(request):
 @login_required
 @require_http_methods(["GET"])
 def order_detail(request, order_id):
+    """Show one Order and its members."""
     can_view = has_any_permission(
         request.user,
         ("organization.view_order", "organization.add_order", "organization.change_order"),
@@ -2404,6 +2430,7 @@ def order_detail(request, order_id):
 @login_required
 @require_http_methods(["GET", "POST"])
 def community_group_manage(request):
+    """Manage community groups."""
     return organization_definition_manage(
         request,
         model=CommunityGroup,
@@ -2436,6 +2463,7 @@ def community_group_manage(request):
 @login_required
 @require_http_methods(["GET"])
 def community_group_detail(request, group_id):
+    """Show one community group and its members."""
     if not has_any_permission(
         request.user,
         (
@@ -2526,6 +2554,7 @@ def community_group_detail(request, group_id):
 def sponsorship_manage(request):
     # Sponsorships are assignments without a definition model. Use the shared
     # Organization management template with its definition section hidden.
+    """Manage initiate sponsorships."""
     can_assign = has_any_permission(
         request.user, ("organization.add_initiatesponsorship",),
     )

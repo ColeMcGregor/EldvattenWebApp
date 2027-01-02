@@ -1,3 +1,4 @@
+// Show a back-to-top control after the desktop main pane scrolls.
 
 (() => {
     const button = document.getElementById(

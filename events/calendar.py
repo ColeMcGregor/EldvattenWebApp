@@ -1,3 +1,5 @@
+"""Calendar month selection and week layout."""
+
 import calendar
 from datetime import date, datetime, time, timedelta
 from types import SimpleNamespace
@@ -6,6 +8,7 @@ from django.utils import timezone
 
 
 def selected_event_month(query_parameters, now):
+    """Return the calendar month requested in the query string."""
     today = timezone.localtime(now).date()
     first_current_month = today.replace(day=1)
 
@@ -53,6 +56,7 @@ def selected_event_month(query_parameters, now):
 
 
 def event_calendar_weeks(month_selection, events, now):
+    """Lay out a month's events into calendar weeks."""
     first_day = month_selection["first_day"]
     today = timezone.localtime(now).date()
     events_by_date = {}

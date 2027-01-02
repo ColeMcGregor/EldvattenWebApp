@@ -1,3 +1,5 @@
+"""Django app configuration for events."""
+
 from django.apps import AppConfig
 
 

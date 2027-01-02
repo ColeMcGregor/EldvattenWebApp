@@ -1,8 +1,12 @@
+"""Notifications, push preferences, and device subscriptions."""
+
 from django.conf import settings
 from django.db import models
 
 
 class Notification(models.Model):
+    """An in-app notice for one account, with an optional push request."""
+
     class Type(models.TextChoices):
         ACTION = "ACTION", "Action"
         VOTE = "VOTE", "Vote"
@@ -91,6 +95,8 @@ class Notification(models.Model):
 
 
 class NotificationPreference(models.Model):
+    """Account-level choices for which updates may send a push alert."""
+
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -134,6 +140,7 @@ class NotificationPreference(models.Model):
     )
 
     def allows_push(self, notification_type):
+        """Return whether this account wants a push alert for this type."""
         if not self.push_enabled:
             return False
 
@@ -164,6 +171,8 @@ class NotificationPreference(models.Model):
 
 
 class PushSubscription(models.Model):
+    """A browser push subscription registered to one account."""
+
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,

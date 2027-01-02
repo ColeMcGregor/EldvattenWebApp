@@ -1,3 +1,5 @@
+"""Announcement list, detail, and management views."""
+
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -235,6 +237,7 @@ def announcement_list(request):
 @login_required
 @require_GET
 def announcement_manage_list(request):
+    """Show published announcements for management."""
     _require_manager(request.user)
 
     announcements = get_managed_announcements(request.user)
@@ -264,6 +267,7 @@ def announcement_manage_list(request):
 @login_required
 @require_GET
 def announcement_manage_detail(request, announcement_id):
+    """Show one announcement's recipients and acknowledgement state."""
     _require_manager(request.user)
 
     announcement = get_object_or_404(
@@ -311,10 +315,12 @@ def _change_active_state(request, announcement_id, is_active):
 @login_required
 @require_POST
 def announcement_deactivate(request, announcement_id):
+    """Deactivate an announcement so members no longer see it as current."""
     return _change_active_state(request, announcement_id, False)
 
 
 @login_required
 @require_POST
 def announcement_reactivate(request, announcement_id):
+    """Restore a deactivated announcement."""
     return _change_active_state(request, announcement_id, True)

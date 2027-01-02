@@ -1,3 +1,5 @@
+/* Shared tokens and public-site styles. */
+
 @import url("desktop/feedback.css");
 @import url("desktop/account_status.css");
 
@@ -20,6 +22,7 @@
     --olive: #59613a;
 
     --border-color: #d7d0bd;
+    --control-border: #7a7260;
 
     --content-width: 1180px;
     --header-height: 92px;
@@ -97,6 +100,30 @@ a {
 
 a:hover {
     color: var(--eldvatten-red);
+}
+
+.skip-link {
+    position: absolute;
+    left: 0.75rem;
+    top: 0.75rem;
+    z-index: 1000;
+
+    padding: 0.5rem 0.75rem;
+
+    background: var(--surface);
+    color: var(--text-main);
+
+    border: 2px solid var(--eldvatten-red);
+    border-radius: var(--radius-small);
+
+    transform: translateY(-200%);
+}
+
+.skip-link:focus {
+    transform: none;
+
+    outline: 2px solid var(--eldvatten-red);
+    outline-offset: 2px;
 }
 
 
@@ -237,7 +264,7 @@ a:hover {
 }
 
 
-/* TODO: ADD YOUR COMMENT HERE */
+/* Learning page image gallery */
 
 .learning-gallery {
     display: grid;
@@ -265,7 +292,7 @@ a:hover {
 }
 
 
-/* TODO: ADD YOUR COMMENT HERE */
+/* Shared form fields */
 
 form {
     display: grid;
@@ -282,6 +309,7 @@ form {
 }
 
 .form-field input,
+.form-field select,
 .form-field textarea,
 .form-input {
     width: 100%;
@@ -290,7 +318,7 @@ form {
 
     background: var(--surface);
 
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--control-border);
     border-radius: var(--radius-small);
 
     color: var(--text-main);
@@ -299,14 +327,15 @@ form {
 }
 
 .form-field input:focus,
+.form-field select:focus,
 .form-field textarea:focus,
 .form-input:focus {
-    outline: 2px solid var(--eldvatten-gold);
+    outline: 2px solid var(--eldvatten-red);
     outline-offset: 2px;
 }
 
 
-/* TODO: ADD YOUR COMMENT HERE */
+/* Registration and sign-in pages */
 
 .registration-page {
     min-height: 70vh;
@@ -412,7 +441,7 @@ form {
 }
 
 
-/* TODO: ADD YOUR COMMENT HERE */
+/* Public calendar heading and month navigation */
 
 .calendar-heading {
     display: grid;
@@ -442,7 +471,7 @@ form {
 }
 
 
-/* TODO: ADD YOUR COMMENT HERE */
+/* Public calendar month grid */
 
 .calendar-grid {
     display: grid;
@@ -485,7 +514,7 @@ form {
 }
 
 
-/* TODO: ADD YOUR COMMENT HERE */
+/* Empty public calendar state */
 
 .calendar-empty {
     padding: var(--space-large);
@@ -570,7 +599,7 @@ form {
 }
 
 .public-events-calendar .event-calendar-day-today {
-    outline: 2px solid var(--eldvatten-gold);
+    outline: 2px solid var(--eldvatten-red);
     outline-offset: -2px;
 }
 
@@ -623,7 +652,7 @@ form {
 }
 
 
-/* TODO: ADD YOUR COMMENT HERE */
+/* Public calendar on narrower screens */
 
 @media (max-width: 900px) {
     .calendar-weekday {
@@ -636,7 +665,7 @@ form {
 }
 
 
-/* TODO: ADD YOUR COMMENT HERE */
+/* Public calendar on phone-sized screens */
 
 @media (max-width: 600px) {
     .calendar-heading {
@@ -745,7 +774,7 @@ form {
 }
 
 
-/* TODO: ADD YOUR COMMENT HERE */
+/* Two-column public page layout */
 
 .two-column {
     display: grid;

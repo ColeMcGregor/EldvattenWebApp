@@ -1,3 +1,5 @@
+"""Django app configuration for organization."""
+
 from django.apps import AppConfig
 
 

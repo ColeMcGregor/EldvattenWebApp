@@ -1,3 +1,5 @@
+"""Seed development events and scheduling records."""
+
 
 import calendar
 from datetime import date, datetime, time, timedelta
@@ -238,6 +240,7 @@ EVENT_LOCATIONS = {
 
 
 class Command(BaseCommand):
+    """Create development event records."""
     help = (
         "Create repeatable development Events for calendar, agenda, "
         "visibility, invitation, RSVP, and attendance testing."

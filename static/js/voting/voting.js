@@ -1,5 +1,7 @@
+// Vote list filtering and sorting.
+
 (() => {
-    // TODO: Add project-specific comments here.
+    // Filter and sort the vote list without reloading the page.
     const compareText = (a, b) => a.localeCompare(b, undefined, { sensitivity: "base" });
     const asTime = (value) => value === "" ? null : Number(value);
 

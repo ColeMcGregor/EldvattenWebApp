@@ -1,3 +1,5 @@
+"""Administration routes."""
+
 
 from django.urls import path
 

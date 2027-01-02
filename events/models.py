@@ -1,3 +1,5 @@
+"""Event records, invitations, and attendance."""
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -19,6 +21,7 @@ from organization.models import (
 
 
 class Event(models.Model):
+    """A gathering with visibility, invitations, and RSVP tracking."""
     class Visibility(models.TextChoices):
         PUBLIC = "PUBLIC", "Public"
         MEMBERS = "MEMBERS", "Members"
@@ -90,6 +93,7 @@ class Event(models.Model):
 
 
 class EventTarget(models.Model):
+    """One person or organization group used for invitation or visibility."""
     class Purpose(models.TextChoices):
         INVITATION = (
             "INVITATION",
@@ -258,6 +262,7 @@ class EventTarget(models.Model):
 
 
 class EventInvitation(models.Model):
+    """One member invited to an event."""
     event = models.ForeignKey(
         Event,
         on_delete=models.CASCADE,
@@ -350,6 +355,7 @@ class EventInvitation(models.Model):
 
 
 class EventParticipation(models.Model):
+    """One invited member's RSVP and attendance."""
     class RSVPStatus(models.TextChoices):
         GOING = "GOING", "Going"
         MAYBE = "MAYBE", "Maybe"

@@ -1,3 +1,5 @@
+// Load a directory profile into the side panel without a full reload.
+
 (() => {
     const list = document.querySelector("[data-directory-list]");
     const panel = document.querySelector("[data-directory-profile]");

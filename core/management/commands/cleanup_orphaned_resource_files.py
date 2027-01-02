@@ -1,3 +1,5 @@
+"""Find or remove private Resource files that no record references."""
+
 import os
 import time
 from pathlib import Path
@@ -9,6 +11,7 @@ from resources.storage import private_resource_storage
 
 
 class Command(BaseCommand):
+    """Find or remove private resource files that no record references."""
     help = "Find old private Resource files that no Resource record references."
 
     def add_arguments(self, parser):

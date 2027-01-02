@@ -25,6 +25,9 @@
         href="{% static 'css/site.css' %}"
     >
 
+    {% comment %}
+        Phone and tablet user agents receive the mobile shell stylesheet.
+    {% endcomment %}
     {% if is_mobile_app %}
         <link
             rel="stylesheet"
@@ -51,6 +54,10 @@
 </head>
 
 <body class="{% if is_mobile_app %}app-mobile-body{% else %}app-body{% endif %}">
+
+    <a class="skip-link" href="#main-content">
+        Skip to main content
+    </a>
 
 {% if is_mobile_app %}
 
@@ -86,7 +93,7 @@
         <a
             class="mobile-notification-link"
             href="{% url 'my_eldvatten' %}?section=notifications"
-            aria-label="Notifications"
+            aria-label="{% if global_unread_notification_count %}Notifications, {{ global_unread_notification_count }} unread{% else %}Notifications{% endif %}"
         >
             <img
                 class="mobile-notification-icon"
@@ -128,7 +135,7 @@
     {% endblock %}
 
 
-    <main class="mobile-app-content">
+    <main class="mobile-app-content" id="main-content" tabindex="-1">
 
 {% else %}
 
@@ -253,7 +260,7 @@
         </aside>
 
 
-        <main class="app-main-content">
+        <main class="app-main-content" id="main-content" tabindex="-1">
 
             {% if request.user.is_authenticated %}
                 <details class="app-account-identity" data-account-menu>

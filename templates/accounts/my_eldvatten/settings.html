@@ -11,13 +11,15 @@
 
     <div class="my-eldvatten-section-body">
 
-        {% if messages %}
+        {% if messages and not password_modal_open %}
 
             <div class="settings-messages">
 
                 {% for message in messages %}
 
-                    <p>
+                    <p
+                        role="{% if message.tags == 'error' %}alert{% else %}status{% endif %}"
+                    >
                         {{ message }}
                     </p>
 
@@ -48,6 +50,50 @@
 
                     {% csrf_token %}
 
+                    <div class="settings-identity">
+
+                        {% if request.user.profile_image %}
+                            <img
+                                class="settings-identity-avatar"
+                                src="{% url 'profile_image' request.user.pk %}"
+                                alt=""
+                                width="88"
+                                height="88"
+                            >
+                        {% else %}
+                            <img
+                                class="settings-identity-avatar"
+                                src="{% static 'images/Quintessential_Knight_Default_IMG.png' %}"
+                                alt=""
+                                width="88"
+                                height="88"
+                            >
+                        {% endif %}
+
+                        <div class="settings-identity-details">
+
+                            <span class="settings-identity-label">
+                                {% if request.user.eldvatten_name %}
+                                    EldVatten Name
+                                {% else %}
+                                    Community Name
+                                {% endif %}
+                            </span>
+
+                            <strong class="settings-identity-name">
+                                {{ request.user.community_name }}
+                            </strong>
+
+                            {% if request.user.eldvatten_name and request.user.display_name %}
+                                <span class="settings-identity-sub">
+                                    {{ request.user.display_name }}
+                                </span>
+                            {% endif %}
+
+                        </div>
+
+                    </div>
+
                     <div class="settings-field">
 
                         <label
@@ -58,7 +104,14 @@
 
                         {{ account_settings_form.display_name }}
 
-                        {{ account_settings_form.display_name.errors }}
+                        {% if account_settings_form.display_name.errors %}
+                            <div
+                                id="display_name-errors"
+                                role="alert"
+                            >
+                                {{ account_settings_form.display_name.errors }}
+                            </div>
+                        {% endif %}
 
                     </div>
 
@@ -72,9 +125,16 @@
 
                         {{ account_settings_form.eldvatten_name }}
 
-                        {{ account_settings_form.eldvatten_name.errors }}
+                        {% if account_settings_form.eldvatten_name.errors %}
+                            <div
+                                id="eldvatten_name-errors"
+                                role="alert"
+                            >
+                                {{ account_settings_form.eldvatten_name.errors }}
+                            </div>
+                        {% endif %}
 
-                        <p>
+                        <p id="eldvatten-name-help">
                             This is the name other members will see
                             when interacting with you in EldVatten.
                             Leave it blank to use your display name.
@@ -92,9 +152,16 @@
 
                         {{ account_settings_form.time_zone }}
 
-                        {{ account_settings_form.time_zone.errors }}
+                        {% if account_settings_form.time_zone.errors %}
+                            <div
+                                id="time_zone-errors"
+                                role="alert"
+                            >
+                                {{ account_settings_form.time_zone.errors }}
+                            </div>
+                        {% endif %}
 
-                        <p>
+                        <p id="time-zone-help">
                             Dates and times across EldVatten are shown
                             and entered in this time zone.
                         </p>
@@ -107,35 +174,28 @@
                             Profile Picture
                         </span>
 
-                        {% if request.user.profile_image %}
-                            <img
-                                class="my-profile-avatar"
-                                src="{% url 'profile_image' request.user.pk %}"
-                                alt="Your current profile picture"
-                                width="88"
-                                height="88"
+                        <div class="settings-file-control">
+
+                            {{ account_settings_form.profile_image }}
+
+                            <label
+                                for="{{ account_settings_form.profile_image.id_for_label }}"
                             >
-                        {% else %}
-                            <img
-                                class="my-profile-avatar"
-                                src="{% static 'images/Quintessential_Knight_Default_IMG.png' %}"
-                                alt="Default profile picture"
-                                width="88"
-                                height="88"
+                                Upload Profile Picture
+                            </label>
+
+                        </div>
+
+                        {% if account_settings_form.profile_image.errors %}
+                            <div
+                                id="profile_image-errors"
+                                role="alert"
                             >
+                                {{ account_settings_form.profile_image.errors }}
+                            </div>
                         {% endif %}
 
-                        <label
-                            for="{{ account_settings_form.profile_image.id_for_label }}"
-                        >
-                            Upload Profile Picture
-                        </label>
-
-                        {{ account_settings_form.profile_image }}
-
-                        {{ account_settings_form.profile_image.errors }}
-
-                        <p>
+                        <p id="profile-image-help">
                             Upload a PNG or JPEG image,
                             5 MB or smaller.
                         </p>
@@ -151,41 +211,52 @@
 
                         {% endif %}
 
-                        {{ account_settings_form.remove_profile_image.errors }}
+                        {% if account_settings_form.remove_profile_image.errors %}
+                            <div
+                                id="remove_profile_image-errors"
+                                role="alert"
+                            >
+                                {{ account_settings_form.remove_profile_image.errors }}
+                            </div>
+                        {% endif %}
 
                     </div>
 
-                    <div class="settings-field">
+                    <div class="settings-signin">
 
-                        <span class="settings-field-label">
-                            Username
-                        </span>
+                        <div class="settings-field">
 
-                        <span class="settings-readonly-value">
-                            {{ request.user.username }}
-                        </span>
-
-                    </div>
-
-                    <div class="settings-field">
-
-                        <span class="settings-field-label">
-                            Password
-                        </span>
-
-                        <div class="settings-password-row">
-
-                            <span class="settings-password-value">
-                                ••••••••••••
+                            <span class="settings-field-label">
+                                Username
                             </span>
 
-                            <button
-                                class="settings-secondary-button"
-                                id="open-password-modal-button"
-                                type="button"
-                            >
-                                Change Password
-                            </button>
+                            <span class="settings-readonly-value">
+                                {{ request.user.username }}
+                            </span>
+
+                        </div>
+
+                        <div class="settings-field">
+
+                            <span class="settings-field-label">
+                                Password
+                            </span>
+
+                            <div class="settings-password-row">
+
+                                <span class="settings-password-value">
+                                    ••••••••••••
+                                </span>
+
+                                <button
+                                    class="settings-secondary-button"
+                                    id="open-password-modal-button"
+                                    type="button"
+                                >
+                                    Change Password
+                                </button>
+
+                            </div>
 
                         </div>
 
@@ -279,11 +350,11 @@
                     <div class="settings-toggle-row">
 
                         <div>
-                            <strong>
+                            <strong id="push-enabled-label">
                                 Push Notifications
                             </strong>
 
-                            <p>
+                            <p id="push-enabled-help">
                                 Allow EldVatten to send
                                 push alerts.
                             </p>
@@ -319,7 +390,7 @@
 
                         <div class="settings-toggle-row">
 
-                            <span>
+                            <span id="action-push-label">
                                 Actions
                             </span>
 
@@ -332,7 +403,7 @@
 
                         <div class="settings-toggle-row">
 
-                            <span>
+                            <span id="vote-push-label">
                                 Votes
                             </span>
 
@@ -345,7 +416,7 @@
 
                         <div class="settings-toggle-row">
 
-                            <span>
+                            <span id="event-push-label">
                                 Events
                             </span>
 
@@ -358,7 +429,7 @@
 
                         <div class="settings-toggle-row">
 
-                            <span>
+                            <span id="message-push-label">
                                 Messages
                             </span>
 
@@ -371,7 +442,7 @@
 
                         <div class="settings-toggle-row">
 
-                            <span>
+                            <span id="community-push-label">
                                 Community
                             </span>
 
@@ -384,7 +455,7 @@
 
                         <div class="settings-toggle-row">
 
-                            <span>
+                            <span id="account-push-label">
                                 Account
                             </span>
 
@@ -397,7 +468,7 @@
 
                         <div class="settings-toggle-row">
 
-                            <span>
+                            <span id="system-push-label">
                                 System
                             </span>
 
@@ -528,6 +599,18 @@
             {% csrf_token %}
 
             <div class="settings-modal-body">
+
+                {% if password_modal_open and messages %}
+                    <div class="settings-messages">
+                        {% for message in messages %}
+                            <p
+                                role="{% if message.tags == 'error' %}alert{% else %}status{% endif %}"
+                            >
+                                {{ message }}
+                            </p>
+                        {% endfor %}
+                    </div>
+                {% endif %}
 
                 <div class="settings-field">
 

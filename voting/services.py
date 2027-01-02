@@ -1,3 +1,5 @@
+"""Vote visibility, eligibility, opening, and closing rules."""
+
 from math import ceil
 
 from django.core.exceptions import ValidationError
@@ -32,6 +34,7 @@ from .models import (
 
 
 def resolve_vote_eligibility_target(target):
+    """Return the members matched by one eligibility target."""
     user_ids = set(
         User.objects.filter(
             account_status=AccountStatus.MEMBER,
@@ -206,6 +209,7 @@ def resolve_vote_eligibility_target(target):
 
 
 def resolve_vote_eligibility(vote):
+    """Return the members currently eligible for a vote."""
     eligible_user_ids = set()
 
     for target in vote.eligibility_targets.all():
@@ -217,6 +221,7 @@ def resolve_vote_eligibility(vote):
 
 
 def preview_vote_eligibility(vote):
+    """Return the members who would be eligible if the vote opened now."""
     user_ids = resolve_vote_eligibility(vote)
 
     return User.objects.filter(
@@ -254,6 +259,7 @@ def preview_vote_eligibility(vote):
 
 @transaction.atomic
 def open_vote(vote):
+    """Open a vote and freeze its eligible members."""
     vote = Vote.objects.select_for_update().get(
         id=vote.id,
     )
@@ -342,6 +348,7 @@ def open_vote(vote):
 
 
 def get_vote_eligibility(vote, user):
+    """Return the frozen eligibility record for a member, if any."""
     return VoteEligibleUser.objects.filter(
         vote=vote,
         user=user,
@@ -349,6 +356,7 @@ def get_vote_eligibility(vote, user):
 
 
 def can_user_vote(vote, user):
+    """Return whether the member may submit a ballot."""
     if not user.is_authenticated:
         return False
 
@@ -389,6 +397,7 @@ def submit_vote_response(
     user,
     option,
 ):
+    """Save a member's ballot."""
     vote = Vote.objects.select_for_update().get(
         id=vote.id,
     )
@@ -472,6 +481,7 @@ def submit_vote_response(
 
 
 def can_user_comment(vote, user):
+    """Return whether the member may comment on the vote."""
     if not user.is_authenticated:
         return False
 
@@ -512,6 +522,7 @@ def submit_vote_comment(
     user,
     body,
 ):
+    """Save a comment on a vote."""
     vote = Vote.objects.select_for_update().get(
         id=vote.id,
     )
@@ -542,12 +553,14 @@ def submit_vote_comment(
 
 
 def get_vote_response_count(vote):
+    """Return how many ballots have been submitted."""
     return VoteResponse.objects.filter(
         option__vote=vote,
     ).count()
 
 
 def get_vote_participation_count(vote):
+    """Return how many eligible members have responded."""
     return VoteEligibleUser.objects.filter(
         vote=vote,
         has_responded=True,
@@ -555,6 +568,7 @@ def get_vote_participation_count(vote):
 
 
 def get_required_quorum_count(vote):
+    """Return the number of responses needed for quorum."""
     eligible_count = vote.eligible_users.count()
 
     if not vote.requires_quorum:
@@ -571,6 +585,7 @@ def get_required_quorum_count(vote):
 
 
 def has_vote_quorum(vote):
+    """Return whether the vote has reached quorum."""
     if not vote.requires_quorum:
         return True
 
@@ -581,6 +596,7 @@ def has_vote_quorum(vote):
 
 
 def has_all_required_responses(vote):
+    """Return whether every required member has responded."""
     if not vote.requires_all_responses:
         return True
 
@@ -594,6 +610,7 @@ def has_all_required_responses(vote):
 
 
 def get_vote_tally(vote):
+    """Return the vote counts for each option."""
     tally = []
 
     for option in vote.options.all():
@@ -613,6 +630,7 @@ def get_vote_tally(vote):
 
 
 def calculate_vote_result(vote):
+    """Return the vote outcome from the current tally and rules."""
     eligible_count = vote.eligible_users.count()
     response_count = get_vote_response_count(vote)
     quorum_required = get_required_quorum_count(vote)
@@ -717,6 +735,7 @@ def calculate_vote_result(vote):
 
 @transaction.atomic
 def close_vote(vote):
+    """Close a vote and record its result."""
     vote = Vote.objects.select_for_update().get(
         id=vote.id,
     )
@@ -754,6 +773,7 @@ def close_vote(vote):
 
 
 def vote_close_deadline_passed(vote, now=None):
+    """Return whether the vote's scheduled close time has passed."""
     if vote.closes_at is None:
         return False
 
@@ -761,6 +781,7 @@ def vote_close_deadline_passed(vote, now=None):
 
 
 def vote_close_audit_values(vote):
+    """Return the close fields stored in an audit record."""
     return {
         "title": vote.title,
         "status": vote.status,
@@ -784,6 +805,7 @@ def vote_close_audit_values(vote):
 
 @transaction.atomic
 def close_expired_vote(vote):
+    """Close one vote if its scheduled close time has passed."""
     vote = Vote.objects.select_for_update().get(
         id=vote.id,
     )
@@ -818,6 +840,7 @@ def close_expired_vote(vote):
 
 
 def close_expired_votes():
+    """Close every open vote whose scheduled close time has passed."""
     expired_ids = list(
         Vote.objects.filter(
             status=Vote.Status.OPEN,

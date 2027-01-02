@@ -1,3 +1,5 @@
+"""Shared helpers for administration pages."""
+
 
 from django.urls import reverse
 
@@ -86,6 +88,7 @@ ADMINISTRATION_SECTIONS = (
 
 
 def administration_sections(user):
+    """Return the administration sections this user may open."""
     if not user.is_authenticated or not user.is_active:
         return []
 
@@ -118,6 +121,7 @@ def administration_sections(user):
 
 
 def can_access_administration(user):
+    """Return whether the user may open administration."""
     if not user.is_authenticated or not user.is_active:
         return False
 
@@ -128,6 +132,7 @@ def can_access_administration(user):
 
 
 def administration_section_links(user, slug):
+    """Return the links for one administration section."""
     permissions = user.get_all_permissions()
 
     def allowed(*required):

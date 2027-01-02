@@ -1,3 +1,5 @@
+"""Forum views for reading, posting, drafts, and moderation."""
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import (
@@ -333,6 +335,7 @@ def _audit(
 
 @login_required
 def forum_index(request):
+    """Show The Tavern category and board index."""
     if not user_can_read_forum(
         request.user
     ) and not user_is_forum_moderator(
@@ -530,6 +533,7 @@ def _forum_search_excerpt(body, query):
 
 @login_required
 def forum_search(request):
+    """Show forum search results the member may see."""
     if not user_can_read_forum(
         request.user
     ) and not user_is_forum_moderator(
@@ -581,6 +585,7 @@ def forum_search(request):
 
 @login_required
 def category_create(request):
+    """Create a forum category."""
     if not user_can_manage_forum_categories(
         request.user
     ):
@@ -623,6 +628,7 @@ def category_edit(
     request,
     category_id,
 ):
+    """Edit a forum category."""
     if not user_can_manage_forum_categories(
         request.user
     ):
@@ -680,6 +686,7 @@ def category_archive(
     request,
     category_id,
 ):
+    """Archive a forum category."""
     category = get_object_or_404(
         ForumCategory,
         pk=category_id,
@@ -713,6 +720,7 @@ def category_restore(
     request,
     category_id,
 ):
+    """Restore an archived forum category."""
     category = get_object_or_404(
         ForumCategory,
         pk=category_id,
@@ -745,6 +753,7 @@ def board_create(
     request,
     category_id,
 ):
+    """Create a forum board."""
     if not user_can_manage_forum_boards(
         request.user
     ):
@@ -844,6 +853,7 @@ def board_detail(
     request,
     board_id,
 ):
+    """Show a board and the threads the member may see."""
     board = get_object_or_404(
         ForumBoard.objects
         .select_related("category")
@@ -972,6 +982,7 @@ def board_edit(
     request,
     board_id,
 ):
+    """Edit a forum board and its targets."""
     if not user_can_manage_forum_boards(
         request.user
     ):
@@ -1070,6 +1081,7 @@ def board_archive(
     request,
     board_id,
 ):
+    """Archive a forum board."""
     board = get_object_or_404(
         ForumBoard.objects
         .select_related("category"),
@@ -1104,6 +1116,7 @@ def board_restore(
     request,
     board_id,
 ):
+    """Restore an archived forum board."""
     board = get_object_or_404(
         ForumBoard.objects
         .select_related("category"),
@@ -1152,6 +1165,7 @@ def board_lock(
     request,
     board_id,
 ):
+    """Lock a board so members cannot start new threads."""
     board = get_object_or_404(
         ForumBoard.objects
         .select_related("category"),
@@ -1188,6 +1202,7 @@ def board_unlock(
     request,
     board_id,
 ):
+    """Unlock a board."""
     board = get_object_or_404(
         ForumBoard.objects
         .select_related("category"),
@@ -1224,6 +1239,7 @@ def board_subscribe(
     request,
     board_id,
 ):
+    """Follow a board."""
     board = get_object_or_404(
         ForumBoard.objects
         .select_related("category")
@@ -1248,6 +1264,7 @@ def board_unsubscribe(
     request,
     board_id,
 ):
+    """Stop following a board."""
     board = get_object_or_404(
         ForumBoard,
         pk=board_id,
@@ -1344,6 +1361,7 @@ def _render_thread_draft_form(
 
 @login_required
 def thread_create(request, board_id):
+    """Start a new thread on a board."""
     board = get_object_or_404(
         ForumBoard.objects
         .select_related("category")
@@ -1443,6 +1461,7 @@ def thread_create(request, board_id):
 @login_required
 @require_POST
 def thread_draft_save(request, board_id):
+    """Save an unfinished new thread."""
     board = get_object_or_404(
         ForumBoard.objects.select_related("category").prefetch_related("targets"),
         pk=board_id,
@@ -1745,6 +1764,7 @@ def _render_thread_detail_page(
 
 @login_required
 def thread_detail(request, thread_id):
+    """Show a thread and mark it read."""
     thread = get_object_or_404(
         ForumThread.objects
         .select_related("board", "board__category", "created_by", "merged_into")
@@ -1819,6 +1839,7 @@ def thread_edit(
     request,
     thread_id,
 ):
+    """Edit a thread."""
     thread = get_object_or_404(
         ForumThread.objects
         .select_related(
@@ -1912,6 +1933,7 @@ def thread_archive(
     request,
     thread_id,
 ):
+    """Archive a thread."""
     thread = get_object_or_404(
         ForumThread.objects
         .select_related(
@@ -1954,6 +1976,7 @@ def thread_restore(
     request,
     thread_id,
 ):
+    """Restore an archived thread."""
     thread = get_object_or_404(
         ForumThread.objects
         .select_related(
@@ -1996,6 +2019,7 @@ def thread_pin(
     request,
     thread_id,
 ):
+    """Pin a thread."""
     thread = get_object_or_404(
         ForumThread,
         pk=thread_id,
@@ -2031,6 +2055,7 @@ def thread_unpin(
     request,
     thread_id,
 ):
+    """Unpin a thread."""
     thread = get_object_or_404(
         ForumThread,
         pk=thread_id,
@@ -2066,6 +2091,7 @@ def thread_lock(
     request,
     thread_id,
 ):
+    """Lock a thread so members cannot reply."""
     thread = get_object_or_404(
         ForumThread,
         pk=thread_id,
@@ -2101,6 +2127,7 @@ def thread_unlock(
     request,
     thread_id,
 ):
+    """Unlock a thread."""
     thread = get_object_or_404(
         ForumThread,
         pk=thread_id,
@@ -2135,6 +2162,7 @@ def thread_move(
     request,
     thread_id,
 ):
+    """Move a thread to another board."""
     if not user_is_forum_moderator(
         request.user
     ):
@@ -2215,6 +2243,7 @@ def thread_merge(
     request,
     thread_id,
 ):
+    """Merge a thread into another thread."""
     if not user_is_forum_moderator(
         request.user
     ):
@@ -2324,6 +2353,7 @@ def thread_split(
     request,
     thread_id,
 ):
+    """Split selected posts into a new thread."""
     if not user_is_forum_moderator(
         request.user
     ):
@@ -2463,6 +2493,7 @@ def thread_move_posts(
     request,
     thread_id,
 ):
+    """Move selected posts to another thread."""
     if not user_is_forum_moderator(
         request.user
     ):
@@ -2571,6 +2602,7 @@ def thread_follow(
     request,
     thread_id,
 ):
+    """Follow a thread."""
     thread = get_object_or_404(
         ForumThread.objects
         .select_related(
@@ -2601,6 +2633,7 @@ def thread_unfollow(
     request,
     thread_id,
 ):
+    """Stop following a thread."""
     thread = get_object_or_404(
         ForumThread,
         pk=thread_id,
@@ -2620,6 +2653,7 @@ def thread_unfollow(
 @login_required
 @require_POST
 def post_create(request, thread_id):
+    """Reply in a thread."""
     thread = get_object_or_404(
         ForumThread.objects
         .select_related("board", "board__category")
@@ -2687,6 +2721,7 @@ def post_create(request, thread_id):
 @login_required
 @require_POST
 def post_draft_save(request, thread_id):
+    """Save an unfinished reply."""
     thread = get_object_or_404(
         ForumThread.objects
         .select_related("board", "board__category")
@@ -2746,6 +2781,7 @@ def post_edit(
     request,
     post_id,
 ):
+    """Edit a post."""
     post = get_object_or_404(
         ForumPost.objects
         .select_related(
@@ -2851,6 +2887,7 @@ def post_archive(
     request,
     post_id,
 ):
+    """Archive a post."""
     post = get_object_or_404(
         ForumPost.objects
         .select_related(
@@ -2896,6 +2933,7 @@ def post_restore(
     request,
     post_id,
 ):
+    """Restore an archived post."""
     post = get_object_or_404(
         ForumPost.objects
         .select_related(
@@ -2943,6 +2981,7 @@ def post_quote(
     request,
     post_id,
 ):
+    """Start a reply that quotes a post."""
     post = get_object_or_404(
         ForumPost.objects
         .select_related(
@@ -2981,6 +3020,7 @@ def post_report(
     request,
     post_id,
 ):
+    """Report a post for moderation."""
     post = get_object_or_404(
         ForumPost.objects
         .select_related(
@@ -3058,6 +3098,7 @@ def post_report_review(
     request,
     report_id,
 ):
+    """Review and resolve a post report."""
     if not user_is_forum_moderator(
         request.user
     ):
@@ -3128,6 +3169,7 @@ def post_report_review(
 
 @login_required
 def draft_list(request):
+    """Show the member's saved forum drafts."""
     if not user_is_forum_member(
         request.user
     ):
@@ -3163,6 +3205,7 @@ def draft_delete(
     request,
     draft_id,
 ):
+    """Delete one of the member's forum drafts."""
     draft = get_object_or_404(
         ForumDraft,
         pk=draft_id,

@@ -1,3 +1,5 @@
+"""Conversation list, thread, and message-report views."""
+
 
 from django.contrib import messages
 from django.contrib.auth.decorators import (
@@ -50,6 +52,7 @@ from .services import (
 
 
 def is_member(user):
+    """Return whether the user is an active member."""
     return (
         user.is_authenticated
         and user.is_active
@@ -62,6 +65,7 @@ def can_view_conversation(
     user,
     conversation,
 ):
+    """Return whether the user may open this conversation."""
     return user_can_access_conversation(
         user,
         conversation,
@@ -71,6 +75,7 @@ def can_view_conversation(
 def conversation_target_values(
     conversation,
 ):
+    """Return the target fields stored in an audit record."""
     targets = []
 
     for target in (
@@ -154,6 +159,7 @@ def conversation_target_values(
 def conversation_values(
     conversation,
 ):
+    """Return the conversation fields stored in an audit record."""
     return {
         "conversation_id": conversation.pk,
         "conversation_type": (
@@ -183,6 +189,7 @@ def conversation_values(
 
 
 def participant_values(participant):
+    """Return the participant fields stored in an audit record."""
     return {
         "conversation_id": (
             participant.conversation_id
@@ -202,6 +209,7 @@ def participant_values(participant):
 
 
 def message_values(message):
+    """Return the message fields stored in an audit record."""
     return {
         "message_id": message.pk,
         "conversation_id": (
@@ -218,6 +226,7 @@ def message_values(message):
 
 
 def message_report_values(report):
+    """Return the report fields stored in an audit record."""
     return {
         "report_id": report.pk,
         "message_id": report.message_id,
@@ -244,6 +253,7 @@ def message_report_values(report):
 
 
 def validation_message(error):
+    """Return a readable message from a validation error."""
     if hasattr(error, "messages"):
         return " ".join(error.messages)
 
@@ -251,6 +261,7 @@ def validation_message(error):
 
 
 def block_values(block):
+    """Return the block fields stored in an audit record."""
     return {
         "blocker": str(block.blocker),
         "blocked": str(block.blocked),
@@ -261,6 +272,7 @@ def block_values(block):
 
 
 def get_conversation_avatar_user(conversation, user):
+    """Return the member whose avatar represents this conversation."""
     if (
         conversation.conversation_type
         != Conversation.ConversationType.DIRECT
@@ -283,6 +295,7 @@ def prepare_conversations_for_display(
     conversations,
     user,
 ):
+    """Attach display titles, avatars, and unread counts."""
     prepared_conversations = []
 
     for conversation in conversations:
@@ -331,6 +344,7 @@ def prepare_conversations_for_display(
 
 
 def get_messages_page_context(user):
+    """Build the messages page context."""
     conversations = (
         get_accessible_conversations(
             user
@@ -374,6 +388,7 @@ def get_messages_page_context(user):
 
 @login_required
 def conversation_list(request):
+    """Show the member's conversations."""
     if not is_member(request.user):
         return HttpResponseForbidden()
 
@@ -393,6 +408,7 @@ def conversation_detail(
     request,
     conversation_id,
 ):
+    """Show one conversation and its messages."""
     if not is_member(request.user):
         return HttpResponseForbidden()
 
@@ -520,6 +536,7 @@ def conversation_detail(
 
 @login_required
 def conversation_create(request):
+    """Start a conversation."""
     if not is_member(request.user):
         return HttpResponseForbidden()
 
@@ -705,6 +722,7 @@ def send_message(
     request,
     conversation_id,
 ):
+    """Send a message in a conversation."""
     if not is_member(request.user):
         return HttpResponseForbidden()
 
@@ -787,6 +805,7 @@ def leave_conversation(
     request,
     conversation_id,
 ):
+    """Leave a group conversation."""
     if not is_member(request.user):
         return HttpResponseForbidden()
 
@@ -859,6 +878,7 @@ def mute_conversation(
     request,
     conversation_id,
 ):
+    """Mute a conversation."""
     if not is_member(request.user):
         return HttpResponseForbidden()
 
@@ -894,6 +914,7 @@ def unmute_conversation(
     request,
     conversation_id,
 ):
+    """Unmute a conversation."""
     if not is_member(request.user):
         return HttpResponseForbidden()
 
@@ -929,6 +950,7 @@ def block_user(
     request,
     user_id,
 ):
+    """Block another member from direct messaging."""
     if not is_member(request.user):
         return HttpResponseForbidden()
 
@@ -989,6 +1011,7 @@ def unblock_user(
     request,
     user_id,
 ):
+    """Remove a block on another member."""
     if not is_member(request.user):
         return HttpResponseForbidden()
 
@@ -1042,6 +1065,7 @@ def message_report(
     request,
     message_id,
 ):
+    """Report a direct message."""
     if not is_member(request.user):
         return HttpResponseForbidden()
 

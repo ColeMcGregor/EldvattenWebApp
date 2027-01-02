@@ -1,3 +1,5 @@
+"""Limit how often bug reports can be submitted."""
+
 import hashlib
 import hmac
 from datetime import timedelta
@@ -17,6 +19,7 @@ AUTHENTICATED_HOURLY_LIMIT = 5
 
 
 class SubmissionRateLimitExceeded(Exception):
+    """Raised when a bug-report submission exceeds its quota."""
     def __init__(self, retry_after):
         self.retry_after = max(1, retry_after)
 
@@ -26,6 +29,7 @@ class SubmissionRateLimitExceeded(Exception):
 
 
 def get_submission_identity(request):
+    """Return the identity used to throttle this submission."""
     if request.user.is_authenticated:
         return (
             f"user:{request.user.pk}",
@@ -46,6 +50,7 @@ def get_submission_identity(request):
 
 
 def get_identity_hash(identifier):
+    """Return a keyed hash of a submission identity."""
     return hmac.new(
         settings.SECRET_KEY.encode("utf-8"),
         identifier.encode("utf-8"),
@@ -53,6 +58,7 @@ def get_identity_hash(identifier):
     ).hexdigest()
 
 def lock_submission_identity(identifier_hash):
+    """Lock the throttle rows for one submission identity."""
     lock_key = int.from_bytes(
         bytes.fromhex(identifier_hash)[:8],
         byteorder="big",
@@ -72,6 +78,7 @@ def get_submission_quota(
     period,
     now,
 ):
+    """Return the current submission counts for an identity."""
     quota, _ = (
         SubmissionThrottle.objects
         .select_for_update()
@@ -92,6 +99,7 @@ def consume_submission_quota(
     *,
     request,
 ):
+    """Count one submission, or raise if the quota is exhausted."""
     if not transaction.get_connection().in_atomic_block:
         raise RuntimeError(
             "Submission quotas must be consumed "

@@ -20,8 +20,6 @@
         </a>
     </p>
 
-    <h1>{{ vote.title }}</h1>
-
     {% if messages %}
         <ul>
             {% for message in messages %}
@@ -185,8 +183,8 @@
             <table>
                 <thead>
                     <tr>
-                        <th>Member</th>
-                        <th>Responded</th>
+                        <th scope="col">Member</th>
+                        <th scope="col">Responded</th>
                     </tr>
                 </thead>
 
@@ -219,8 +217,8 @@
         <table>
             <thead>
                 <tr>
-                    <th>Option</th>
-                    <th>Responses</th>
+                    <th scope="col">Option</th>
+                    <th scope="col">Responses</th>
                 </tr>
             </thead>
 
@@ -247,9 +245,9 @@
         <table>
             <thead>
                 <tr>
-                    <th>Voter</th>
-                    <th>Selection</th>
-                    <th>Submitted</th>
+                    <th scope="col">Voter</th>
+                    <th scope="col">Selection</th>
+                    <th scope="col">Submitted</th>
                 </tr>
             </thead>
 

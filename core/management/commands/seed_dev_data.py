@@ -1,3 +1,5 @@
+"""Seed fictional development accounts and supporting records."""
+
 from datetime import date
 
 from django.conf import settings
@@ -226,6 +228,7 @@ ACCOUNT_STATUS_OVERRIDES = {
 
 
 class Command(BaseCommand):
+    """Create the development accounts and related seed data."""
     help = (
         "Create deterministic EldVatten development users "
         "and organization assignments."

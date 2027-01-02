@@ -1,3 +1,5 @@
+"""Forms for creating votes and casting ballots."""
+
 
 from django import forms
 from django.db.models import CharField, F, Value
@@ -13,6 +15,7 @@ from .models import (
 
 
 def community_user_label(user):
+    """Return the community name used in member choice lists."""
     name = user.community_name
 
     if name == user.username:
@@ -22,6 +25,7 @@ def community_user_label(user):
 
 
 def order_users_by_community_name(queryset):
+    """Sort member choices by community name."""
     return queryset.annotate(
         community_sort_name=Coalesce(
             NullIf(
@@ -54,6 +58,7 @@ def order_users_by_community_name(queryset):
 
 
 class VoteBallotForm(forms.Form):
+    """Collect a member's ballot choices."""
     option = forms.ModelChoiceField(
         queryset=VoteOption.objects.none(),
         empty_label=None,
@@ -91,6 +96,7 @@ class VoteBallotForm(forms.Form):
 
 
 class VoteForm(forms.ModelForm):
+    """Create or edit a vote's rules, schedule, and visibility."""
     class Meta:
         model = Vote
         fields = [
@@ -145,6 +151,7 @@ class VoteForm(forms.ModelForm):
 
 
 class VoteOptionForm(forms.ModelForm):
+    """Create or edit one ballot option."""
     class Meta:
         model = VoteOption
         fields = [
@@ -154,6 +161,7 @@ class VoteOptionForm(forms.ModelForm):
 
 
 class VoteEligibilityTargetForm(forms.ModelForm):
+    """Choose one person or group eligible to vote."""
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
@@ -181,6 +189,7 @@ class VoteEligibilityTargetForm(forms.ModelForm):
 
 
 class VoteCommentForm(forms.ModelForm):
+    """Collect a comment on a vote."""
     class Meta:
         model = VoteComment
         fields = [

@@ -1,3 +1,5 @@
+"""Forms for publishing and editing announcements."""
+
 from django import forms
 from django.forms import inlineformset_factory
 
@@ -7,6 +9,7 @@ from .models import Announcement, AnnouncementTarget
 
 
 class AnnouncementForm(forms.ModelForm):
+    """Collect an announcement's title, message, and audience."""
     class Meta:
         model = Announcement
         fields = ("title", "body", "audience")
@@ -18,6 +21,7 @@ class AnnouncementForm(forms.ModelForm):
 
 
 class AnnouncementTargetForm(forms.ModelForm):
+    """Choose one person or organization group for a targeted announcement."""
     class Meta:
         model = AnnouncementTarget
         fields = AnnouncementTarget.SELECTOR_FIELDS

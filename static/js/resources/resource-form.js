@@ -1,3 +1,4 @@
+// Switch the resource form between file upload and external link.
 
 document.addEventListener("DOMContentLoaded", () => {
     const form = document.querySelector("[data-resource-form]");

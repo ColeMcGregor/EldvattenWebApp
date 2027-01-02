@@ -1,3 +1,5 @@
+// Receive push alerts and open the related EldVatten page.
+
 self.addEventListener(
     "push",
     function (event) {

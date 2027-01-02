@@ -1,3 +1,5 @@
+"""Forms for organization records and assignments."""
+
 from django import forms
 from django.forms.models import ModelChoiceIterator
 from django.utils import timezone
@@ -27,10 +29,12 @@ from .models import (
 
 
 def member_choice_label(user):
+    """Return the community name used in member choice lists."""
     return f"{user.community_name} (@{user.username})"
 
 
 class CommunityNameChoiceIterator(ModelChoiceIterator):
+    """Iterate member choices labeled with community names."""
     def __iter__(self):
         if self.field.empty_label is not None:
             yield ("", self.field.empty_label)
@@ -48,12 +52,14 @@ class CommunityNameChoiceIterator(ModelChoiceIterator):
 
 
 def configure_member_choices(field):
+    """Label and order a member choice field by community name."""
     field.label_from_instance = member_choice_label
     field.iterator = CommunityNameChoiceIterator
     field.widget.choices = field.choices
 
 
 class ChapterForm(forms.ModelForm):
+    """Create or edit a chapter."""
     class Meta:
         model = Chapter
         fields = ("name", "description", "status")
@@ -90,6 +96,7 @@ class ChapterForm(forms.ModelForm):
 
 
 class ChapterStatusForm(forms.ModelForm):
+    """Create or edit a chapter status."""
     class Meta:
         model = ChapterStatus
         fields = (
@@ -124,6 +131,7 @@ class ChapterStatusForm(forms.ModelForm):
 
 
 class HouseholdForm(forms.ModelForm):
+    """Create or edit a household."""
     class Meta:
         model = Household
         fields = (
@@ -151,6 +159,7 @@ class HouseholdForm(forms.ModelForm):
 
 
 class HouseholdMembershipForm(forms.ModelForm):
+    """Assign a member to a household."""
     class Meta:
         model = HouseholdMembership
         fields = (
@@ -211,6 +220,7 @@ class HouseholdMembershipForm(forms.ModelForm):
 
 
 class HouseholdLeadershipTypeForm(forms.ModelForm):
+    """Create or edit a household leadership type."""
     class Meta:
         model = HouseholdLeadershipType
         fields = (
@@ -233,6 +243,7 @@ class HouseholdLeadershipTypeForm(forms.ModelForm):
 
 
 class HouseholdLeadershipAssignmentForm(forms.ModelForm):
+    """Assign household leadership."""
     class Meta:
         model = HouseholdLeadership
         fields = (
@@ -298,6 +309,7 @@ class HouseholdLeadershipAssignmentForm(forms.ModelForm):
 
 
 class CitizenshipClassForm(forms.ModelForm):
+    """Create or edit a citizenship class."""
     class Meta:
         model = CitizenshipClass
         fields = (
@@ -319,6 +331,7 @@ class CitizenshipClassForm(forms.ModelForm):
 
 
 class SocialRankForm(forms.ModelForm):
+    """Create or edit a social rank."""
     class Meta:
         model = SocialRank
         fields = (
@@ -340,6 +353,7 @@ class SocialRankForm(forms.ModelForm):
 
 
 class CitizenshipAssignmentForm(forms.ModelForm):
+    """Assign a citizenship class to a member."""
     class Meta:
         model = CitizenshipRecord
         fields = (
@@ -401,6 +415,7 @@ class CitizenshipAssignmentForm(forms.ModelForm):
 
 
 class SocialRankAssignmentForm(forms.ModelForm):
+    """Assign a social rank to a member."""
     class Meta:
         model = UserSocialRank
         fields = (
@@ -455,6 +470,7 @@ class SocialRankAssignmentForm(forms.ModelForm):
 
 
 class OfficeForm(forms.ModelForm):
+    """Create or edit an office."""
     class Meta:
         model = Office
         fields = (
@@ -476,6 +492,7 @@ class OfficeForm(forms.ModelForm):
 
 
 class GovernanceBodyForm(forms.ModelForm):
+    """Create or edit a governance body."""
     class Meta:
         model = GovernanceBody
         fields = (
@@ -497,6 +514,7 @@ class GovernanceBodyForm(forms.ModelForm):
 
 
 class OfficeAssignmentForm(forms.ModelForm):
+    """Assign an office to a member."""
     class Meta:
         model = UserOffice
         fields = (
@@ -568,6 +586,7 @@ class OfficeAssignmentForm(forms.ModelForm):
 
 
 class GovernanceMembershipForm(forms.ModelForm):
+    """Assign a member to a governance body."""
     class Meta:
         model = GovernanceMembership
         fields = (
@@ -629,6 +648,7 @@ class GovernanceMembershipForm(forms.ModelForm):
 
 
 class OrderForm(forms.ModelForm):
+    """Create or edit an Order."""
     class Meta:
         model = Order
         fields = (
@@ -671,6 +691,7 @@ class OrderForm(forms.ModelForm):
 
 
 class OrderRankForm(forms.ModelForm):
+    """Create or edit an Order rank."""
     class Meta:
         model = OrderRank
         fields = (
@@ -688,6 +709,7 @@ class OrderRankForm(forms.ModelForm):
 
 
 class OrderMembershipForm(forms.ModelForm):
+    """Assign a member to an Order."""
     class Meta:
         model = OrderMembership
         fields = (
@@ -773,6 +795,7 @@ class OrderMembershipForm(forms.ModelForm):
 
 
 class CommunityGroupForm(forms.ModelForm):
+    """Create or edit a community group."""
     class Meta:
         model = CommunityGroup
         fields = (
@@ -797,6 +820,7 @@ class CommunityGroupForm(forms.ModelForm):
 
 
 class GroupMembershipForm(forms.ModelForm):
+    """Assign a member to a community group."""
     class Meta:
         model = GroupMembership
         fields = (
@@ -858,6 +882,7 @@ class GroupMembershipForm(forms.ModelForm):
 
 
 class InitiateSponsorshipForm(forms.ModelForm):
+    """Record an initiate sponsorship."""
     class Meta:
         model = InitiateSponsorship
         fields = (

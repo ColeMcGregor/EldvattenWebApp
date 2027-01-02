@@ -1,3 +1,5 @@
+// Settings controls for this device and account push preferences.
+
 const devicePushStatus =
     document.getElementById("device-push-status");
 

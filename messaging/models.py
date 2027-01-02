@@ -1,3 +1,5 @@
+"""Conversations, messages, membership, and message reports."""
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -18,6 +20,7 @@ from organization.models import (
 
 
 class Conversation(models.Model):
+    """A direct or group message conversation."""
     class ConversationType(models.TextChoices):
         DIRECT = "DIRECT", "People"
         GROUP = "GROUP", "Group"
@@ -72,6 +75,7 @@ class Conversation(models.Model):
 
 
 class ConversationParticipant(models.Model):
+    """One member's membership in a conversation."""
     conversation = models.ForeignKey(
         Conversation,
         on_delete=models.CASCADE,
@@ -112,6 +116,7 @@ class ConversationParticipant(models.Model):
 
 
 class ConversationTarget(models.Model):
+    """One organization group used to add conversation members."""
     conversation = models.ForeignKey(
         Conversation,
         on_delete=models.CASCADE,
@@ -232,6 +237,7 @@ class ConversationTarget(models.Model):
 
 
 class ConversationUserState(models.Model):
+    """One member's mute and visibility state for a conversation."""
     conversation = models.ForeignKey(
         Conversation,
         on_delete=models.CASCADE,
@@ -271,6 +277,7 @@ class ConversationUserState(models.Model):
 
 
 class Message(models.Model):
+    """One message in a conversation."""
     class DeliveryStatus(models.TextChoices):
         SENT = "SENT", "Sent"
         BLOCKED = "BLOCKED", "Blocked"
@@ -312,6 +319,7 @@ class Message(models.Model):
 
 
 class MessageRead(models.Model):
+    """A record that a member has read a message."""
     message = models.ForeignKey(
         Message,
         on_delete=models.CASCADE,
@@ -347,6 +355,7 @@ class MessageRead(models.Model):
 
 
 class UserBlock(models.Model):
+    """A block that prevents direct messaging between two members."""
     blocker = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -392,6 +401,7 @@ class UserBlock(models.Model):
 
 
 class MessageReport(models.Model):
+    """A report about a direct message."""
     class Status(models.TextChoices):
         OPEN = "OPEN", "Open"
         RESOLVED = "RESOLVED", "Resolved"

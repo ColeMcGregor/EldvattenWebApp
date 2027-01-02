@@ -1,3 +1,5 @@
+"""Organization records and membership history."""
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -5,6 +7,7 @@ from django.db.models import F, Q
 
 
 class CitizenshipClass(models.Model):
+    """A citizenship class that may be assigned to members."""
     name = models.CharField(max_length=100, unique=True)
     description = models.TextField(blank=True)
     is_assignable = models.BooleanField(
@@ -23,6 +26,7 @@ class CitizenshipClass(models.Model):
 
 
 class SocialRank(models.Model):
+    """A social rank that may be assigned to members."""
     name = models.CharField(max_length=100, unique=True)
     description = models.TextField(blank=True)
     is_assignable = models.BooleanField(
@@ -37,6 +41,7 @@ class SocialRank(models.Model):
 
 
 class Office(models.Model):
+    """An office that may be assigned to members."""
     name = models.CharField(max_length=100, unique=True)
     description = models.TextField(blank=True)
     is_assignable = models.BooleanField(
@@ -51,6 +56,7 @@ class Office(models.Model):
 
 
 class ChapterStatus(models.Model):
+    """A status that may be assigned to a chapter."""
     name = models.CharField(max_length=100, unique=True)
     description = models.TextField(blank=True)
     allows_new_citizens = models.BooleanField(default=True)
@@ -70,6 +76,7 @@ class ChapterStatus(models.Model):
 
 
 class Chapter(models.Model):
+    """A geographic or organizational chapter."""
     name = models.CharField(max_length=150, unique=True)
     description = models.TextField(blank=True)
     status = models.ForeignKey(
@@ -85,6 +92,7 @@ class Chapter(models.Model):
 
 
 class Household(models.Model):
+    """A household that members may join."""
     name = models.CharField(max_length=150, unique=True)
     description = models.TextField(blank=True)
     is_assignable = models.BooleanField(
@@ -99,6 +107,7 @@ class Household(models.Model):
 
 
 class GovernanceBody(models.Model):
+    """A governance body that members may join."""
     name = models.CharField(max_length=150, unique=True)
     description = models.TextField(blank=True)
     is_assignable = models.BooleanField(
@@ -117,6 +126,7 @@ class GovernanceBody(models.Model):
 
 
 class Order(models.Model):
+    """An Order that members may join."""
     name = models.CharField(max_length=150, unique=True)
     description = models.TextField(blank=True)
     uses_ranks = models.BooleanField(default=False)
@@ -132,6 +142,7 @@ class Order(models.Model):
 
 
 class OrderRank(models.Model):
+    """A rank within an Order."""
     name = models.CharField(max_length=100, unique=True)
     rank_order = models.PositiveIntegerField(default=0)
     is_assignable = models.BooleanField(
@@ -149,6 +160,7 @@ class OrderRank(models.Model):
 
 
 class CommunityGroup(models.Model):
+    """A community group used for membership and targeting."""
     name = models.CharField(max_length=150, unique=True)
     description = models.TextField(blank=True)
     is_assignable = models.BooleanField(
@@ -163,6 +175,7 @@ class CommunityGroup(models.Model):
 
 
 class HouseholdLeadershipType(models.Model):
+    """A named leadership role within a household."""
     name = models.CharField(max_length=100, unique=True)
     description = models.TextField(blank=True)
     is_assignable = models.BooleanField(
@@ -177,6 +190,7 @@ class HouseholdLeadershipType(models.Model):
 
 
 def assignment_date_constraint(name):
+    """Require an assignment end date to fall on or after its start date."""
     return models.CheckConstraint(
         condition=(
             Q(ended_at__isnull=True)
@@ -187,6 +201,7 @@ def assignment_date_constraint(name):
 
 
 class HistoricalAssignment(models.Model):
+    """Shared start, end, and audit fields for a dated assignment."""
     started_at = models.DateField()
     ended_at = models.DateField(blank=True, null=True)
     changed_by = models.ForeignKey(
@@ -215,6 +230,7 @@ class HistoricalAssignment(models.Model):
 
 
 class CitizenshipRecord(HistoricalAssignment):
+    """A dated citizenship-class assignment for one member."""
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -250,6 +266,7 @@ class CitizenshipRecord(HistoricalAssignment):
 
 
 class UserSocialRank(HistoricalAssignment):
+    """A dated social-rank assignment for one member."""
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -276,6 +293,7 @@ class UserSocialRank(HistoricalAssignment):
 
 
 class UserOffice(HistoricalAssignment):
+    """A dated office assignment for one member."""
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -311,6 +329,7 @@ class UserOffice(HistoricalAssignment):
 
 
 class HouseholdMembership(HistoricalAssignment):
+    """A dated household membership for one member."""
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -337,6 +356,7 @@ class HouseholdMembership(HistoricalAssignment):
 
 
 class HouseholdLeadership(HistoricalAssignment):
+    """A dated household leadership assignment."""
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -376,6 +396,7 @@ class HouseholdLeadership(HistoricalAssignment):
 
 
 class GovernanceMembership(HistoricalAssignment):
+    """A dated governance-body membership for one member."""
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -402,6 +423,7 @@ class GovernanceMembership(HistoricalAssignment):
 
 
 class OrderMembership(HistoricalAssignment):
+    """A dated Order membership for one member."""
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -466,6 +488,7 @@ class OrderMembership(HistoricalAssignment):
 
 
 class GroupMembership(HistoricalAssignment):
+    """A dated community-group membership for one member."""
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -492,6 +515,7 @@ class GroupMembership(HistoricalAssignment):
 
 
 class InitiateSponsorship(HistoricalAssignment):
+    """A dated sponsorship of an initiate by another member."""
     class SponsorType(models.TextChoices):
         PRIMARY = "PRIMARY", "Primary"
         SECONDARY = "SECONDARY", "Secondary"

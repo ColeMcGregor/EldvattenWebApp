@@ -1,3 +1,5 @@
+"""Django app configuration for resources."""
+
 from django.apps import AppConfig
 
 

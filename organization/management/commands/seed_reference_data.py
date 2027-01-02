@@ -1,3 +1,5 @@
+"""Seed required EldVatten organization reference data."""
+
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
@@ -12,6 +14,7 @@ from organization.models import (
 
 
 class Command(BaseCommand):
+    """Create development organization reference records."""
     help = "Create required EldVatten organization reference data."
 
     @transaction.atomic

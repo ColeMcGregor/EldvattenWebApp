@@ -1,3 +1,5 @@
+"""Administration views for accounts, organization, and reports."""
+
 
 from datetime import date
 import csv
@@ -62,6 +64,7 @@ User = get_user_model()
 
 @login_required
 def administration_index(request):
+    """Show the administration landing page."""
     if not can_access_administration(request.user):
         raise PermissionDenied
 
@@ -78,6 +81,7 @@ def administration_index(request):
 
 @login_required
 def administration_section(request, section_slug):
+    """Show one administration section and its allowed links."""
     if not can_access_administration(request.user):
         raise PermissionDenied
 
@@ -114,6 +118,7 @@ def administration_section(request, section_slug):
 
 
 def require_audit_access(user):
+    """Raise PermissionDenied unless the user may view audit records."""
     if not has_any_permission(
         user,
         ("audit.view_auditlog",),
@@ -122,6 +127,7 @@ def require_audit_access(user):
 
 
 def require_bug_report_access(user):
+    """Raise PermissionDenied unless the user may manage bug reports."""
     if not (
         user.is_authenticated
         and user.is_active
@@ -132,6 +138,7 @@ def require_bug_report_access(user):
 
 
 def require_message_report_access(user):
+    """Raise PermissionDenied unless the user may review message reports."""
     if not (
         user.is_authenticated
         and user.is_active
@@ -142,6 +149,7 @@ def require_message_report_access(user):
 
 
 def require_account_access(user):
+    """Raise PermissionDenied unless the user may manage accounts."""
     if not has_any_permission(
         user,
         (
@@ -153,6 +161,7 @@ def require_account_access(user):
 
 
 def can_approve_membership(user):
+    """Return whether the user may approve membership."""
     return has_any_permission(
         user,
         ("accounts.approve_membership",),
@@ -160,6 +169,7 @@ def can_approve_membership(user):
 
 
 def can_manage_account_status(user):
+    """Return whether the user may change membership status."""
     return has_any_permission(
         user,
         ("accounts.change_user",),
@@ -167,6 +177,7 @@ def can_manage_account_status(user):
 
 
 def can_manage_account_security(user):
+    """Return whether the user may change account security settings."""
     return (
         user.is_authenticated
         and user.is_active
@@ -176,6 +187,7 @@ def can_manage_account_security(user):
 
 
 def parse_filter_date(value):
+    """Parse a filter date, or return None when the value is invalid."""
     if not value:
         return None
 
@@ -187,6 +199,7 @@ def parse_filter_date(value):
 
 @login_required
 def audit_log_list(request):
+    """Show filtered audit records."""
     require_audit_access(request.user)
 
     actor = request.GET.get("actor", "").strip()[:150]
@@ -294,6 +307,7 @@ def audit_log_list(request):
 
 @login_required
 def audit_log_detail(request, log_id):
+    """Show one audit record."""
     require_audit_access(request.user)
 
     log = get_object_or_404(
@@ -348,6 +362,7 @@ def audit_log_detail(request, log_id):
 
 @login_required
 def bug_report_list(request):
+    """Show bug reports for triage."""
     require_bug_report_access(request.user)
 
     status = request.GET.get(
@@ -405,6 +420,7 @@ def bug_report_list(request):
 @login_required
 @require_http_methods(["GET", "POST"])
 def bug_report_detail(request, report_id):
+    """Show and update one bug report."""
     require_bug_report_access(request.user)
 
     report = get_object_or_404(
@@ -454,6 +470,7 @@ def bug_report_detail(request, report_id):
 
 
 def message_report_audit_values(report):
+    """Return the message-report fields stored in an audit record."""
     return {
         "message_id": report.message_id,
         "conversation_id": report.reported_conversation_id,
@@ -466,6 +483,7 @@ def message_report_audit_values(report):
 
 @login_required
 def message_report_list(request):
+    """Show message reports for review."""
     require_message_report_access(request.user)
 
     status = request.GET.get(
@@ -524,6 +542,7 @@ def message_report_list(request):
 @login_required
 @require_http_methods(["GET", "POST"])
 def message_report_detail(request, report_id):
+    """Show and resolve one message report."""
     require_message_report_access(request.user)
 
     report = get_object_or_404(
@@ -608,6 +627,7 @@ def message_report_detail(request, report_id):
 @login_required
 @require_GET
 def member_roster_export(request):
+    """Download the member roster as a spreadsheet."""
     if not has_any_permission(request.user, ("accounts.change_user",)):
         raise PermissionDenied
 
@@ -770,6 +790,7 @@ def member_roster_export(request):
 
 @login_required
 def account_list(request):
+    """Show accounts for administration."""
     require_account_access(request.user)
 
     search = request.GET.get(
@@ -883,6 +904,7 @@ def account_list(request):
 @login_required
 @require_http_methods(["GET", "POST"])
 def account_detail(request, user_id):
+    """Show and update one account."""
     require_account_access(request.user)
 
     account = get_object_or_404(

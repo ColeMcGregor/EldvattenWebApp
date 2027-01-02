@@ -1,3 +1,5 @@
+"""Administration section definitions and route access."""
+
 
 from django.urls import reverse
 
@@ -105,6 +107,7 @@ ORGANIZATION_MANAGEMENT_AREAS = (
 
 
 def get_organization_accessible_routes(user):
+    """Return organization management routes this user may open."""
     if not user.is_authenticated or not user.is_active:
         return set()
 
@@ -124,6 +127,7 @@ def get_organization_accessible_routes(user):
 
 
 def get_organization_management_areas(user):
+    """Return the organization areas shown in administration."""
     accessible_routes = get_organization_accessible_routes(user)
     areas = []
 
@@ -236,6 +240,7 @@ ADMINISTRATION_SECTIONS = (
 
 
 def get_administration_sections(user):
+    """Return the administration sections this user may open."""
     sections = []
 
     for section in ADMINISTRATION_SECTIONS:
@@ -256,6 +261,7 @@ def get_administration_sections(user):
 
 
 def get_section_links(user, section_slug):
+    """Return the links for one administration section."""
     if not user.is_authenticated or not user.is_active:
         return []
 

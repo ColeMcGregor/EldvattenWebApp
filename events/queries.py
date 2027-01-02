@@ -1,3 +1,5 @@
+"""Public and member event queries."""
+
 
 from django.utils import timezone
 
@@ -5,6 +7,7 @@ from .models import Event
 
 
 def active_public_events():
+    """Return public events that have not been cancelled."""
     return Event.objects.filter(
         visibility=Event.Visibility.PUBLIC,
         status=Event.Status.ACTIVE,
@@ -12,6 +15,7 @@ def active_public_events():
 
 
 def upcoming_public_events(*, now=None, limit=5):
+    """Return public events that have not yet ended."""
     if now is None:
         now = timezone.now()
 

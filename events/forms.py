@@ -1,3 +1,5 @@
+"""Forms for creating and editing events."""
+
 
 from django import forms
 from django.db.models import CharField, F, Value
@@ -13,6 +15,7 @@ from .models import (
 
 
 def community_user_label(user):
+    """Return the community name used in member choice lists."""
     name = user.community_name
 
     if name == user.username:
@@ -22,6 +25,7 @@ def community_user_label(user):
 
 
 def order_users_by_community_name(queryset):
+    """Sort member choices by community name."""
     return queryset.annotate(
         community_sort_name=Coalesce(
             NullIf(
@@ -54,11 +58,13 @@ def order_users_by_community_name(queryset):
 
 
 class CommunityUserChoiceField(forms.ModelChoiceField):
+    """A member choice field labeled with community names."""
     def label_from_instance(self, obj):
         return community_user_label(obj)
 
 
 class EventForm(forms.ModelForm):
+    """Create or edit an event's details, visibility, and schedule."""
     visible_to_invited_only = forms.BooleanField(
         required=False,
         label="Visible to invited users only?",
@@ -139,6 +145,7 @@ class EventForm(forms.ModelForm):
 
 
 class EventTargetForm(forms.ModelForm):
+    """Choose one invitation or visibility target for an event."""
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
@@ -225,6 +232,7 @@ class EventTargetForm(forms.ModelForm):
 
 
 class RSVPForm(forms.ModelForm):
+    """Record a member's RSVP for an event."""
     class Meta:
         model = EventParticipation
 
@@ -242,6 +250,7 @@ class RSVPForm(forms.ModelForm):
 
 
 class AttendanceForm(forms.ModelForm):
+    """Record a member's own attendance."""
     class Meta:
         model = EventParticipation
 
@@ -259,6 +268,7 @@ class AttendanceForm(forms.ModelForm):
 
 
 class AttendanceManagementForm(forms.Form):
+    """Record attendance for invited members."""
     user = CommunityUserChoiceField(
         queryset=User.objects.none(),
         label="Member",

@@ -1,3 +1,5 @@
+"""Forms for submitting and updating bug reports."""
+
 
 from django import forms
 
@@ -5,6 +7,7 @@ from .models import BugReport
 
 
 class BugReportForm(forms.ModelForm):
+    """Collect a bug report from a visitor or member."""
     class Meta:
         model = BugReport
 
@@ -69,6 +72,7 @@ class BugReportForm(forms.ModelForm):
 
 
 class BugReportManagementForm(forms.ModelForm):
+    """Update a bug report's status and staff notes."""
     class Meta:
         model = BugReport
 

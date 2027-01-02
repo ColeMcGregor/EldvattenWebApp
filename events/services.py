@@ -1,3 +1,5 @@
+"""Event visibility, invitation, and attendance rules."""
+
 from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
@@ -33,6 +35,7 @@ MATERIAL_EVENT_FIELDS = {
 
 
 def is_member(user):
+    """Return whether the user is an active member."""
     return (
         user.is_authenticated
         and user.is_active
@@ -41,6 +44,7 @@ def is_member(user):
 
 
 def resolve_event_target(target):
+    """Return the members matched by one event target."""
     user_ids = set(
         User.objects.filter(
             account_status=AccountStatus.MEMBER,
@@ -220,6 +224,7 @@ def resolve_event_targets(
     event,
     purpose,
 ):
+    """Return the members matched by a set of event targets."""
     resolved_user_ids = set()
 
     targets = event.targets.filter(
@@ -235,6 +240,7 @@ def resolve_event_targets(
 
 
 def resolve_event_invitation_targets(event):
+    """Return the members invited by an event's invitation targets."""
     return resolve_event_targets(
         event,
         EventTarget.Purpose.INVITATION,
@@ -242,6 +248,7 @@ def resolve_event_invitation_targets(event):
 
 
 def resolve_event_visibility_targets(event):
+    """Return the members who may see an event from its visibility targets."""
     return resolve_event_targets(
         event,
         EventTarget.Purpose.VISIBILITY,
@@ -249,6 +256,7 @@ def resolve_event_visibility_targets(event):
 
 
 def event_target_values(target):
+    """Return the target fields stored in an audit record."""
     return {
         "event_id": target.event_id,
         "purpose": target.purpose,
@@ -275,6 +283,7 @@ def event_target_values(target):
 
 
 def event_invitation_values(invitation):
+    """Return the invitation fields stored in an audit record."""
     return {
         "event_id": invitation.event_id,
         "user_id": invitation.user_id,
@@ -293,6 +302,7 @@ def event_invitation_values(invitation):
 
 
 def target_signature(target):
+    """Return a comparable signature for one event target."""
     return (
         target.user_id,
         target.citizenship_class_id,
@@ -311,6 +321,7 @@ def target_signature(target):
 def event_visibility_matches_invitation_targets(
     event,
 ):
+    """Return whether visibility targets match the invitation targets."""
     invitation_targets = {
         target_signature(target)
         for target in event.targets.filter(
@@ -339,6 +350,7 @@ def event_visibility_matches_invitation_targets(
 def copy_invitation_targets_to_visibility(
     event,
 ):
+    """Copy invitation targets onto the event's visibility targets."""
     event.targets.filter(
         purpose=EventTarget.Purpose.VISIBILITY,
     ).delete()
@@ -374,6 +386,7 @@ def user_is_invited(
     user,
     event,
 ):
+    """Return whether the user is invited to the event."""
     if not is_member(user):
         return False
 
@@ -388,6 +401,7 @@ def can_view_event(
     user,
     event,
 ):
+    """Return whether the user may open the event."""
     if (
         user.is_authenticated
         and user.id == event.organizer_id
@@ -427,6 +441,7 @@ def can_view_event(
 
 
 def active_event_invitees(event):
+    """Return the currently invited members of an event."""
     return User.objects.filter(
         event_invitations__event=event,
         event_invitations__is_active=True,
@@ -439,6 +454,7 @@ def material_event_changes(
     old_value,
     new_value,
 ):
+    """Return the event changes that invitees should be told about."""
     return [
         field_name
         for field_name in MATERIAL_EVENT_FIELDS
@@ -453,6 +469,7 @@ def notify_event_updated(
     *,
     exclude_user_ids=None,
 ):
+    """Notify invitees that an event changed."""
     if not changed_fields:
         return
 
@@ -501,6 +518,7 @@ def notify_event_updated(
 
 
 def notify_event_cancelled(event):
+    """Notify invitees that an event was cancelled."""
     recipients = list(
         active_event_invitees(
             event
@@ -540,6 +558,7 @@ def sync_event_invitations(
     method="AUTOMATIC",
     send_notifications=True,
 ):
+    """Create or remove invitations so they match the current targets."""
     resolved_user_ids = (
         resolve_event_invitation_targets(
             event

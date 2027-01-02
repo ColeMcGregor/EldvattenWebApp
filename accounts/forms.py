@@ -1,3 +1,5 @@
+"""Forms for registration, sign-in, profile settings, and password changes."""
+
 
 from pathlib import Path
 
@@ -45,6 +47,7 @@ class TimeZoneFormMixin:
 
 
 class RegistrationForm(TimeZoneFormMixin, UserCreationForm):
+    """Collect a new account's username, password, and time zone."""
     class Meta:
         model = User
         fields = (
@@ -95,6 +98,7 @@ class RegistrationForm(TimeZoneFormMixin, UserCreationForm):
 
 
 class LoginForm(AuthenticationForm):
+    """Authenticate an account with username and password."""
     username = forms.CharField(
         widget=forms.TextInput(
             attrs={
@@ -114,8 +118,35 @@ class LoginForm(AuthenticationForm):
         ),
     )
 
+    def full_clean(self):
+        super().full_clean()
+
+        described_by = []
+
+        if self.non_field_errors():
+            described_by.append("login-errors")
+
+        for field_name in ("username", "password"):
+            field_described_by = list(described_by)
+
+            if self[field_name].errors:
+                field_described_by.append(
+                    f"{field_name}-errors"
+                )
+
+            if field_described_by:
+                self.fields[field_name].widget.attrs.update(
+                    {
+                        "aria-invalid": "true",
+                        "aria-describedby": " ".join(
+                            field_described_by
+                        ),
+                    }
+                )
+
 
 class AccountSettingsForm(TimeZoneFormMixin, forms.ModelForm):
+    """Edit an account's names, email, time zone, and profile image."""
     remove_profile_image = forms.BooleanField(
         required=False,
     )
@@ -150,6 +181,40 @@ class AccountSettingsForm(TimeZoneFormMixin, forms.ModelForm):
                 }
             ),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        self.fields["eldvatten_name"].widget.attrs[
+            "aria-describedby"
+        ] = "eldvatten-name-help"
+        self.fields["time_zone"].widget.attrs[
+            "aria-describedby"
+        ] = "time-zone-help"
+        self.fields["profile_image"].widget.attrs[
+            "aria-describedby"
+        ] = "profile-image-help"
+
+    def full_clean(self):
+        super().full_clean()
+
+        for field_name in self.fields:
+            if not self[field_name].errors:
+                continue
+
+            described_by = self.fields[field_name].widget.attrs.get(
+                "aria-describedby",
+                "",
+            )
+            error_id = f"{field_name}-errors"
+            self.fields[field_name].widget.attrs.update(
+                {
+                    "aria-invalid": "true",
+                    "aria-describedby": (
+                        f"{described_by} {error_id}".strip()
+                    ),
+                }
+            )
 
     def clean_eldvatten_name(self):
         return self.cleaned_data["eldvatten_name"].strip()
@@ -204,6 +269,7 @@ class AccountSettingsForm(TimeZoneFormMixin, forms.ModelForm):
 
 
 class UserPasswordChangeForm(PasswordChangeForm):
+    """Change the signed-in account's password."""
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
@@ -230,6 +296,7 @@ class UserPasswordChangeForm(PasswordChangeForm):
 
 
 class UserPasswordResetForm(PasswordResetForm):
+    """Start a password reset without revealing whether the email exists."""
     email = forms.EmailField(
         label="Email",
         max_length=254,
@@ -250,6 +317,7 @@ class UserPasswordResetForm(PasswordResetForm):
 
 
 class UserSetPasswordForm(SetPasswordForm):
+    """Set a recovered password after a valid reset token."""
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
@@ -263,6 +331,7 @@ class UserSetPasswordForm(SetPasswordForm):
 
 
 class AccountStatusForm(forms.ModelForm):
+    """Change an account's membership status."""
     class Meta:
         model = User
 
@@ -293,6 +362,7 @@ class AccountStatusForm(forms.ModelForm):
 
 
 class AccountActivationForm(forms.ModelForm):
+    """Activate or deactivate an account."""
     class Meta:
         model = User
 
@@ -306,6 +376,7 @@ class AccountActivationForm(forms.ModelForm):
 
 
 class AccountGroupForm(forms.Form):
+    """Replace the groups assigned to an account."""
     groups = forms.ModelMultipleChoiceField(
         queryset=Group.objects.none(),
         required=False,

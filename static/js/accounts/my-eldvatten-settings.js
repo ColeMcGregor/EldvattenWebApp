@@ -1,3 +1,5 @@
+// My EldVatten Settings forms, including the password-change dialog.
+
 const passwordChangeModal =
     document.getElementById(
         "password-change-modal"
@@ -12,6 +14,62 @@ const closePasswordModalControls =
     document.querySelectorAll(
         "[data-close-password-modal]"
     );
+
+
+function passwordModalDialog() {
+    if (!passwordChangeModal) {
+        return null;
+    }
+
+    return passwordChangeModal.querySelector(
+        ".settings-modal-dialog"
+    );
+}
+
+
+function focusableElements(container) {
+    return [
+        ...container.querySelectorAll(
+            "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])"
+        ),
+    ].filter(
+        (element) =>
+            element.getClientRects().length > 0
+    );
+}
+
+
+function trapFocus(container, event) {
+    if (event.key !== "Tab") {
+        return;
+    }
+
+    const items = focusableElements(container);
+
+    if (!items.length) {
+        return;
+    }
+
+    const first = items[0];
+    const last = items[items.length - 1];
+
+    if (
+        event.shiftKey
+        && document.activeElement === first
+    ) {
+        event.preventDefault();
+        last.focus();
+        return;
+    }
+
+    if (
+        !event.shiftKey
+        && document.activeElement === last
+    ) {
+        event.preventDefault();
+        first.focus();
+    }
+}
 
 
 function openPasswordModal() {
@@ -82,12 +140,22 @@ document.addEventListener(
     "keydown",
     event => {
         if (
-            event.key === "Escape"
-            && passwordChangeModal
-            && passwordChangeModal.classList
+            !passwordChangeModal
+            || !passwordChangeModal.classList
                 .contains("open")
         ) {
+            return;
+        }
+
+        if (event.key === "Escape") {
             closePasswordModal();
+            return;
+        }
+
+        const dialog = passwordModalDialog();
+
+        if (dialog) {
+            trapFocus(dialog, event);
         }
     }
 );
@@ -171,6 +239,19 @@ function categoryUnavailableReason() {
 }
 
 
+function categorySwitches() {
+    if (!notificationPreferenceCategories) {
+        return [];
+    }
+
+    return [
+        ...notificationPreferenceCategories.querySelectorAll(
+            "input[type='checkbox']"
+        ),
+    ];
+}
+
+
 function syncCategoryAvailability() {
     if (
         !notificationPreferenceForm
@@ -190,6 +271,23 @@ function syncCategoryAvailability() {
     notificationPreferenceCategories.setAttribute(
         "aria-disabled",
         available ? "false" : "true"
+    );
+
+    categorySwitches().forEach(
+        (input) => {
+            input.disabled = !available;
+
+            if (available) {
+                input.removeAttribute(
+                    "aria-describedby"
+                );
+            } else {
+                input.setAttribute(
+                    "aria-describedby",
+                    "notification-preference-reason"
+                );
+            }
+        }
     );
 
     if (notificationPreferenceReason) {
@@ -214,6 +312,28 @@ async function saveNotificationPreferences() {
         return;
     }
 
+    const switches = categorySwitches();
+    const disabledStates = switches.map(
+        (input) => input.disabled
+    );
+
+    // Disabled checkboxes are omitted from FormData.
+    switches.forEach(
+        (input) => {
+            input.disabled = false;
+        }
+    );
+
+    const body = new FormData(
+        notificationPreferenceForm
+    );
+
+    switches.forEach(
+        (input, index) => {
+            input.disabled = disabledStates[index];
+        }
+    );
+
     const response = await fetch(
         notificationPreferenceForm.action,
         {
@@ -222,9 +342,7 @@ async function saveNotificationPreferences() {
             headers: {
                 "X-Requested-With": "XMLHttpRequest",
             },
-            body: new FormData(
-                notificationPreferenceForm
-            ),
+            body,
         }
     );
 

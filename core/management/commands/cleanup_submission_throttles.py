@@ -1,3 +1,5 @@
+"""Delete expired bug-report submission throttle records."""
+
 
 from datetime import timedelta
 
@@ -8,6 +10,7 @@ from feedback.models import SubmissionThrottle
 
 
 class Command(BaseCommand):
+    """Delete expired bug-report submission throttle records."""
     help = "Delete expired bug-report submission throttle records."
 
     def handle(self, *args, **options):

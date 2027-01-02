@@ -1,3 +1,5 @@
+"""Django admin registration for organization records."""
+
 from datetime import datetime, time
 
 from django.contrib import admin

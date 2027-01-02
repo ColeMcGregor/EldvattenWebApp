@@ -1,3 +1,5 @@
+// Add and remove action assignment targets on the action form.
+
 document.addEventListener("DOMContentLoaded", () => {
     const editor = document.querySelector("[data-action-editor]");
 

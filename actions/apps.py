@@ -1,3 +1,5 @@
+"""Django app configuration for actions."""
+
 from django.apps import AppConfig
 
 

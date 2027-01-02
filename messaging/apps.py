@@ -1,3 +1,5 @@
+"""Django app configuration for messaging."""
+
 from django.apps import AppConfig
 
 

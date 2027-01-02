@@ -1,3 +1,5 @@
+/* Error pages shown outside the member shell. */
+
 .error-body {
     min-height: 100vh;
     background:
@@ -128,7 +130,7 @@
 
 .error-button:focus-visible,
 .error-brand a:focus-visible {
-    outline: 3px solid var(--eldvatten-gold);
+    outline: 3px solid var(--eldvatten-red);
     outline-offset: 3px;
 }
 

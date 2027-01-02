@@ -1,3 +1,5 @@
+"""Bug report submission and member report views."""
+
 
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
@@ -14,6 +16,7 @@ from .services import create_bug_report
 
 @require_http_methods(["GET", "POST"])
 def report_bug(request):
+    """Accept a bug report, subject to the submission limits."""
     if request.method == "POST":
         form = BugReportForm(request.POST)
 
@@ -72,6 +75,7 @@ def report_bug(request):
 
 
 def report_received(request):
+    """Confirm that a bug report was received."""
     return render(
         request,
         "feedback/report_received.html",
@@ -82,6 +86,7 @@ def report_received(request):
 @require_GET
 @never_cache
 def my_reports(request):
+    """Show the signed-in account's own bug reports."""
     reports = BugReport.objects.filter(
         reporter=request.user,
     ).order_by(
@@ -106,6 +111,7 @@ def my_reports(request):
 @require_GET
 @never_cache
 def my_report_detail(request, report_id):
+    """Show one of the signed-in account's bug reports."""
     report = get_object_or_404(
         BugReport.objects.filter(reporter=request.user),
         pk=report_id,

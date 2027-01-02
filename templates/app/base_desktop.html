@@ -43,6 +43,10 @@
 
 <body class="app-body">
 
+    <a class="skip-link" href="#main-content">
+        Skip to main content
+    </a>
+
     <div
         class="app-desktop-shell
         {% block app_shell_class %}{% endblock %}"
@@ -164,7 +168,7 @@
         </aside>
 
 
-        <main class="app-main-content">
+        <main class="app-main-content" id="main-content" tabindex="-1">
 
             {% if request.user.is_authenticated %}
                 <details class="app-account-identity" data-account-menu>

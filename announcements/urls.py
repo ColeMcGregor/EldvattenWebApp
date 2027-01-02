@@ -1,3 +1,5 @@
+"""Announcement list, detail, and management routes."""
+
 
 from django.urls import path
 

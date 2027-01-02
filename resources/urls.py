@@ -1,3 +1,5 @@
+"""Resource list, detail, download, and management routes."""
+
 
 from django.urls import path
 

@@ -1,3 +1,5 @@
+"""Forum access, posting, drafts, moderation, and search rules."""
+
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import F, Q
@@ -40,6 +42,7 @@ FORUM_READ_ACCOUNT_STATUSES = {
 
 
 def user_can_read_forum(user):
+    """Return whether the user may read The Tavern."""
     return (
         user.is_authenticated
         and user.is_active
@@ -48,6 +51,7 @@ def user_can_read_forum(user):
 
 
 def user_is_forum_member(user):
+    """Return whether the user is an active forum member."""
     return (
         user_can_read_forum(user)
         and user.account_status == AccountStatus.MEMBER
@@ -55,6 +59,7 @@ def user_is_forum_member(user):
 
 
 def user_is_forum_moderator(user):
+    """Return whether the user may moderate the forum."""
     return (
         user.is_authenticated
         and user.is_active
@@ -66,6 +71,7 @@ def user_is_forum_moderator(user):
 
 
 def user_can_view_archived_forum(user):
+    """Return whether the user may see archived forum content."""
     return (
         user.is_authenticated
         and user.is_active
@@ -79,6 +85,7 @@ def user_can_view_archived_forum(user):
 
 
 def user_can_manage_forum_categories(user):
+    """Return whether the user may manage forum categories."""
     return (
         user.is_authenticated
         and user.is_active
@@ -92,6 +99,7 @@ def user_can_manage_forum_categories(user):
 
 
 def user_can_manage_forum_boards(user):
+    """Return whether the user may manage forum boards."""
     return (
         user.is_authenticated
         and user.is_active
@@ -105,6 +113,7 @@ def user_can_manage_forum_boards(user):
 
 
 def resolve_forum_targets(targets):
+    """Return the members matched by a set of forum targets."""
     def resolve_target(target):
         user_ids = set(
             User.objects.filter(
@@ -272,6 +281,7 @@ def resolve_forum_targets(targets):
 
 
 def user_matches_forum_targets(user, targets):
+    """Return whether the user matches any of the forum targets."""
     targets = list(targets)
 
     if not targets:
@@ -288,6 +298,7 @@ def user_can_access_board(
     *,
     include_archived=False,
 ):
+    """Return whether the user may open this board."""
     is_archived = (
         board.archived_at is not None
         or board.category.archived_at is not None
@@ -318,6 +329,7 @@ def user_can_access_thread(
     *,
     include_archived=False,
 ):
+    """Return whether the user may open this thread."""
     if not user_can_access_board(
         user,
         thread.board,
@@ -346,6 +358,7 @@ def get_accessible_boards(
     *,
     include_archived=False,
 ):
+    """Return the boards this user may see."""
     if (
         not user_can_read_forum(user)
         and not user_is_forum_moderator(user)
@@ -395,6 +408,7 @@ def get_accessible_categories(
     *,
     include_archived=False,
 ):
+    """Return the categories that contain boards this user may see."""
     if (
         not user_can_read_forum(user)
         and not user_is_forum_moderator(user)
@@ -423,6 +437,7 @@ def get_accessible_threads(
     board=None,
     include_archived=False,
 ):
+    """Return the threads this user may see on a board."""
     if (
         not user_can_read_forum(user)
         and not user_is_forum_moderator(user)
@@ -486,6 +501,7 @@ def get_accessible_threads(
 
 
 def user_can_create_thread(user, board):
+    """Return whether the user may start a thread on this board."""
     moderator = user_is_forum_moderator(user)
     board_manager = user_can_manage_forum_boards(
         user
@@ -545,6 +561,7 @@ def user_can_create_thread(user, board):
 
 
 def thread_creator_controls(user, thread):
+    """Return whether the thread creator may still edit the thread."""
     if thread.created_by_id != user.id:
         return False
 
@@ -554,6 +571,7 @@ def thread_creator_controls(user, thread):
 
 
 def user_can_change_thread(user, thread):
+    """Return whether the user may edit this thread."""
     if thread.archived_at is not None:
         return False
 
@@ -579,6 +597,7 @@ def user_can_change_thread(user, thread):
 
 
 def user_can_archive_thread(user, thread):
+    """Return whether the user may archive this thread."""
     if thread.archived_at is not None:
         return False
 
@@ -592,6 +611,7 @@ def user_can_archive_thread(user, thread):
 
 
 def user_can_restore_thread(user, thread):
+    """Return whether the user may restore this thread."""
     if thread.archived_at is None:
         return False
 
@@ -627,6 +647,7 @@ def user_can_restore_thread(user, thread):
 
 
 def user_can_add_post(user, thread):
+    """Return whether the user may reply in this thread."""
     if (
         thread.archived_at is not None
         or thread.board.archived_at is not None
@@ -653,6 +674,7 @@ def user_can_add_post(user, thread):
 
 
 def user_can_edit_post(user, post):
+    """Return whether the user may edit this post."""
     if post.archived_at is not None:
         return False
 
@@ -678,6 +700,7 @@ def user_can_edit_post(user, post):
 
 
 def user_can_archive_post(user, post):
+    """Return whether the user may archive this post."""
     if post.archived_at is not None:
         return False
 
@@ -691,6 +714,7 @@ def user_can_archive_post(user, post):
 
 
 def user_can_restore_post(user, post):
+    """Return whether the user may restore this post."""
     if post.archived_at is None:
         return False
 
@@ -721,6 +745,7 @@ def user_can_restore_post(user, post):
 
 
 def user_can_report_post(user, post):
+    """Return whether the user may report this post."""
     return (
         user_is_forum_member(user)
         and post.archived_at is None
@@ -733,6 +758,7 @@ def user_can_report_post(user, post):
 
 
 def recalculate_thread_last_post_at(thread):
+    """Update a thread's last-post time from its remaining posts."""
     newest_post = (
         thread.posts
         .filter(
@@ -899,6 +925,7 @@ def create_forum_thread(
     attachments=None,
     quoted_post_ids=None,
 ):
+    """Create a thread, its first post, attachments, and visibility targets."""
     if not user_can_create_thread(
         user,
         board,
@@ -1073,6 +1100,7 @@ def create_forum_post(
     attachments=None,
     quoted_post_ids=None,
 ):
+    """Create a reply, with quotes and attachments, in an open thread."""
     if not user_can_add_post(
         user,
         thread,
@@ -1215,6 +1243,7 @@ def edit_forum_thread(
     title,
     target_rows,
 ):
+    """Save changes to a thread's title and visibility."""
     if not user_can_change_thread(
         user,
         thread,
@@ -1252,6 +1281,7 @@ def edit_forum_post(
     post,
     body,
 ):
+    """Save changes to a post's text, quotes, and attachments."""
     if not user_can_edit_post(
         user,
         post,
@@ -1287,6 +1317,7 @@ def archive_forum_category(
     user,
     category,
 ):
+    """Archive a category and hide its boards from ordinary members."""
     if not user_can_manage_forum_categories(
         user
     ):
@@ -1312,6 +1343,7 @@ def restore_forum_category(
     user,
     category,
 ):
+    """Restore an archived category."""
     if not user_can_manage_forum_categories(
         user
     ):
@@ -1337,6 +1369,7 @@ def archive_forum_board(
     user,
     board,
 ):
+    """Archive a board."""
     if not user_can_manage_forum_boards(
         user
     ):
@@ -1362,6 +1395,7 @@ def restore_forum_board(
     user,
     board,
 ):
+    """Restore an archived board."""
     if not user_can_manage_forum_boards(
         user
     ):
@@ -1387,6 +1421,7 @@ def archive_forum_thread(
     user,
     thread,
 ):
+    """Archive a thread."""
     if not user_can_archive_thread(
         user,
         thread,
@@ -1413,6 +1448,7 @@ def restore_forum_thread(
     user,
     thread,
 ):
+    """Restore an archived thread."""
     if not user_can_restore_thread(
         user,
         thread,
@@ -1439,6 +1475,7 @@ def archive_forum_post(
     user,
     post,
 ):
+    """Archive a post and refresh the thread's last-post time."""
     if not user_can_archive_post(
         user,
         post,
@@ -1468,6 +1505,7 @@ def restore_forum_post(
     user,
     post,
 ):
+    """Restore an archived post."""
     if not user_can_restore_post(
         user,
         post,
@@ -1498,6 +1536,7 @@ def set_board_locked(
     board,
     locked,
 ):
+    """Lock or unlock a board."""
     if not user_can_manage_forum_boards(
         user
     ):
@@ -1534,6 +1573,7 @@ def set_thread_pinned(
     thread,
     pinned,
 ):
+    """Pin or unpin a thread."""
     if not user_is_forum_moderator(
         user
     ):
@@ -1570,6 +1610,7 @@ def set_thread_locked(
     thread,
     locked,
 ):
+    """Lock or unlock a thread."""
     if not user_is_forum_moderator(
         user
     ):
@@ -1606,6 +1647,7 @@ def move_forum_thread(
     thread,
     destination_board,
 ):
+    """Move a thread to another board."""
     if not user_is_forum_moderator(
         user
     ):
@@ -1646,6 +1688,7 @@ def move_forum_posts(
     posts,
     destination_thread,
 ):
+    """Move selected posts into another thread."""
     if not user_is_forum_moderator(
         user
     ):
@@ -1717,6 +1760,7 @@ def split_forum_thread(
     destination_board,
     title,
 ):
+    """Move selected posts into a new thread."""
     if not user_is_forum_moderator(
         user
     ):
@@ -1816,6 +1860,7 @@ def merge_forum_threads(
     source_thread,
     destination_thread,
 ):
+    """Move one thread's posts into another thread."""
     if not user_is_forum_moderator(
         user
     ):
@@ -1879,6 +1924,7 @@ def merge_forum_threads(
 
 
 def thread_is_unread(user, thread):
+    """Return whether the member has unread posts in this thread."""
     if thread.last_post_at is None:
         return False
 
@@ -1901,6 +1947,7 @@ def thread_is_unread(user, thread):
 
 
 def get_first_unread_post(user, thread):
+    """Return the first unread post in a thread, if any."""
     posts = thread.posts.filter(
         archived_at__isnull=True,
     )
@@ -1931,6 +1978,7 @@ def mark_thread_read(
     *,
     newest_post=None,
 ):
+    """Record that the member has read the thread through a given post."""
     if not user_can_access_thread(
         user,
         thread,
@@ -1978,6 +2026,7 @@ def mark_thread_read(
 
 
 def board_has_unread_threads(user, board):
+    """Return whether the board has unread threads for this member."""
     return any(
         thread_is_unread(
             user,
@@ -1995,6 +2044,7 @@ def category_has_unread_threads(
     user,
     category,
 ):
+    """Return whether the category has unread threads for this member."""
     return any(
         board_has_unread_threads(
             user,
@@ -2010,6 +2060,7 @@ def category_has_unread_threads(
 
 
 def subscribe_to_thread(user, thread):
+    """Follow a thread."""
     if (
         not user_is_forum_member(user)
         or not user_can_access_thread(
@@ -2031,6 +2082,7 @@ def subscribe_to_thread(user, thread):
 
 
 def unsubscribe_from_thread(user, thread):
+    """Stop following a thread."""
     ForumThreadSubscription.objects.filter(
         user=user,
         thread=thread,
@@ -2038,6 +2090,7 @@ def unsubscribe_from_thread(user, thread):
 
 
 def subscribe_to_board(user, board):
+    """Follow a board."""
     if (
         not user_is_forum_member(user)
         or not user_can_access_board(
@@ -2059,6 +2112,7 @@ def subscribe_to_board(user, board):
 
 
 def unsubscribe_from_board(user, board):
+    """Stop following a board."""
     ForumBoardSubscription.objects.filter(
         user=user,
         board=board,
@@ -2073,6 +2127,7 @@ def create_post_report(
     post,
     reason,
 ):
+    """File a moderation report about a post."""
     if not user_can_report_post(
         user,
         post,
@@ -2165,6 +2220,7 @@ def resolve_post_report(
     status,
     resolution_note="",
 ):
+    """Resolve or dismiss a post report."""
     if not user_is_forum_moderator(
         user
     ):
@@ -2234,6 +2290,7 @@ def resolve_post_report(
 
 
 def search_forum(user, query):
+    """Search threads and posts the member may see."""
     query = query.strip()[:150]
 
     if not query:
@@ -2348,6 +2405,7 @@ def save_thread_draft(
     quoted_post_ids=None,
     draft=None,
 ):
+    """Save an unfinished new thread."""
     if (
         not user_is_forum_member(user)
         or not user_can_access_board(
@@ -2400,6 +2458,7 @@ def save_post_draft(
     quoted_post_ids=None,
     draft=None,
 ):
+    """Save an unfinished reply."""
     if (
         not user_is_forum_member(user)
         or not user_can_access_thread(

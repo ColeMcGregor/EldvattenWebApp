@@ -1,3 +1,5 @@
+// Keep event visibility controls aligned with invitation-only events.
+
 document.addEventListener("DOMContentLoaded", () => {
     const editor = document.querySelector("[data-event-editor]");
 

@@ -1,3 +1,4 @@
+// Filter and sort the resource list without reloading the page.
 
 document.addEventListener("DOMContentLoaded", () => {
     const resourceList = document.querySelector("[data-resource-list]");

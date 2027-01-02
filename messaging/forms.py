@@ -1,3 +1,5 @@
+"""Forms for starting conversations and reporting messages."""
+
 
 from django import forms
 from django.core.exceptions import ValidationError
@@ -36,6 +38,7 @@ CONVERSATION_TARGET_FIELDS = (
 class CommunityParticipantChoiceField(
     forms.ModelMultipleChoiceField
 ):
+    """A participant choice field labeled with community names."""
     def label_from_instance(self, obj):
         name = obj.community_name
 
@@ -46,6 +49,7 @@ class CommunityParticipantChoiceField(
 
 
 class ConversationForm(forms.Form):
+    """Start a direct or group conversation."""
     conversation_type = forms.ChoiceField(
         choices=Conversation.ConversationType.choices,
         required=False,
@@ -243,6 +247,7 @@ class ConversationForm(forms.Form):
 
 
 class ConversationTargetForm(forms.ModelForm):
+    """Choose one organization group for a conversation."""
     class Meta:
         model = ConversationTarget
         fields = CONVERSATION_TARGET_FIELDS
@@ -262,6 +267,7 @@ class ConversationTargetForm(forms.ModelForm):
 class BaseConversationTargetFormSet(
     BaseInlineFormSet
 ):
+    """Validate a set of conversation targets."""
     def clean(self):
         super().clean()
 
@@ -317,6 +323,7 @@ ConversationTargetFormSet = (
 
 
 class MessageForm(forms.ModelForm):
+    """Write a message in a conversation."""
     class Meta:
         model = Message
         fields = (
@@ -335,6 +342,7 @@ class MessageForm(forms.ModelForm):
 
 
 class MessageReportForm(forms.ModelForm):
+    """Report a direct message."""
     class Meta:
         model = MessageReport
         fields = (
@@ -369,6 +377,7 @@ class MessageReportForm(forms.ModelForm):
 
 
 class MessageReportReviewForm(forms.Form):
+    """Resolve or dismiss a message report."""
     status = forms.ChoiceField(
         choices=(
             (

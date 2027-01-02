@@ -1,3 +1,5 @@
+"""Member directory listing and profile lookup."""
+
 
 from django.db.models import (
     CharField,
@@ -73,6 +75,7 @@ DIRECTORY_GROUPS = (
 
 
 def can_access_directory(user):
+    """Return whether the account may open the member directory."""
     return (
         user.is_authenticated
         and user.is_active
@@ -81,6 +84,7 @@ def can_access_directory(user):
 
 
 def visible_directory_members(user):
+    """Return members the account is allowed to see in the directory."""
     if not can_access_directory(user):
         return User.objects.none()
 
@@ -129,6 +133,7 @@ def visible_directory_members(user):
 
 
 def allowed_directory_groups(user):
+    """Return the directory group filters this account may use."""
     if not can_access_directory(user):
         return []
 
@@ -153,6 +158,7 @@ def allowed_directory_groups(user):
 
 
 def filter_directory_members(members, *, search="", group=""):
+    """Narrow a directory queryset by search text and group."""
     search_terms = (
         search.strip()[:DIRECTORY_SEARCH_MAX_LENGTH]
         .split()[:DIRECTORY_SEARCH_MAX_TERMS]

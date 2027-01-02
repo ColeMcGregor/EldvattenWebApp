@@ -1,3 +1,5 @@
+"""Seed development actions and assignments."""
+
 
 from datetime import timedelta
 
@@ -118,6 +120,7 @@ REFERENCE_MODELS = {
 
 
 class Command(BaseCommand):
+    """Create development action records."""
     help = (
         "Create repeatable development Actions for assignment, "
         "targeting, completion, permission, and interface testing."

@@ -5,7 +5,7 @@ A self-hosted community management and communication platform for **EldVatten**,
 
 The application brings community discussions, messaging, events, voting, membership, resources, and administrative operations into one Django-based system.
 
-> **Status:** Active development. The instructions below cover local development. Production deployment and full cross-browser acceptance are separate workstreams.
+> **Status:** The local application is in active use for development and testing. Production deployment remains a separate workstream.
 
 ## Features
 
@@ -19,12 +19,16 @@ The application brings community discussions, messaging, events, voting, members
 | **Messaging** | Direct and group conversations, blocking, muting, membership controls, direct message reports, and notifications |
 | **Voting** | Eligibility targeting, anonymous and identified ballots, quorum, required responses, voting lifecycles, and results |
 | **Resources** | Private file uploads with a 100 MB limit and allowed document and image types, external links, visibility targeting, authorized downloads, and management |
-| **Notifications** | In-app and Web Push notifications, preferences, and read/unread state |
+| **Notifications** | In-app notification feed on My EldVatten, Web Push alerts, and read/unread state |
+| **Settings** | Account details, password changes, this-device push controls, and account push preferences |
 | **Directory** | Member browsing, filtering, and profiles |
 | **Administration and audit** | Member and organizational management, permission-controlled operations, message report review, and audit records |
 | **Public website** | Information about EldVatten, public calendar, and upcoming events |
+| **Phone shell** | Member pages on phones and tablets, with bottom navigation and a More sheet |
 
-Organization records are used throughout the application for authorization, targeting, and eligibility. **Messages are application-managed and are not end-to-end encrypted.** Features may be at different implementation or acceptance stages depending on the branch.
+Organization records are used throughout the application for authorization, targeting, and eligibility. **Messages are application-managed and are not end-to-end encrypted.**
+
+Members use a desktop shell or a phone shell. The phone shell is chosen from the request user agent, including iPad. Administration, organization management, Django admin, and manage/create/moderation forms stay on the desktop shell.
 
 ### Account status access
 
@@ -46,11 +50,15 @@ Organization records are used throughout the application for authorization, targ
 | Database | PostgreSQL 17 |
 | Frontend | Django templates, HTML, CSS, vanilla JavaScript |
 | Local development | Docker and Docker Compose |
-| Browser testing | Playwright (Chromium, Firefox, WebKit) |
+| Browser testing | Playwright (Chromium, Firefox, WebKit, and a phone project) |
 | Source control | Git and GitHub |
 | Production target | Linux, Gunicorn, nginx, Cloudflare |
 
 Django handles authentication, authorization, routing, server-rendered pages, and application logic. PostgreSQL stores application and organizational data. The application is organized into separate Django domains within a modular monolith.
+
+Member pages share one adaptive shell. Desktop styles live in `static/css/desktop/` and are scoped to `.app-body`. Phone styles are written by hand in those same feature files and scoped to `.app-mobile-body`. `static/css/site.css` holds shared tokens and public pages. `app_desktop.css` and `app_mobile.css` import the feature files for each shell.
+
+Push preferences are account-level and are edited only on My EldVatten Settings. Device push is separate: each browser is enabled or disabled on that Settings page. Category switches stay unavailable until this device is enabled and Push Notifications is on. The Notifications tab keeps the in-app record. `/notifications/` and `/notifications/settings/` redirect to those My EldVatten sections.
 
 ### Repository structure
 
@@ -360,6 +368,8 @@ docker compose exec web python manage.py createsuperuser
 | Member login | <http://localhost:8000/accounts/login/> |
 | Django admin | <http://localhost:8000/admin/> |
 
+A desktop browser receives the desktop shell. A phone or tablet user agent receives the phone shell. An Android emulator can reach the host app with `adb reverse tcp:8000 tcp:8000` and then open `http://127.0.0.1:8000`.
+
 *AT THIS POINT, THE APPLICATION SHOULD BE ACCESSIBLE LOCALLY IF DOCKER, THE .ENV IS CONFIGURED, AND ALL MIGRATIONS HAVE SUCCESSFULLY BEEN COMPLETED. IF IT IS NOT, SOMETHING IS WRONG, REACH OUT TO GITHUB OWNER*
 
 ## Development data
@@ -472,6 +482,7 @@ npx playwright test --project=setup
 npx playwright test --project=chromium
 npx playwright test --project=firefox
 npx playwright test --project=webkit
+npx playwright test --project=mobile
 ```
 
 For a visible browser, add `--headed`, for example:
@@ -491,10 +502,13 @@ npx playwright test e2e/tavern-suite.spec.ts --project=chromium
 | `e2e/account-suite.spec.ts` | Account menu, signing out, and membership status notices |
 | `e2e/audit-verification-suite.spec.ts` | Audit records produced across the app and Django admin |
 | `e2e/feedback-suite.spec.ts` | Bug reports, triage, and member follow-up |
-| `e2e/notifications-suite.spec.ts` | Notification feed, preferences, and push devices |
+| `e2e/notifications-suite.spec.ts` | Notification feed, Settings push controls, and push devices |
 | `e2e/resources-suite.spec.ts` | Resource upload limits, allowed types, and rejected files |
 | `e2e/tavern-suite.spec.ts` | Forum reading, posting, drafts, moderation, and access |
+| `e2e/mobile-suite.spec.ts` | Phone shell navigation and member pages |
 | `e2e/helpers.ts` | Shared helpers for fixtures, cleanup, and form submission |
+
+Desktop projects skip `e2e/mobile-suite.spec.ts`. The `mobile` project runs that suite with an iPhone user agent and viewport.
 
 **Browser tests change the development database.** The app must be running in Docker Compose with `DJANGO_DEBUG=True`; setup stops otherwise. Each test creates its own records, named with an `E2E-` prefix, and removes them afterwards. Audit history is kept, and the feedback suite clears bug report submission limits before each submission test.
 
@@ -555,7 +569,7 @@ Install these through the Extensions panel or `code --install-extension <extensi
 | Password reset email missing | `docker compose logs web`, account status and `is_active`, hourly request limit, and SMTP settings |
 | Local files differ from GitHub | Use `git status` to identify uncommitted or unpushed changes |
 
-For real Web Push troubleshooting, check notification permission, service-worker registration, valid VAPID keys, browser push-service support, and outbound network connectivity. Simulated push tests do not verify delivery by external push services.
+For real Web Push troubleshooting, check notification permission, service-worker registration, valid VAPID keys, browser push-service support, and outbound network connectivity. Simulated push tests do not verify delivery by external push services. Push controls live on My EldVatten Settings. Category switches stay unavailable until this device is enabled.
 
 ## Contributing and security
 

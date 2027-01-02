@@ -1,3 +1,5 @@
+"""Template tags for unread notification counts."""
+
 from django import template
 
 from notifications.services import (
@@ -10,6 +12,7 @@ register = template.Library()
 
 @register.simple_tag(takes_context=True)
 def unread_notification_count(context):
+    """Return the signed-in account's unread notification count."""
     request = context.get("request")
 
     if request is None:

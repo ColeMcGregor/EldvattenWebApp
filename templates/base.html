@@ -24,6 +24,10 @@
 
 <body>
 
+    <a class="skip-link" href="#main-content">
+        Skip to main content
+    </a>
+
     <!-- Header section, contains name, logo, and nav section -->
     <header class="site-header">
         <div class="site-width site-header-inner">
@@ -92,7 +96,7 @@
     </header>
 
     <!-- This is where every other page will shove stuff in between the header adn footer -->
-    <main>
+    <main id="main-content" tabindex="-1">
         {% block content %}
         {% endblock %}
     </main>

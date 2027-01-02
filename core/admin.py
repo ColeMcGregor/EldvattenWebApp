@@ -1,3 +1,3 @@
-from django.contrib import admin
+"""Django admin registration for core models."""
 
-# Register your models here.
+from django.contrib import admin

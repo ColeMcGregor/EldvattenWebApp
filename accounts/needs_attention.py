@@ -1,3 +1,5 @@
+"""Items that need a member's attention on The Tavern."""
+
 from django.db.models import Exists, F, OuterRef, Q
 from django.urls import reverse
 from django.utils import timezone
@@ -12,6 +14,7 @@ from voting.models import Vote, VoteEligibleUser
 
 
 def get_action_attention_items(user):
+    """Return open actions that still need this member."""
     assignments = (
         ActionAssignment.objects
         .filter(
@@ -61,6 +64,7 @@ def get_action_attention_items(user):
 
 
 def get_vote_attention_items(user):
+    """Return open votes this member still needs to answer."""
     now = timezone.now()
 
     eligibilities = (
@@ -117,6 +121,7 @@ def get_vote_attention_items(user):
 
 
 def get_event_attention_items(user):
+    """Return upcoming invited events that still need an RSVP."""
     now = timezone.now()
 
     participation_with_rsvp = (
@@ -179,6 +184,7 @@ def get_event_attention_items(user):
 
 
 def get_needs_attention_items(user):
+    """Return the combined Tavern attention list for a member."""
     items = []
 
     if not user.has_member_access:

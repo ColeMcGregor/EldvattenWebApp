@@ -1,3 +1,4 @@
+/* Desktop member shell. Feature files scope their rules to .app-body. */
 
 @import url("desktop/layout.css");
 @import url("desktop/navigation.css");

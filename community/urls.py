@@ -1,3 +1,5 @@
+"""Forum routes."""
+
 
 from django.urls import path
 

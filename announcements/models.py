@@ -1,3 +1,5 @@
+"""Announcement records and member acknowledgments."""
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -18,6 +20,7 @@ from organization.models import (
 
 
 class Announcement(models.Model):
+    """An official notice published to all members or to selected targets."""
     class Audience(models.TextChoices):
         ALL_MEMBERS = "ALL_MEMBERS", "All approved members"
         TARGETED = "TARGETED", "Selected members or groups"
@@ -59,6 +62,7 @@ class Announcement(models.Model):
 class AnnouncementTarget(models.Model):
     # Targets use AND within a row; separate rows are OR alternatives.
     # An empty target set is valid only for an ALL_MEMBERS announcement.
+    """One person or organization group included in a targeted announcement."""
     SELECTOR_FIELDS = (
         "user",
         "citizenship_class",
@@ -215,6 +219,7 @@ class AnnouncementTarget(models.Model):
 
 
 class AnnouncementRecipient(models.Model):
+    """One recipient of an announcement and their acknowledgement state."""
     announcement = models.ForeignKey(
         Announcement,
         on_delete=models.CASCADE,

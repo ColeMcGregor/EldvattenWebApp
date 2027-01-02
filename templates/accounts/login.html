@@ -26,13 +26,25 @@
                 {% csrf_token %}
 
                 {% if form.non_field_errors %}
-                    <div class="form-errors">
+                    <div
+                        class="form-errors"
+                        id="login-errors"
+                        role="alert"
+                    >
                         {{ form.non_field_errors }}
                     </div>
                 {% endif %}
 
                 <div class="form-field">
-                    {{ form.username.errors }}
+                    {% if form.username.errors %}
+                        <div
+                            class="field-errors"
+                            id="username-errors"
+                            role="alert"
+                        >
+                            {{ form.username.errors }}
+                        </div>
+                    {% endif %}
 
                     <label for="{{ form.username.id_for_label }}">
                         Username
@@ -42,7 +54,15 @@
                 </div>
 
                 <div class="form-field">
-                    {{ form.password.errors }}
+                    {% if form.password.errors %}
+                        <div
+                            class="field-errors"
+                            id="password-errors"
+                            role="alert"
+                        >
+                            {{ form.password.errors }}
+                        </div>
+                    {% endif %}
 
                     <label for="{{ form.password.id_for_label }}">
                         Password

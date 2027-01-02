@@ -1,3 +1,5 @@
+"""Forms for forum categories, boards, threads, posts, and drafts."""
+
 from django import forms
 from django.forms import (
     BaseInlineFormSet,
@@ -33,6 +35,7 @@ FORUM_TARGET_FIELDS = (
 
 
 def forum_target_widgets():
+    """Return the widgets used by forum visibility target forms."""
     return {
         field_name: forms.Select(
             attrs={
@@ -44,6 +47,7 @@ def forum_target_widgets():
 
 
 def formset_has_target(formset):
+    """Return whether a target formset contains at least one filled row."""
     for form in formset.forms:
         if not hasattr(
             form,
@@ -70,6 +74,7 @@ def formset_has_target(formset):
 
 
 class ForumCategoryForm(forms.ModelForm):
+    """Create or edit a forum category."""
     class Meta:
         model = ForumCategory
 
@@ -96,6 +101,7 @@ class ForumCategoryForm(forms.ModelForm):
 
 
 class ForumBoardForm(forms.ModelForm):
+    """Create or edit a forum board and its posting rules."""
     class Meta:
         model = ForumBoard
 
@@ -128,6 +134,7 @@ class ForumBoardForm(forms.ModelForm):
 class ForumTargetFormBase(
     forms.ModelForm
 ):
+    """Shared fields for a forum visibility or posting target."""
     class Meta:
         fields = FORUM_TARGET_FIELDS
         widgets = forum_target_widgets()
@@ -136,6 +143,7 @@ class ForumTargetFormBase(
 class ForumBoardTargetForm(
     ForumTargetFormBase
 ):
+    """Choose who may see a board."""
     class Meta(
         ForumTargetFormBase.Meta
     ):
@@ -145,6 +153,7 @@ class ForumBoardTargetForm(
 class ForumBoardThreadCreationTargetForm(
     ForumTargetFormBase
 ):
+    """Choose who may start threads on a targeted board."""
     class Meta(
         ForumTargetFormBase.Meta
     ):
@@ -156,6 +165,7 @@ class ForumBoardThreadCreationTargetForm(
 class ForumThreadTargetForm(
     ForumTargetFormBase
 ):
+    """Choose who may see a thread."""
     class Meta(
         ForumTargetFormBase.Meta
     ):
@@ -165,6 +175,7 @@ class ForumThreadTargetForm(
 class BaseForumTargetFormSet(
     BaseInlineFormSet
 ):
+    """Validate a set of forum visibility targets."""
     def clean(self):
         super().clean()
 
@@ -175,6 +186,7 @@ class BaseForumTargetFormSet(
 class BaseForumBoardThreadCreationTargetFormSet(
     BaseForumTargetFormSet
 ):
+    """Validate a set of thread-creation targets."""
     def clean(self):
         super().clean()
 
@@ -228,6 +240,7 @@ ForumBoardThreadCreationTargetFormSet = (
 class ForumThreadCreateForm(
     forms.Form
 ):
+    """Start a new thread and its first post."""
     title = forms.CharField(
         max_length=255,
         widget=forms.TextInput(
@@ -250,6 +263,7 @@ class ForumThreadCreateForm(
 class ForumThreadEditForm(
     forms.ModelForm
 ):
+    """Edit a thread's title and visibility."""
     class Meta:
         model = ForumThread
 
@@ -282,6 +296,7 @@ ForumThreadTargetFormSet = (
 class ForumPostForm(
     forms.ModelForm
 ):
+    """Write or edit a forum post."""
     class Meta:
         model = ForumPost
 
@@ -302,6 +317,7 @@ class ForumPostForm(
 class ForumPostAttachmentForm(
     forms.ModelForm
 ):
+    """Attach a file to a forum post."""
     class Meta:
         model = ForumPostAttachment
 
@@ -337,6 +353,7 @@ ForumPostAttachmentFormSet = (
 class ForumPostReportForm(
     forms.ModelForm
 ):
+    """Report a forum post for moderation."""
     class Meta:
         model = ForumPostReport
 
@@ -356,6 +373,7 @@ class ForumPostReportForm(
 class ForumDraftContentForm(
     forms.Form
 ):
+    """Save unfinished thread or post text."""
     title = forms.CharField(
         max_length=255,
         required=False,
@@ -374,6 +392,7 @@ class ForumDraftContentForm(
 class ForumThreadMoveForm(
     forms.Form
 ):
+    """Move a thread to another board."""
     destination_board = (
         forms.ModelChoiceField(
             queryset=ForumBoard.objects.none(),
@@ -400,6 +419,7 @@ class ForumThreadMoveForm(
 class ForumThreadMergeForm(
     forms.Form
 ):
+    """Merge one thread into another."""
     destination_thread = (
         forms.ModelChoiceField(
             queryset=ForumThread.objects.none(),
@@ -426,6 +446,7 @@ class ForumThreadMergeForm(
 class ForumThreadSplitForm(
     forms.Form
 ):
+    """Split selected posts into a new thread."""
     title = forms.CharField(
         max_length=255,
     )
@@ -466,6 +487,7 @@ class ForumThreadSplitForm(
 class ForumPostMoveForm(
     forms.Form
 ):
+    """Move selected posts to another thread."""
     destination_thread = (
         forms.ModelChoiceField(
             queryset=ForumThread.objects.none(),

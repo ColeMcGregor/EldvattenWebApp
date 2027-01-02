@@ -1,3 +1,5 @@
+"""Account registration, sign-in, status, and profile views."""
+
 
 from pathlib import Path
 
@@ -65,6 +67,7 @@ from .services import (
 
 
 def register(request):
+    """Create a pending account and start the first-login push prompt."""
     if request.user.is_authenticated:
         return redirect("home")
 
@@ -93,6 +96,7 @@ def register(request):
 
 @login_required
 def notification_setup(request):
+    """Show the first-login push prompt until it is skipped or finished."""
     if request.user.push_prompt_seen:
         return redirect(get_account_home_url(request.user))
 
@@ -137,6 +141,7 @@ ACCOUNT_STATUS_MESSAGES = {
 
 
 def get_settings_url(user, *, password_open=False):
+    """Return the Settings URL, optionally opening the password form."""
     if user.has_member_access:
         url = f"{reverse('my_eldvatten')}?section=settings"
         return f"{url}&password=open" if password_open else url
@@ -149,6 +154,7 @@ def get_settings_url(user, *, password_open=False):
 @require_GET
 @never_cache
 def account_status(request):
+    """Show the signed-in account's membership status page."""
     user = request.user
 
     if user.has_member_access:
@@ -181,6 +187,7 @@ def account_status(request):
 
 @login_required
 def my_eldvatten(request):
+    """Show the My EldVatten page for the requested section."""
     active_section = get_active_section(
         request,
     )
@@ -205,6 +212,7 @@ def my_eldvatten(request):
 @login_required
 @require_POST
 def my_eldvatten_account_update(request):
+    """Save profile settings from My EldVatten."""
     old_image_name = (
         request.user.profile_image.name
         if request.user.profile_image
@@ -265,6 +273,7 @@ def my_eldvatten_account_update(request):
 @require_GET
 @never_cache
 def profile_image(request, member_id):
+    """Serve a member's profile image to an authorized viewer."""
     member = get_object_or_404(
         User,
         pk=member_id,
@@ -326,6 +335,7 @@ def profile_image(request, member_id):
 @login_required
 @require_POST
 def my_eldvatten_password_change(request):
+    """Change the signed-in account's password."""
     form = UserPasswordChangeForm(
         user=request.user,
         data=request.POST,
@@ -359,6 +369,7 @@ def my_eldvatten_password_change(request):
 
 
 def user_login(request):
+    """Sign in an account and send it to the home page its status allows."""
     if request.user.is_authenticated:
         return redirect(get_account_home_url(request.user))
 
@@ -393,12 +404,14 @@ def user_login(request):
 
 @require_POST
 def user_logout(request):
+    """Sign the current account out."""
     logout(request)
 
     return redirect("home")
 
 
 class UserPasswordResetView(auth_views.PasswordResetView):
+    """Accept a password-reset request and apply the hourly request limits."""
     form_class = UserPasswordResetForm
     template_name = "accounts/password_reset_form.html"
     email_template_name = "accounts/password_reset_email.txt"
@@ -438,6 +451,7 @@ class UserPasswordResetView(auth_views.PasswordResetView):
 
 
 class UserPasswordResetConfirmView(auth_views.PasswordResetConfirmView):
+    """Set a new password when the reset token is still valid."""
     form_class = UserSetPasswordForm
     template_name = "accounts/password_reset_confirm.html"
 
@@ -473,6 +487,7 @@ class UserPasswordResetConfirmView(auth_views.PasswordResetConfirmView):
 @require_GET
 @never_cache
 def directory_index(request):
+    """Show the member directory and a selected member profile."""
     if not can_access_directory(request.user):
         return HttpResponseForbidden(
             "Only active members can access the Directory."

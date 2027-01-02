@@ -1,9 +1,13 @@
+"""Form for account push preferences."""
+
 from django import forms
 
 from .models import NotificationPreference
 
 
 class NotificationPreferenceForm(forms.ModelForm):
+    """Edit which EldVatten updates may send push alerts."""
+
     class Meta:
         model = NotificationPreference
 
@@ -40,42 +44,50 @@ class NotificationPreferenceForm(forms.ModelForm):
         widgets = {
             "push_enabled": forms.CheckboxInput(
                 attrs={
-                    "aria-label": "Push Notifications",
+                    "aria-labelledby": "push-enabled-label",
+                    "aria-describedby": "push-enabled-help",
                 },
             ),
             "message_push": forms.CheckboxInput(
                 attrs={
-                    "aria-label": "Messages",
+                    "aria-labelledby": "message-push-label",
+                    "aria-describedby": "notification-preference-reason",
                 },
             ),
             "action_push": forms.CheckboxInput(
                 attrs={
-                    "aria-label": "Actions",
+                    "aria-labelledby": "action-push-label",
+                    "aria-describedby": "notification-preference-reason",
                 },
             ),
             "vote_push": forms.CheckboxInput(
                 attrs={
-                    "aria-label": "Votes",
+                    "aria-labelledby": "vote-push-label",
+                    "aria-describedby": "notification-preference-reason",
                 },
             ),
             "event_push": forms.CheckboxInput(
                 attrs={
-                    "aria-label": "Events",
+                    "aria-labelledby": "event-push-label",
+                    "aria-describedby": "notification-preference-reason",
                 },
             ),
             "community_push": forms.CheckboxInput(
                 attrs={
-                    "aria-label": "Community",
+                    "aria-labelledby": "community-push-label",
+                    "aria-describedby": "notification-preference-reason",
                 },
             ),
             "account_push": forms.CheckboxInput(
                 attrs={
-                    "aria-label": "Account",
+                    "aria-labelledby": "account-push-label",
+                    "aria-describedby": "notification-preference-reason",
                 },
             ),
             "system_push": forms.CheckboxInput(
                 attrs={
-                    "aria-label": "System",
+                    "aria-labelledby": "system-push-label",
+                    "aria-describedby": "notification-preference-reason",
                 },
             ),
         }

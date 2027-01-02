@@ -1,3 +1,5 @@
+/* Phone member shell. Feature files scope phone rules to .app-mobile-body. */
+
 @import url("desktop/mobile_shell.css");
 @import url("desktop/tavern.css");
 @import url("desktop/forum.css");

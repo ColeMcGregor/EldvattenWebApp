@@ -1,3 +1,5 @@
+"""Forms for creating and editing actions."""
+
 
 from django import forms
 from django.db.models import CharField, F, Value
@@ -7,6 +9,7 @@ from .models import Action, ActionTarget
 
 
 def community_user_label(user):
+    """Return the community name used in member choice lists."""
     name = user.community_name
 
     if name == user.username:
@@ -16,6 +19,7 @@ def community_user_label(user):
 
 
 def order_users_by_community_name(queryset):
+    """Sort member choices by community name."""
     return queryset.annotate(
         community_sort_name=Coalesce(
             NullIf(
@@ -48,6 +52,7 @@ def order_users_by_community_name(queryset):
 
 
 class ActionForm(forms.ModelForm):
+    """Create or edit an action's title, instructions, deadline, and links."""
     class Meta:
         model = Action
         fields = [
@@ -86,6 +91,7 @@ class ActionForm(forms.ModelForm):
 
 
 class ActionTargetForm(forms.ModelForm):
+    """Choose one assignment target for an action."""
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 

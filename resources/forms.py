@@ -1,3 +1,5 @@
+"""Forms for creating and editing resources."""
+
 
 from django import forms
 from django.core.exceptions import ValidationError
@@ -16,6 +18,7 @@ from .models import (
 
 
 def community_user_label(user):
+    """Return the community name used in member choice lists."""
     name = user.community_name
 
     if name == user.username:
@@ -25,6 +28,7 @@ def community_user_label(user):
 
 
 def order_users_by_community_name(queryset):
+    """Sort member choices by community name."""
     return queryset.annotate(
         community_sort_name=Coalesce(
             NullIf(
@@ -57,6 +61,7 @@ def order_users_by_community_name(queryset):
 
 
 class ResourceForm(forms.ModelForm):
+    """Create or edit a resource file or link."""
     class Meta:
         model = Resource
 
@@ -112,6 +117,7 @@ class ResourceForm(forms.ModelForm):
 
 
 class ResourceTargetForm(forms.ModelForm):
+    """Choose one include or exclude target for a resource."""
     class Meta:
         model = ResourceTarget
 
@@ -147,6 +153,7 @@ class ResourceTargetForm(forms.ModelForm):
 
 
 class BaseResourceTargetFormSet(BaseInlineFormSet):
+    """Validate a set of resource visibility targets."""
     def clean(self):
         super().clean()
 

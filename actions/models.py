@@ -1,3 +1,5 @@
+"""Action records and member assignments."""
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -19,6 +21,7 @@ from organization.models import (
 
 
 class Action(models.Model):
+    """A member task, optionally with a deadline and linked threads."""
     title = models.CharField(max_length=200)
 
     instructions = models.TextField(
@@ -69,6 +72,7 @@ class Action(models.Model):
 
 
 class ActionTarget(models.Model):
+    """One person or organization group that should receive an action."""
     action = models.ForeignKey(
         Action,
         on_delete=models.CASCADE,
@@ -212,6 +216,7 @@ class ActionTarget(models.Model):
 
 
 class ActionAssignment(models.Model):
+    """One member's progress on an assigned action."""
     class Status(models.TextChoices):
         NOT_STARTED = "NOT_STARTED", "Not Started"
         OPENED = "OPENED", "Opened"

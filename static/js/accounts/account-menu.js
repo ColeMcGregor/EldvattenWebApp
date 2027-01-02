@@ -1,3 +1,4 @@
+// Desktop account menu and the phone More sheet.
 
 (() => {
     const moreToggle = document.querySelector("[data-mobile-more-toggle]");
@@ -6,11 +7,61 @@
     if (moreToggle && moreMenu) {
         const closeButtons = moreMenu.querySelectorAll("[data-mobile-more-close]");
 
+        function moreSheet() {
+            return moreMenu.querySelector(".mobile-more-sheet");
+        }
+
+        function focusableElements(container) {
+            return [...container.querySelectorAll(
+                "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])"
+            )].filter((element) => element.getClientRects().length > 0);
+        }
+
+        function trapMoreFocus(event) {
+            if (event.key !== "Tab") {
+                return;
+            }
+
+            const sheet = moreSheet();
+            if (!sheet) {
+                return;
+            }
+
+            const items = focusableElements(sheet);
+            if (!items.length) {
+                return;
+            }
+
+            const first = items[0];
+            const last = items[items.length - 1];
+
+            if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault();
+                last.focus();
+                return;
+            }
+
+            if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first.focus();
+            }
+        }
+
         function setMoreMenu(open) {
             moreMenu.classList.toggle("open", open);
             moreMenu.hidden = !open;
             moreToggle.setAttribute("aria-expanded", open ? "true" : "false");
             document.body.style.overflow = open ? "hidden" : "";
+
+            if (open) {
+                const closeButton = moreMenu.querySelector(".mobile-more-close");
+                if (closeButton) {
+                    closeButton.focus();
+                }
+                return;
+            }
+
+            moreToggle.focus();
         }
 
         moreToggle.addEventListener("click", () => {
@@ -24,10 +75,16 @@
         });
 
         document.addEventListener("keydown", (event) => {
-            if (event.key === "Escape" && moreMenu.classList.contains("open")) {
-                setMoreMenu(false);
-                moreToggle.focus();
+            if (!moreMenu.classList.contains("open")) {
+                return;
             }
+
+            if (event.key === "Escape") {
+                setMoreMenu(false);
+                return;
+            }
+
+            trapMoreFocus(event);
         });
     }
 

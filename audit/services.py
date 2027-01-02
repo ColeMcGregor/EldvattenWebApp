@@ -1,3 +1,5 @@
+"""Audit event recording and request IP lookup."""
+
 from ipaddress import ip_address, ip_network
 
 from django.conf import settings
@@ -33,6 +35,7 @@ def _is_trusted_proxy(address):
 
 
 def get_request_ip(request):
+    """Return the client IP, trusting forwarded addresses only from proxies."""
     if request is None:
         return None
 
@@ -56,6 +59,7 @@ def get_request_ip(request):
 
     forwarded_addresses = forwarded_for.split(",")
 
+    # Walk from the nearest hop so a client cannot spoof an earlier address.
     for value in reversed(forwarded_addresses):
         candidate = _parse_ip(value)
 
@@ -83,6 +87,7 @@ def record_audit_event(
     effective_at=None,
     notes="",
 ):
+    """Write one audit record for an action and its changed values."""
     actor_label = ""
 
     if actor is not None:

@@ -1,3 +1,5 @@
+"""Vote records, eligibility, and ballots."""
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -17,6 +19,7 @@ from organization.models import (
 
 
 class Vote(models.Model):
+    """A ballot with eligibility, quorum, and close rules."""
     class Status(models.TextChoices):
         DRAFT = "DRAFT", "Draft"
         OPEN = "OPEN", "Open"
@@ -170,6 +173,7 @@ class Vote(models.Model):
 
 
 class VoteOption(models.Model):
+    """One choice on a ballot."""
     vote = models.ForeignKey(
         Vote,
         on_delete=models.CASCADE,
@@ -205,6 +209,7 @@ class VoteOption(models.Model):
 
 
 class VoteEligibilityTarget(models.Model):
+    """One person or organization group eligible for a vote."""
     vote = models.ForeignKey(
         Vote,
         on_delete=models.CASCADE,
@@ -345,6 +350,7 @@ class VoteEligibilityTarget(models.Model):
 
 
 class VoteEligibleUser(models.Model):
+    """One member frozen as eligible when a vote opened."""
     vote = models.ForeignKey(
         Vote,
         on_delete=models.CASCADE,
@@ -379,6 +385,7 @@ class VoteEligibleUser(models.Model):
 
 
 class VoteResponse(models.Model):
+    """One eligible member's submitted ballot."""
     eligibility = models.OneToOneField(
         VoteEligibleUser,
         on_delete=models.CASCADE,
@@ -451,6 +458,7 @@ class VoteResponse(models.Model):
 
 
 class VoteComment(models.Model):
+    """A comment on a vote."""
     vote = models.ForeignKey(
         Vote,
         on_delete=models.CASCADE,

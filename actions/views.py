@@ -1,3 +1,5 @@
+"""Action list, detail, and management views."""
+
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
@@ -29,6 +31,7 @@ ActionTargetFormSet = inlineformset_factory(
 
 
 def is_member(user):
+    """Return whether the user is an active member."""
     return (
         user.is_authenticated
         and user.is_active
@@ -37,6 +40,7 @@ def is_member(user):
 
 
 def action_values(action):
+    """Return the action fields stored in an audit record."""
     return {
         "title": action.title,
         "instructions": action.instructions,
@@ -51,6 +55,7 @@ def action_values(action):
 
 
 def target_values(target):
+    """Return the target fields stored in an audit record."""
     return {
         "action_id": target.action_id,
         "user_id": target.user_id,
@@ -68,6 +73,7 @@ def target_values(target):
 
 
 def assignment_values(assignment):
+    """Return the assignment fields stored in an audit record."""
     return {
         "action_id": assignment.action_id,
         "user_id": assignment.user_id,
@@ -93,12 +99,14 @@ def assignment_values(assignment):
 
 
 def action_form_for_user(user, *args, **kwargs):
+    """Return an action form limited to what this user may edit."""
     form = ActionForm(*args, **kwargs)
     form.fields["linked_threads"].queryset = get_accessible_threads(user)
     return form
 
 
 def record_target_changes(*, action, request, old_values):
+    """Audit added and removed action targets."""
     current_targets = {
         target.pk: target
         for target in action.targets.all()
@@ -156,6 +164,7 @@ def record_target_changes(*, action, request, old_values):
 
 @login_required
 def action_list(request):
+    """Show the member's assigned actions."""
     if not is_member(request.user):
         raise PermissionDenied
 
@@ -193,6 +202,7 @@ def action_list(request):
 @login_required
 @transaction.atomic
 def action_detail(request, action_id):
+    """Show one assigned action and the member's progress."""
     if not is_member(request.user):
         raise PermissionDenied
 
@@ -249,6 +259,7 @@ def action_detail(request, action_id):
 )
 @transaction.atomic
 def action_create(request):
+    """Create an action and assign it to the resolved targets."""
     action = Action(created_by=request.user)
     post_data = request.POST if request.method == "POST" else None
     form = action_form_for_user(
@@ -327,6 +338,7 @@ def action_create(request):
 )
 @transaction.atomic
 def action_edit(request, action_id):
+    """Edit an action and resync its assignments."""
     action = get_object_or_404(Action, id=action_id)
     old_action_value = action_values(action)
     old_target_values = {
@@ -436,6 +448,7 @@ def action_edit(request, action_id):
 @login_required
 @permission_required("actions.view_action", raise_exception=True)
 def action_manage_detail(request, action_id):
+    """Show one action for management, including assignments."""
     action = get_object_or_404(
         Action.objects
         .select_related("created_by")
@@ -502,6 +515,7 @@ def action_manage_detail(request, action_id):
 @login_required
 @permission_required("actions.view_action", raise_exception=True)
 def action_manage_list(request):
+    """Show the actions this user may manage."""
     actions = (
         Action.objects
         .select_related("created_by")
@@ -527,6 +541,7 @@ def action_manage_list(request):
 @require_POST
 @transaction.atomic
 def action_complete(request, action_id):
+    """Mark the member's assignment complete."""
     if not is_member(request.user):
         raise PermissionDenied
 
@@ -568,6 +583,7 @@ def action_complete(request, action_id):
 @require_POST
 @transaction.atomic
 def action_resolve_assignments(request, action_id):
+    """Preview the members an action's targets would assign."""
     action = get_object_or_404(Action, id=action_id)
     activated_assignments, deactivated_assignments = sync_action_assignments(
         action,
@@ -592,6 +608,7 @@ def action_resolve_assignments(request, action_id):
 )
 @transaction.atomic
 def action_delete(request, action_id):
+    """Delete an action and its assignments."""
     action = get_object_or_404(Action, id=action_id)
 
     if request.method == "POST":

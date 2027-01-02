@@ -1,3 +1,5 @@
+"""Seed development voting scenarios."""
+
 
 from datetime import timedelta
 
@@ -265,6 +267,7 @@ REFERENCE_MODELS = {
 
 
 class Command(BaseCommand):
+    """Create development vote records."""
     help = (
         "Create repeatable development votes for member ballots, "
         "eligibility, anonymity, results, and management testing."

@@ -1,3 +1,5 @@
+"""Seed development resources, files, and visibility rules."""
+
 
 from pathlib import Path
 
@@ -16,6 +18,7 @@ SEED_DIRECTORY = "resources/dev_samples"
 
 
 class Command(BaseCommand):
+    """Create development resource records."""
     help = "Seed development Resources with files, links, and visibility rules."
 
     def handle(self, *args, **options):

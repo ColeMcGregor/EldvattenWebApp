@@ -1,3 +1,5 @@
+"""Bug report routes."""
+
 
 from django.urls import path
 

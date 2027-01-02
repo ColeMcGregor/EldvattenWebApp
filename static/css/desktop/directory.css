@@ -1,3 +1,4 @@
+/* Directory pages. Desktop rules use .app-body; phone rules use .app-mobile-body. */
 
 .app-body .directory-page {
     min-width: 0;
@@ -61,7 +62,7 @@
 .app-body .directory-filter-row select {
     min-height: 2.5rem;
     padding: 0.5rem;
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--control-border);
     border-radius: var(--radius-small);
     background: var(--surface);
     color: var(--text-main);
@@ -305,7 +306,7 @@
     min-width: 0;
     min-height: 44px;
     padding: 0.5rem 0.65rem;
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--control-border);
     border-radius: var(--radius-small);
     background: var(--surface);
     color: var(--text-main);

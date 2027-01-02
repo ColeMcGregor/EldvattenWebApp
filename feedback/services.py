@@ -1,3 +1,5 @@
+"""Bug report submission and status notices."""
+
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
@@ -19,6 +21,7 @@ def create_bug_report(
     report,
     request,
 ):
+    """Save a bug report and notify staff who review them."""
     if report.pk is not None:
         raise ValueError(
             "Only new bug reports can be submitted."
@@ -89,6 +92,7 @@ def update_bug_report(
     admin_notes,
     request,
 ):
+    """Update a bug report and notify the reporter when the status changes."""
     user = request.user
 
     if not (

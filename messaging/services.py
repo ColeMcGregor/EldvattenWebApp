@@ -1,3 +1,5 @@
+"""Conversation access, delivery, blocking, and report rules."""
+
 from django.core.exceptions import (
     PermissionDenied,
     ValidationError,
@@ -41,6 +43,7 @@ def users_are_blocked(
     user_a,
     user_b,
 ):
+    """Return whether either member has blocked the other."""
     return UserBlock.objects.filter(
         Q(
             blocker=user_a,
@@ -57,6 +60,7 @@ def get_active_participation(
     user,
     conversation,
 ):
+    """Return the member's active participation in a conversation."""
     if not user.is_authenticated:
         return None
 
@@ -74,6 +78,7 @@ def get_active_participation(
 def resolve_conversation_target(
     target,
 ):
+    """Return the members matched by one conversation target."""
     user_ids = set(
         User.objects
         .filter(
@@ -305,6 +310,7 @@ def resolve_conversation_target(
 def resolve_conversation_targets(
     conversation,
 ):
+    """Return the members matched by a set of conversation targets."""
     resolved_user_ids = set()
 
     for target in conversation.targets.all():
@@ -321,6 +327,7 @@ def user_can_access_conversation(
     user,
     conversation,
 ):
+    """Return whether the user may open this conversation."""
     if not user.is_authenticated:
         return False
 
@@ -360,6 +367,7 @@ def user_can_access_conversation(
 
 
 def get_accessible_conversations(user):
+    """Return the conversations this user may open."""
     if not user.is_authenticated:
         return Conversation.objects.none()
 
@@ -444,6 +452,7 @@ def conversation_has_block(
     request_user,
     conversation,
 ):
+    """Return whether a block affects this conversation."""
     if (
         conversation.conversation_type
         == Conversation.ConversationType.GROUP
@@ -485,6 +494,7 @@ def get_message_recipient_users(
     conversation,
     sender,
 ):
+    """Return the members who should receive a new message."""
     if (
         conversation.conversation_type
         == Conversation.ConversationType.DIRECT
@@ -553,6 +563,7 @@ def get_visible_messages(
     conversation,
     user,
 ):
+    """Return the messages this user may see in a conversation."""
     return (
         conversation.messages
         .filter(
@@ -586,6 +597,7 @@ def get_unread_message_count(
     conversation,
     user,
 ):
+    """Return how many visible messages the user has not read."""
     return (
         conversation.messages
         .filter(
@@ -608,6 +620,7 @@ def get_conversation_display_title(
     conversation,
     user,
 ):
+    """Return the title shown for a conversation to this user."""
     if (
         conversation.conversation_type
         == Conversation.ConversationType.GROUP
@@ -644,6 +657,7 @@ def user_is_conversation_muted(
     conversation,
     user,
 ):
+    """Return whether the user has muted this conversation."""
     return (
         ConversationUserState.objects
         .filter(
@@ -661,6 +675,7 @@ def set_conversation_muted(
     user,
     is_muted,
 ):
+    """Mute or unmute a conversation for one member."""
     state, _ = (
         ConversationUserState.objects
         .get_or_create(
@@ -688,6 +703,7 @@ def send_conversation_message(
     sender,
     body,
 ):
+    """Send a message and notify the other participants."""
     message = Message(
         conversation=conversation,
         sender=sender,
@@ -783,6 +799,7 @@ def send_conversation_message(
 
 
 def user_can_review_message_reports(user):
+    """Return whether the user may review message reports."""
     return (
         user.is_authenticated
         and user.is_active
@@ -795,6 +812,7 @@ def user_can_report_message(
     user,
     message,
 ):
+    """Return whether the user may report this message."""
     if not (
         user.is_authenticated
         and user.is_active
@@ -838,6 +856,7 @@ def create_message_report(
     message,
     reason,
 ):
+    """File a report about a direct message."""
     if not user_can_report_message(
         user,
         message,
@@ -918,6 +937,7 @@ def resolve_message_report(
     status,
     resolution_note="",
 ):
+    """Resolve or dismiss a message report."""
     if not user_can_review_message_reports(
         user
     ):

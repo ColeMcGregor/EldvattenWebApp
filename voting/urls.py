@@ -1,3 +1,5 @@
+"""Vote list, detail, ballot, and management routes."""
+
 from django.urls import path
 
 from . import views

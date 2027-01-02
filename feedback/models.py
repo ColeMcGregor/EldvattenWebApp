@@ -1,9 +1,12 @@
+"""Bug reports and submission throttle records."""
+
 
 from django.conf import settings
 from django.db import models
 
 
 class BugReport(models.Model):
+    """A submitted bug report and its triage status."""
     class Status(models.TextChoices):
         NEW = "NEW", "New"
         INVESTIGATING = "INVESTIGATING", "Investigating"
@@ -66,6 +69,7 @@ class BugReport(models.Model):
 
 
 class SubmissionThrottle(models.Model):
+    """A bug-report submission count for one hashed identity and period."""
     class Period(models.TextChoices):
         MINUTE = "MINUTE", "Minute"
         HOUR = "HOUR", "Hour"

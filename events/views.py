@@ -1,3 +1,5 @@
+"""Event list, detail, calendar, and management views."""
+
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.forms import inlineformset_factory
@@ -50,6 +52,7 @@ EventTargetFormSet = inlineformset_factory(
 
 
 def event_values(event):
+    """Return the event fields stored in an audit record."""
     return {
         "title": event.title,
         "description": event.description,
@@ -63,6 +66,7 @@ def event_values(event):
 
 
 def participation_values(participation):
+    """Return the participation fields stored in an audit record."""
     return {
         "event": str(participation.event),
         "user": str(participation.user),
@@ -84,6 +88,7 @@ def participation_values(participation):
 
 
 def formset_target_count(formset):
+    """Return how many filled target rows a formset contains."""
     count = 0
 
     for form in formset.forms:
@@ -129,6 +134,7 @@ def save_target_formset(
     formset,
     purpose,
 ):
+    """Save an event target formset."""
     targets = formset.save(
         commit=False,
     )
@@ -148,6 +154,7 @@ def target_values_by_id(
     event,
     purpose,
 ):
+    """Return saved event targets keyed by id."""
     return {
         target.id: event_target_values(target)
         for target in event.targets.filter(
@@ -163,6 +170,7 @@ def record_target_changes(
     purpose,
     old_values,
 ):
+    """Audit added and removed event targets."""
     current_targets = {
         target.id: target
         for target in event.targets.filter(
@@ -233,6 +241,7 @@ def record_target_changes(
 
 
 def event_list(request):
+    """Show the events this user may see."""
     if (
         not request.user.is_authenticated
         or not request.user.has_member_access
@@ -324,6 +333,7 @@ def event_detail(
     request,
     event_id,
 ):
+    """Show one event and the viewer's RSVP."""
     event = get_object_or_404(
         Event.objects.select_related(
             "organizer",
@@ -398,6 +408,7 @@ def event_detail(
 @login_required
 @transaction.atomic
 def event_create(request):
+    """Create an event and its invitations."""
     if not request.user.has_perm(
         "events.add_event"
     ):
@@ -627,6 +638,7 @@ def event_edit(
     request,
     event_id,
 ):
+    """Edit an event and resync its invitations."""
     if not request.user.has_perm(
         "events.change_event"
     ):
@@ -947,6 +959,7 @@ def event_delete(
     request,
     event_id,
 ):
+    """Delete an event."""
     if not request.user.has_perm(
         "events.delete_event"
     ):
@@ -997,6 +1010,7 @@ def update_rsvp(
     request,
     event_id,
 ):
+    """Save the member's RSVP."""
     event = get_object_or_404(
         Event,
         pk=event_id,
@@ -1087,6 +1101,7 @@ def update_attendance(
     event_id,
     user_id,
 ):
+    """Save the member's own attendance."""
     if not request.user.has_perm(
         "events.record_attendance"
     ):
@@ -1169,6 +1184,7 @@ def record_attendance(
     request,
     event_id,
 ):
+    """Save attendance for invited members."""
     if not request.user.has_perm(
         "events.record_attendance"
     ):

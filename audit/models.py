@@ -1,8 +1,11 @@
+"""Audit log records."""
+
 from django.conf import settings
 from django.db import models
 
 
 class AuditLog(models.Model):
+    """A recorded action, with actor, target, and changed values."""
     class Action(models.TextChoices):
         CREATE = "CREATE", "Create"
         UPDATE = "UPDATE", "Update"

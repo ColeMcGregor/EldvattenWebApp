@@ -1,3 +1,5 @@
+// Register this browser for push alerts and keep the device session active.
+
 const enablePushButton =
     document.getElementById("enable-push-button");
 

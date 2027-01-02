@@ -1,3 +1,5 @@
+"""Resource list, detail, download, and management views."""
+
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
@@ -40,6 +42,7 @@ TARGET_SELECTORS = (
 
 
 def resource_values(resource):
+    """Return the resource fields stored in an audit record."""
     targets = []
 
     for target in resource.targets.order_by("pk"):
@@ -74,6 +77,7 @@ def record_resource_change(
     action,
     old_value,
 ):
+    """Audit a resource create, update, or delete."""
     record_audit_event(
         action=action,
         target_type="Resource",
@@ -89,6 +93,7 @@ def record_resource_change(
 
 
 def resource_tabs_context(user):
+    """Return the resource page tabs this user may open."""
     return {
         "can_manage_resources": user.has_perm(
             "resources.manage_resources"
@@ -98,6 +103,7 @@ def resource_tabs_context(user):
 
 @login_required
 def resource_list(request):
+    """Show the resources this member may see."""
     if not (
         is_member(request.user)
         or request.user.has_perm(
@@ -130,6 +136,7 @@ def resource_list(request):
     raise_exception=True,
 )
 def manage_resources(request):
+    """Show resources for management."""
     resources = (
         Resource.objects
         .select_related("created_by")
@@ -158,6 +165,7 @@ def manage_resource_detail(
     request,
     resource_id,
 ):
+    """Show one resource for management."""
     resource = get_object_or_404(
         Resource,
         pk=resource_id,
@@ -254,6 +262,7 @@ def save_resource(
     request,
     resource,
 ):
+    """Save a resource and its visibility targets."""
     old_value = (
         resource_values(resource)
         if resource.pk
@@ -343,6 +352,7 @@ def save_resource(
 )
 @require_http_methods(["GET", "POST"])
 def create_resource(request):
+    """Create a resource."""
     resource = Resource(
         created_by=request.user,
     )
@@ -379,6 +389,7 @@ def edit_resource(
     request,
     resource_id,
 ):
+    """Edit a resource."""
     resource = get_object_or_404(
         Resource,
         pk=resource_id,
@@ -411,6 +422,7 @@ def download_resource(
     request,
     resource_id,
 ):
+    """Download a resource file the user may access."""
     resource = get_object_or_404(
         Resource,
         id=resource_id,
@@ -450,6 +462,7 @@ def open_resource(
     request,
     resource_id,
 ):
+    """Open a resource link or file the user may access."""
     resource = get_object_or_404(
         Resource,
         id=resource_id,

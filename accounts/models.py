@@ -1,3 +1,5 @@
+"""User accounts, membership status, and password-reset throttles."""
+
 
 from functools import cache
 from pathlib import Path
@@ -39,6 +41,7 @@ TIME_ZONE_REGIONS = (
 
 @cache
 def get_time_zone_names():
+    """Return the time zone names members may choose."""
     return frozenset(
         name
         for name in available_timezones()
@@ -47,6 +50,7 @@ def get_time_zone_names():
 
 
 def get_time_zone_label(name):
+    """Return a readable label for a time zone name."""
     for zone, label in COMMON_TIME_ZONES:
         if zone == name:
             return label
@@ -56,6 +60,7 @@ def get_time_zone_label(name):
 
 @cache
 def get_time_zone_choices():
+    """Return grouped time zone choices for the settings form."""
     common_names = {name for name, _ in COMMON_TIME_ZONES}
     choices = [("United States", list(COMMON_TIME_ZONES))]
 
@@ -76,11 +81,14 @@ def get_time_zone_choices():
 
 
 def validate_time_zone(value):
+    """Reject a time zone name that members are not allowed to choose."""
     if value not in get_time_zone_names():
         raise ValidationError("Select a valid time zone.")
 
 
 class AccountStatus(models.TextChoices):
+    """Membership status values that control sign-in and community access."""
+
     PENDING = "PENDING", "Pending"
     MEMBER = "MEMBER", "Member"
     REJECTED = "REJECTED", "Rejected"
@@ -107,12 +115,14 @@ MEMBER_ACCESS_FILTER = models.Q(account_status=AccountStatus.MEMBER) | models.Q(
 
 
 def profile_image_storage():
+    """Store profile images outside the public media directory."""
     return FileSystemStorage(
         location=settings.PRIVATE_MEDIA_ROOT,
     )
 
 
 def profile_image_upload_path(instance, filename):
+    """Return a private path that does not reuse the uploaded file name."""
     extension = Path(filename).suffix.lower()
 
     return (
@@ -122,6 +132,8 @@ def profile_image_upload_path(instance, filename):
 
 
 class User(AbstractUser):
+    """An EldVatten account, including membership status and profile names."""
+
     display_name = models.CharField(
         max_length=150,
         blank=True,
@@ -156,6 +168,7 @@ class User(AbstractUser):
 
     @property
     def community_name(self):
+        """Return the name other members see for this account."""
         return (
             self.eldvatten_name.strip()
             or self.display_name.strip()
@@ -165,10 +178,12 @@ class User(AbstractUser):
 
     @property
     def has_member_access(self):
+        """Return whether this account may use member community features."""
         return self.is_superuser or self.account_status == AccountStatus.MEMBER
 
     @property
     def has_account_access(self):
+        """Return whether this account may use its limited account pages."""
         return (
             self.has_member_access
             or self.account_status in LIMITED_ACCESS_STATUSES
@@ -176,6 +191,7 @@ class User(AbstractUser):
 
     @property
     def can_view_account_notices(self):
+        """Return whether this account may read its membership notices."""
         return (
             self.has_member_access
             or self.account_status in ACCOUNT_NOTICE_STATUSES
@@ -183,6 +199,7 @@ class User(AbstractUser):
 
     @property
     def can_sign_in(self):
+        """Return whether this account is allowed to sign in."""
         return self.is_superuser or self.account_status != AccountStatus.DISABLED
 
     class Meta:
@@ -192,6 +209,8 @@ class User(AbstractUser):
 
 
 class PasswordResetThrottle(models.Model):
+    """A password-reset request count for one hashed email address or IP."""
+
     # Keyed hash of an IP or email address; raw values are not stored.
     identifier = models.CharField(
         max_length=64,

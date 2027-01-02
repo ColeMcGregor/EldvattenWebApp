@@ -1,3 +1,5 @@
+"""Notification visibility, creation, and push delivery."""
+
 import json
 
 from django.conf import settings
@@ -31,6 +33,7 @@ ACCOUNT_NOTICE_FILTER = MEMBERSHIP_NOTICE_FILTER | Q(
 
 
 def is_bug_report_notice(notification_type, source_type):
+    """Return whether the notice is a bug-report update."""
     return (
         notification_type == Notification.Type.SYSTEM
         and source_type == "BugReport"
@@ -38,6 +41,7 @@ def is_bug_report_notice(notification_type, source_type):
 
 
 def get_recipient_filter(notification_type, source_type):
+    """Return the accounts that may receive this kind of notice."""
     if notification_type == Notification.Type.ACCOUNT:
         # Disabled accounts cannot sign in, but the notice is kept
         # so it is waiting if the account is later reopened.
@@ -77,6 +81,7 @@ def user_allows_push(
     notification_type,
     preferences,
 ):
+    """Return whether the account's saved preferences allow this push."""
     preference = preferences.get(user_id)
 
     if preference is None:
@@ -98,6 +103,12 @@ def create_notifications(
     source_id="",
     target_url="",
 ):
+    """
+    Create in-app notices for eligible recipients.
+
+    Push delivery starts after the surrounding transaction commits,
+    and only for recipients whose preferences allow that notice type.
+    """
     recipient_ids = set()
 
     for recipient in recipients:
@@ -172,6 +183,7 @@ def create_notifications(
 
 
 def send_push_notifications(notifications):
+    """Send a push alert for each notification that requested one."""
     for notification in notifications:
         send_push_notification(
             notification,
@@ -179,6 +191,7 @@ def send_push_notifications(notifications):
 
 
 def send_push_notification(notification):
+    """Send one notification to the recipient's enabled, active devices."""
     now = timezone.now()
 
     # The recipient's status may have changed since creation.
@@ -222,6 +235,12 @@ def send_push_to_subscription(
     subscription,
     payload,
 ):
+    """
+    Deliver one push payload to a device subscription.
+
+    A 404 or 410 response means the subscription is gone, so the
+    device is marked inactive.
+    """
     try:
         webpush(
             subscription_info={
@@ -264,6 +283,7 @@ def send_push_to_subscription(
 
 @transaction.atomic
 def mark_notification_read(notification):
+    """Mark a notification read and record when that happened."""
     if notification.is_read:
         return notification
 
@@ -282,6 +302,7 @@ def mark_notification_read(notification):
 
 @transaction.atomic
 def mark_notification_unread(notification):
+    """Mark a notification unread and clear its read time."""
     if not notification.is_read:
         return notification
 
@@ -300,6 +321,7 @@ def mark_notification_unread(notification):
 
 @transaction.atomic
 def mark_all_notifications_read(user):
+    """Mark every notification the account may currently see as read."""
     now = timezone.now()
 
     return get_visible_notifications(user).filter(
@@ -311,6 +333,7 @@ def mark_all_notifications_read(user):
 
 
 def get_unread_notification_count(user):
+    """Return how many visible notifications are still unread."""
     return get_visible_notifications(user).filter(
         is_read=False,
     ).count()
@@ -322,6 +345,7 @@ def get_user_notifications(
     read_state="all",
     notification_type="all",
 ):
+    """Return visible notifications, optionally filtered by state and type."""
     notifications = get_visible_notifications(user)
 
     if read_state == "unread":
@@ -349,6 +373,7 @@ def get_user_notifications(
 
 
 def get_unread_notifications(user):
+    """Return the account's visible unread notifications, newest first."""
     return get_visible_notifications(user).filter(
         is_read=False,
     ).order_by(
