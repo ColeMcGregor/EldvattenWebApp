@@ -27,6 +27,67 @@ from organization.models import (
 from .storage import private_resource_storage
 
 
+RESOURCE_MAX_UPLOAD_BYTES = 100 * 1024 * 1024
+
+RESOURCE_ALLOWED_EXTENSIONS = (
+    ".pdf",
+    ".txt",
+    ".md",
+    ".csv",
+    ".doc",
+    ".docx",
+    ".odt",
+    ".rtf",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".heic",
+    ".heif",
+)
+
+RESOURCE_UPLOAD_ACCEPT = ",".join(
+    RESOURCE_ALLOWED_EXTENSIONS
+)
+
+RESOURCE_UPLOAD_TYPE_ERROR = (
+    "Upload a PDF, text, Markdown, CSV, Word, "
+    "OpenDocument, RTF, PNG, JPEG, HEIC, or HEIF file."
+)
+
+
+def validate_resource_file(resource_file):
+    if not resource_file:
+        return
+
+    extension = Path(
+        resource_file.name
+    ).suffix.lower()
+
+    if extension not in RESOURCE_ALLOWED_EXTENSIONS:
+        raise ValidationError(
+            RESOURCE_UPLOAD_TYPE_ERROR
+        )
+
+    try:
+        size = resource_file.size
+    except (
+        OSError,
+        ValueError,
+        FileNotFoundError,
+    ):
+        return
+
+    if size <= 0:
+        raise ValidationError(
+            "The uploaded file is empty."
+        )
+
+    if size > RESOURCE_MAX_UPLOAD_BYTES:
+        raise ValidationError(
+            "Resource files must be 100 MB or smaller."
+        )
+
+
 class Resource(models.Model):
     class ResourceType(models.TextChoices):
         FILE = "FILE", "File"
@@ -114,6 +175,13 @@ class Resource(models.Model):
                 errors["file"] = (
                     "A file is required for a file resource."
                 )
+            else:
+                try:
+                    validate_resource_file(
+                        self.file
+                    )
+                except ValidationError as error:
+                    errors["file"] = error
 
             if self.external_url:
                 errors["external_url"] = (

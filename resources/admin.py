@@ -1,8 +1,10 @@
+from django import forms
 from django.contrib import admin
 from django.core.exceptions import ValidationError
 from django.forms.models import BaseInlineFormSet
 
 from .models import (
+    RESOURCE_UPLOAD_ACCEPT,
     Resource,
     ResourceTarget,
 )
@@ -137,6 +139,25 @@ class ResourceAdmin(
     inlines = (
         ResourceTargetInline,
     )
+
+    def formfield_for_dbfield(
+        self,
+        db_field,
+        request,
+        **kwargs,
+    ):
+        if db_field.name == "file":
+            kwargs["widget"] = forms.FileInput(
+                attrs={
+                    "accept": RESOURCE_UPLOAD_ACCEPT,
+                }
+            )
+
+        return super().formfield_for_dbfield(
+            db_field,
+            request,
+            **kwargs,
+        )
 
     def save_model(
         self,

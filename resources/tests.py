@@ -6,6 +6,7 @@ import time
 from unittest.mock import patch
 
 from django.contrib.auth.models import AnonymousUser, Permission
+from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.db import transaction
@@ -17,8 +18,13 @@ from accounts.models import AccountStatus, User
 from audit.models import AuditLog
 from organization.models import CommunityGroup, GroupMembership
 
-from .forms import ResourceTargetForm
-from .models import Resource, ResourceTarget
+from .forms import ResourceForm, ResourceTargetForm
+from .models import (
+    RESOURCE_MAX_UPLOAD_BYTES,
+    Resource,
+    ResourceTarget,
+    validate_resource_file,
+)
 from .services import (
     can_view_resource,
     schedule_resource_file_cleanup,
@@ -780,4 +786,157 @@ class ResourceCommunityNameTests(ResourceTestBase):
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, "<script>alert('x')</script>")
         self.assertContains(response, "&lt;script&gt;", html=False)
+
+
+class ResourceUploadLimitTests(ResourceTestBase):
+    def setUp(self):
+        self.client.force_login(self.manager)
+
+    def file_data(self, upload, **changes):
+        data = self.form_data(
+            resource_type="FILE",
+            external_url="",
+            file=upload,
+        )
+        data.update(changes)
+        return data
+
+    def test_create_form_shows_limit_types_and_accept_list(self):
+        response = self.client.get(self.url("create"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "100 MB or smaller")
+        self.assertContains(response, "HEIC")
+        self.assertContains(response, "HEIF")
+        self.assertContains(response, 'accept=".pdf,.txt,.md,.csv,.doc,.docx,.odt,.rtf,.png,.jpg,.jpeg,.heic,.heif"')
+
+    def test_allowed_document_and_image_uploads_are_accepted(self):
+        for filename, content_type in (
+            ("handbook.pdf", "application/pdf"),
+            ("notes.txt", "text/plain"),
+            ("readme.md", "text/markdown"),
+            ("budget.csv", "text/csv"),
+            ("photo.jpg", "image/jpeg"),
+            ("scan.heic", "image/heic"),
+            ("scan.heif", "image/heif"),
+        ):
+            with self.subTest(filename=filename):
+                upload = SimpleUploadedFile(filename, b"allowed-bytes", content_type=content_type)
+                with patch.object(
+                    private_resource_storage, "save", return_value=f"resources/{filename}",
+                ):
+                    response = self.client.post(
+                        self.url("create"),
+                        self.file_data(upload, title=f"Created {filename}"),
+                    )
+                created = Resource.objects.get(title=f"Created {filename}")
+                self.assertRedirects(response, self.url("manage_detail", created))
+                self.assertEqual(created.file.name, f"resources/{filename}")
+
+    def test_disallowed_and_empty_uploads_are_rejected(self):
+        cases = (
+            (SimpleUploadedFile("payload.exe", b"not-allowed", content_type="application/octet-stream"), "PDF, text"),
+            (SimpleUploadedFile("page.html", b"<html></html>", content_type="text/html"), "PDF, text"),
+            (SimpleUploadedFile("empty.txt", b"", content_type="text/plain"), "empty"),
+        )
+        for upload, message in cases:
+            with self.subTest(filename=upload.name):
+                response = self.client.post(self.url("create"), self.file_data(upload))
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, message)
+                self.assertFalse(Resource.objects.filter(title="Created Link").exists())
+
+    def test_file_over_100_mb_is_rejected(self):
+        oversized = SimpleUploadedFile(
+            "album.pdf", b"%PDF-1.4-too-big", content_type="application/pdf",
+        )
+        with patch("resources.models.RESOURCE_MAX_UPLOAD_BYTES", 8):
+            response = self.client.post(self.url("create"), self.file_data(oversized))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "100 MB or smaller")
+        self.assertFalse(Resource.objects.filter(title="Created Link").exists())
+
+    def test_validator_accepts_100_mb_and_rejects_one_byte_more(self):
+        allowed = SimpleUploadedFile("limit.pdf", b"%PDF-1.4", content_type="application/pdf")
+        allowed.size = RESOURCE_MAX_UPLOAD_BYTES
+        validate_resource_file(allowed)
+
+        oversized = SimpleUploadedFile("over.pdf", b"%PDF-1.4", content_type="application/pdf")
+        oversized.size = RESOURCE_MAX_UPLOAD_BYTES + 1
+        with self.assertRaises(ValidationError):
+            validate_resource_file(oversized)
+
+    def test_edit_without_new_file_keeps_existing_upload(self):
+        upload = SimpleUploadedFile("keep.txt", b"keep-me", content_type="text/plain")
+        with patch.object(private_resource_storage, "save", return_value="resources/keep.txt"):
+            self.client.post(
+                self.url("create"),
+                self.file_data(upload, title="Keep Existing File"),
+            )
+        resource = Resource.objects.get(title="Keep Existing File")
+        edit_page = self.client.get(self.url("edit", resource))
+        self.assertEqual(edit_page.status_code, 200)
+        self.assertContains(edit_page, "Current file: keep.txt")
+        response = self.client.post(
+            self.url("edit", resource),
+            self.form_data(
+                title="Keep Existing File",
+                resource_type="FILE",
+                external_url="",
+            ),
+        )
+        self.assertRedirects(response, self.url("manage_detail", resource))
+        resource.refresh_from_db()
+        self.assertEqual(resource.file.name, "resources/keep.txt")
+
+    def test_admin_rejects_disallowed_upload(self):
+        admin_user = User.objects.create_superuser(
+            username="resources_admin",
+            email="resources-admin@example.test",
+            password="test-password",
+            account_status=AccountStatus.MEMBER,
+        )
+        self.client.force_login(admin_user)
+        response = self.client.post(
+            reverse("admin:resources_resource_add"),
+            {
+                "title": "Admin Upload",
+                "description": "",
+                "resource_type": "FILE",
+                "file": SimpleUploadedFile(
+                    "payload.exe", b"not-allowed", content_type="application/octet-stream",
+                ),
+                "external_url": "",
+                "visibility": "MEMBERS",
+                "sort_order": "0",
+                "is_active": "on",
+                "created_by": str(admin_user.pk),
+                "targets-TOTAL_FORMS": "0",
+                "targets-INITIAL_FORMS": "0",
+                "targets-MIN_NUM_FORMS": "0",
+                "targets-MAX_NUM_FORMS": "1000",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "PDF, text")
+        self.assertFalse(Resource.objects.filter(title="Admin Upload").exists())
+
+    def test_resource_form_rejects_disallowed_extension(self):
+        form = ResourceForm(
+            data={
+                "title": "Bad Form File",
+                "description": "",
+                "resource_type": "FILE",
+                "external_url": "",
+                "visibility": "MEMBERS",
+                "sort_order": "0",
+                "is_active": "on",
+            },
+            files={
+                "file": SimpleUploadedFile(
+                    "payload.exe", b"not-allowed", content_type="application/octet-stream",
+                ),
+            },
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn("file", form.errors)
 

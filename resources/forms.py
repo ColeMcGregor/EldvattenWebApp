@@ -7,7 +7,12 @@ from django.forms import BaseInlineFormSet, inlineformset_factory
 
 from accounts.models import AccountStatus, User
 
-from .models import Resource, ResourceTarget
+from .models import (
+    RESOURCE_UPLOAD_ACCEPT,
+    Resource,
+    ResourceTarget,
+    validate_resource_file,
+)
 
 
 def community_user_label(user):
@@ -72,7 +77,24 @@ class ResourceForm(forms.ModelForm):
                     "rows": 5,
                 }
             ),
+            "file": forms.FileInput(
+                attrs={
+                    "accept": RESOURCE_UPLOAD_ACCEPT,
+                }
+            ),
         }
+
+    def clean_file(self):
+        uploaded_file = self.cleaned_data.get(
+            "file"
+        )
+
+        if uploaded_file:
+            validate_resource_file(
+                uploaded_file
+            )
+
+        return uploaded_file
 
     def clean(self):
         cleaned_data = super().clean()

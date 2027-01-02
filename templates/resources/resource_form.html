@@ -97,12 +97,20 @@
                         data-resource-file-field
                     >
                         {{ form.file.label_tag }}
+                        {% if resource and resource.filename %}
+                            <p class="resources-help-text">
+                                Current file: {{ resource.filename }}
+                            </p>
+                        {% endif %}
                         {{ form.file }}
                         {{ form.file.errors }}
 
                         <p class="resources-help-text">
                             Uploaded files are stored privately and served
                             through the application's permission checks.
+                            Files must be 100 MB or smaller. Allowed types:
+                            PDF, TXT, MD, CSV, DOC, DOCX, ODT, RTF, PNG,
+                            JPG, JPEG, HEIC, and HEIF.
                         </p>
                     </div>
 

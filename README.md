@@ -18,7 +18,7 @@ The application brings community discussions, messaging, events, voting, members
 | **Actions** | Assignments, deadlines, completion tracking, and links to Tavern Threads |
 | **Messaging** | Direct and group conversations, blocking, muting, membership controls, direct message reports, and notifications |
 | **Voting** | Eligibility targeting, anonymous and identified ballots, quorum, required responses, voting lifecycles, and results |
-| **Resources** | Private file uploads, external links, visibility targeting, authorized downloads, and management |
+| **Resources** | Private file uploads with a 100 MB limit and allowed document and image types, external links, visibility targeting, authorized downloads, and management |
 | **Notifications** | In-app and Web Push notifications, preferences, and read/unread state |
 | **Directory** | Member browsing, filtering, and profiles |
 | **Administration and audit** | Member and organizational management, permission-controlled operations, message report review, and audit records |
@@ -492,6 +492,7 @@ npx playwright test e2e/tavern-suite.spec.ts --project=chromium
 | `e2e/audit-verification-suite.spec.ts` | Audit records produced across the app and Django admin |
 | `e2e/feedback-suite.spec.ts` | Bug reports, triage, and member follow-up |
 | `e2e/notifications-suite.spec.ts` | Notification feed, preferences, and push devices |
+| `e2e/resources-suite.spec.ts` | Resource upload limits, allowed types, and rejected files |
 | `e2e/tavern-suite.spec.ts` | Forum reading, posting, drafts, moderation, and access |
 | `e2e/helpers.ts` | Shared helpers for fixtures, cleanup, and form submission |
 
