@@ -1,11 +1,11 @@
 
-.events-page {
+.app-body .events-page {
     min-width: 0;
     padding-bottom: 2rem;
     background: var(--page-background);
 }
 
-.events-page-header {
+.app-body .events-page-header {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
@@ -16,7 +16,7 @@
     border-bottom: 1px solid var(--border-color);
 }
 
-.events-page-header .section-heading {
+.app-body .events-page-header .section-heading {
     margin: 0;
     font-family: "EldVatten", Georgia, serif;
     font-size: 2.2rem;
@@ -25,13 +25,13 @@
     overflow-wrap: anywhere;
 }
 
-.events-page-subtitle {
+.app-body .events-page-subtitle {
     margin: 0.3rem 0 0;
     color: var(--text-muted);
     font-size: 0.88rem;
 }
 
-.event-button {
+.app-body .event-button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -48,35 +48,35 @@
     cursor: pointer;
 }
 
-.event-button:hover {
+.app-body .event-button:hover {
     border-color: var(--eldvatten-red);
     color: var(--eldvatten-red);
 }
 
-.event-button-primary {
+.app-body .event-button-primary {
     background: var(--eldvatten-red);
     border-color: var(--eldvatten-red);
     color: white;
     font-weight: 700;
 }
 
-.event-button-primary:hover {
+.app-body .event-button-primary:hover {
     color: white;
     filter: brightness(0.94);
 }
 
-.event-button-danger {
+.app-body .event-button-danger {
     border-color: var(--eldvatten-red);
     color: var(--eldvatten-red);
     font-weight: 700;
 }
 
-.event-button-danger:hover {
+.app-body .event-button-danger:hover {
     background: var(--eldvatten-red);
     color: white;
 }
 
-.event-filter-navigation {
+.app-body .event-filter-navigation {
     display: flex;
     flex-wrap: wrap;
     gap: 0.35rem;
@@ -85,35 +85,35 @@
     border-bottom: 1px solid var(--border-color);
 }
 
-.event-filter-navigation a {
+.app-body .event-filter-navigation a {
     padding: 0.45rem 0.7rem;
     border-bottom: 2px solid transparent;
     color: var(--text-muted);
     font-size: 0.88rem;
 }
 
-.event-filter-navigation a:hover,
-.event-filter-navigation a.event-filter-active {
+.app-body .event-filter-navigation a:hover,
+.app-body .event-filter-navigation a.event-filter-active {
     border-bottom-color: var(--eldvatten-red);
     color: var(--eldvatten-red);
 }
 
-.event-list-section {
+.app-body .event-list-section {
     padding: 1.3rem 1.5rem 0;
 }
 
-.event-list-section h2 {
+.app-body .event-list-section h2 {
     margin: 0 0 0.7rem;
     font-size: 1.12rem;
 }
 
-.event-list {
+.app-body .event-list {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 0.6rem;
 }
 
-.event-list-item {
+.app-body .event-list-item {
     min-width: 0;
     display: grid;
     grid-template-columns: 4.65rem minmax(0, 1fr);
@@ -124,7 +124,7 @@
     border-radius: var(--radius-small);
 }
 
-.event-date-tile {
+.app-body .event-date-tile {
     align-self: start;
     display: flex;
     flex-direction: column;
@@ -134,57 +134,57 @@
     border-radius: var(--radius-small);
 }
 
-.event-date-month {
+.app-body .event-date-month {
     color: var(--eldvatten-red);
     font-size: 0.75rem;
     font-weight: 700;
     text-transform: uppercase;
 }
 
-.event-date-day {
+.app-body .event-date-day {
     font-size: 1.6rem;
     font-weight: 700;
     line-height: 1.1;
 }
 
-.event-date-weekday {
+.app-body .event-date-weekday {
     color: var(--text-muted);
     font-size: 0.75rem;
 }
 
-.event-list-item-content {
+.app-body .event-list-item-content {
     min-width: 0;
 }
 
-.event-list-item-heading {
+.app-body .event-list-item-heading {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     gap: 0.4rem 0.75rem;
 }
 
-.event-list-item-heading h3 {
+.app-body .event-list-item-heading h3 {
     margin: 0;
     font-size: 1.08rem;
     line-height: 1.35;
     overflow-wrap: anywhere;
 }
 
-.event-list-item-heading h3 a {
+.app-body .event-list-item-heading h3 a {
     color: var(--eldvatten-red);
 }
 
-.event-list-item-heading h3 a:hover {
+.app-body .event-list-item-heading h3 a:hover {
     text-decoration: underline;
 }
 
-.event-list-item-time {
+.app-body .event-list-item-time {
     margin: 0.35rem 0 0;
     font-size: 0.87rem;
 }
 
-.event-list-item-meta,
-.event-list-item-description {
+.app-body .event-list-item-meta,
+.app-body .event-list-item-description {
     margin: 0.25rem 0 0;
     color: var(--text-muted);
     font-size: 0.84rem;
@@ -192,7 +192,7 @@
     overflow-wrap: anywhere;
 }
 
-.event-state {
+.app-body .event-state {
     display: inline-block;
     padding: 0.16rem 0.4rem;
     border: 1px solid var(--border-color);
@@ -203,28 +203,28 @@
     line-height: 1.3;
 }
 
-.event-state-current {
+.app-body .event-state-current {
     border-color: var(--eldvatten-red);
     color: var(--eldvatten-red);
 }
 
-.event-state-past {
+.app-body .event-state-past {
     background: var(--surface-muted);
 }
 
-.event-state-cancelled {
+.app-body .event-state-cancelled {
     color: var(--eldvatten-red);
     text-decoration: line-through;
 }
 
-.events-empty-state {
+.app-body .events-empty-state {
     padding: 1.25rem;
     background: var(--surface);
     border: 1px solid var(--border-color);
     color: var(--text-muted);
 }
 
-.event-breadcrumb {
+.app-body .event-breadcrumb {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -237,34 +237,34 @@
     overflow-wrap: anywhere;
 }
 
-.event-breadcrumb a {
+.app-body .event-breadcrumb a {
     color: var(--eldvatten-red);
 }
 
-.event-detail-status,
-.event-management-buttons {
+.app-body .event-detail-status,
+.app-body .event-management-buttons {
     display: flex;
     flex-wrap: wrap;
     gap: 0.4rem;
     margin-bottom: 0.5rem;
 }
 
-.event-detail-layout {
+.app-body .event-detail-layout {
     display: grid;
     grid-template-columns: minmax(0, 1.6fr) minmax(15rem, 1fr);
     gap: 1rem;
     padding: 1.3rem 1.5rem;
 }
 
-.event-detail-main,
-.event-detail-sidebar {
+.app-body .event-detail-main,
+.app-body .event-detail-sidebar {
     min-width: 0;
     display: grid;
     align-content: start;
     gap: 1rem;
 }
 
-.event-detail-card {
+.app-body .event-detail-card {
     min-width: 0;
     padding: 1.15rem;
     background: var(--surface);
@@ -273,95 +273,95 @@
     overflow-wrap: anywhere;
 }
 
-.event-detail-card h2 {
+.app-body .event-detail-card h2 {
     margin: 0 0 0.9rem;
     font-size: 1.2rem;
 }
 
-.event-detail-card h3 {
+.app-body .event-detail-card h3 {
     margin: 1.4rem 0 0.6rem;
     font-size: 1rem;
 }
 
-.event-description p {
+.app-body .event-description p {
     margin-top: 0;
     line-height: 1.55;
 }
 
-.event-notice {
+.app-body .event-notice {
     padding: 0.9rem 1.1rem;
     background: var(--surface);
     border-left: 4px solid var(--eldvatten-red);
     color: var(--eldvatten-red);
 }
 
-.event-facts {
+.app-body .event-facts {
     display: grid;
     gap: 0.85rem;
     margin: 0;
 }
 
-.event-facts dt {
+.app-body .event-facts dt {
     margin-bottom: 0.15rem;
     color: var(--text-muted);
     font-size: 0.78rem;
     font-weight: 700;
 }
 
-.event-facts dd {
+.app-body .event-facts dd {
     margin: 0;
     line-height: 1.4;
 }
 
-.event-facts-note {
+.app-body .event-facts-note {
     margin: 1rem 0 0;
     padding-top: 0.9rem;
     border-top: 1px solid var(--border-color);
 }
 
-.event-muted {
+.app-body .event-muted {
     color: var(--text-muted);
     font-size: 0.86rem;
     line-height: 1.4;
 }
 
-.event-form-container {
+.app-body .event-form-container {
     max-width: 64rem;
     padding: 1.3rem 1.5rem;
 }
 
-.event-editor-form {
+.app-body .event-editor-form {
     display: grid;
     gap: 1rem;
 }
 
-.event-editor-grid,
-.event-target-fields {
+.app-body .event-editor-grid,
+.app-body .event-target-fields {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.85rem;
 }
 
-.event-field-wide {
+.app-body .event-field-wide {
     grid-column: 1 / -1;
 }
 
-.event-form-field {
+.app-body .event-form-field {
     min-width: 0;
     display: grid;
     align-content: start;
     gap: 0.3rem;
 }
 
-.event-form-field label {
+.app-body .event-form-field label {
     font-size: 0.84rem;
     font-weight: 700;
 }
 
-.event-form-field input:not([type="checkbox"]),
-.event-form-field select,
-.event-form-field textarea,
-.event-attendance-row select {
+.app-body .event-form-field input:not([type="checkbox"]),
+.app-body .event-form-field select,
+.app-body .event-form-field textarea,
+.app-body .event-attendance-row select {
     width: 100%;
     min-width: 0;
     padding: 0.55rem 0.65rem;
@@ -372,23 +372,23 @@
     font: inherit;
 }
 
-.event-checkbox-field label {
+.app-body .event-checkbox-field label {
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
 }
 
-.event-checkbox-field input {
+.app-body .event-checkbox-field input {
     width: 1rem;
     height: 1rem;
 }
 
-.event-visibility-select {
+.app-body .event-visibility-select {
     max-width: 20rem;
     margin: 0.9rem 0;
 }
 
-.event-section-title-row {
+.app-body .event-section-title-row {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
@@ -397,21 +397,21 @@
     margin-bottom: 0.75rem;
 }
 
-.event-section-title-row h2,
-.event-section-title-row h3 {
+.app-body .event-section-title-row h2,
+.app-body .event-section-title-row h3 {
     margin: 0;
 }
 
-.event-section-title-row p {
+.app-body .event-section-title-row p {
     margin: 0.3rem 0 0;
 }
 
-.event-target-list {
+.app-body .event-target-list {
     display: grid;
     gap: 0.75rem;
 }
 
-.event-target-row {
+.app-body .event-target-row {
     min-width: 0;
     padding: 0.9rem;
     background: var(--page-background);
@@ -419,13 +419,13 @@
     border-radius: var(--radius-small);
 }
 
-.event-target-row legend {
+.app-body .event-target-row legend {
     padding: 0 0.25rem;
     font-size: 0.85rem;
     font-weight: 700;
 }
 
-.event-target-remove-button {
+.app-body .event-target-remove-button {
     margin-top: 0.8rem;
     padding: 0;
     background: transparent;
@@ -437,7 +437,7 @@
     cursor: pointer;
 }
 
-.event-form-actions {
+.app-body .event-form-actions {
     display: flex;
     align-items: center;
     justify-content: flex-end;
@@ -445,82 +445,82 @@
     gap: 0.6rem;
 }
 
-.event-rsvp-form,
-.event-attendance-create {
+.app-body .event-rsvp-form,
+.app-body .event-attendance-create {
     display: grid;
     gap: 0.8rem;
     justify-items: start;
 }
 
-.event-attendance-list {
+.app-body .event-attendance-list {
     display: grid;
     gap: 0.8rem;
 }
 
-.event-attendance-row {
+.app-body .event-attendance-row {
     display: grid;
     gap: 0.5rem;
     padding: 0.8rem 0;
     border-bottom: 1px solid var(--border-color);
 }
 
-.event-attendance-row p {
+.app-body .event-attendance-row p {
     margin: 0.25rem 0;
 }
 
-.event-attendance-row form {
+.app-body .event-attendance-row form {
     display: flex;
     flex-wrap: wrap;
     gap: 0.4rem;
 }
 
-.event-attendance-row select {
+.app-body .event-attendance-row select {
     width: auto;
 }
 
-.my-events-introduction {
+.app-body .my-events-introduction {
     padding: 0.9rem 1.5rem;
     color: var(--text-muted);
     font-size: 0.9rem;
 }
 
-.my-events-introduction p {
+.app-body .my-events-introduction p {
     margin: 0;
 }
 
-.event-history-list {
+.app-body .event-history-list {
     gap: 0;
 }
 
-.event-history-list .event-list-item {
+.app-body .event-history-list .event-list-item {
     border-radius: 0;
     border-left: 0;
     border-right: 0;
     border-top: 0;
 }
 
-.events-page a:focus-visible,
-.events-page button:focus-visible,
-.events-page select:focus-visible,
-.events-page input:focus-visible,
-.events-page textarea:focus-visible,
-.event-history-list a:focus-visible {
+.app-body .events-page a:focus-visible,
+.app-body .events-page button:focus-visible,
+.app-body .events-page select:focus-visible,
+.app-body .events-page input:focus-visible,
+.app-body .events-page textarea:focus-visible,
+.app-body .event-history-list a:focus-visible {
     outline: 2px solid var(--eldvatten-red);
     outline-offset: 2px;
 }
 
 @media (max-width: 950px) {
-    .event-detail-layout {
+    .app-body .event-detail-layout {
         grid-template-columns: minmax(0, 1fr);
     }
 
-    .event-editor-grid,
-    .event-target-fields {
+    .app-body .event-editor-grid,
+.app-body .event-target-fields {
         grid-template-columns: minmax(0, 1fr);
     }
 }
 
-.event-view-navigation {
+.app-body .event-view-navigation {
     display: flex;
     flex-wrap: wrap;
     gap: 0.35rem;
@@ -529,7 +529,7 @@
     border-bottom: 1px solid var(--border-color);
 }
 
-.event-view-navigation a {
+.app-body .event-view-navigation a {
     padding: 0.65rem 1rem;
     border: 1px solid var(--border-color);
     border-radius: var(--radius-small) var(--radius-small) 0 0;
@@ -539,49 +539,49 @@
     text-decoration: none;
 }
 
-.event-view-navigation a.event-view-active {
+.app-body .event-view-navigation a.event-view-active {
     background: var(--surface);
     border-bottom-color: var(--surface);
     color: var(--eldvatten-red);
 }
 
-.event-calendar {
+.app-body .event-calendar {
     min-width: 0;
     padding: 1rem 1.5rem 2rem;
 }
 
-.event-calendar-header,
-.event-calendar-navigation {
+.app-body .event-calendar-header,
+.app-body .event-calendar-navigation {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 0.7rem;
 }
 
-.event-calendar-header {
+.app-body .event-calendar-header {
     justify-content: space-between;
     padding-bottom: 1rem;
 }
 
-.event-calendar-header h2 {
+.app-body .event-calendar-header h2 {
     margin: 0;
     min-width: 11rem;
     text-align: center;
     font-size: 1.15rem;
 }
 
-.event-button-disabled {
+.app-body .event-button-disabled {
     opacity: 0.45;
     cursor: default;
 }
 
-.event-calendar-scroll {
+.app-body .event-calendar-scroll {
     width: 100%;
     min-width: 0;
     overflow-x: auto;
 }
 
-.event-calendar-grid {
+.app-body .event-calendar-grid {
     display: grid;
     width: 100%;
     min-width: 0;
@@ -591,7 +591,7 @@
     background: var(--surface);
 }
 
-.event-calendar-weekday {
+.app-body .event-calendar-weekday {
     padding: 0.65rem 0.4rem;
     text-align: center;
     font-size: 0.78rem;
@@ -601,7 +601,7 @@
     border-bottom: 1px solid var(--border-color);
 }
 
-.event-calendar-day {
+.app-body .event-calendar-day {
     min-width: 0;
     min-height: 7rem;
     padding: 0.5rem;
@@ -609,35 +609,35 @@
     border-bottom: 1px solid var(--border-color);
 }
 
-.event-calendar-day-outside,
-.event-calendar-day-past {
+.app-body .event-calendar-day-outside,
+.app-body .event-calendar-day-past {
     background: var(--page-background);
 }
 
-.event-calendar-day-outside .event-calendar-date,
-.event-calendar-day-past .event-calendar-date {
+.app-body .event-calendar-day-outside .event-calendar-date,
+.app-body .event-calendar-day-past .event-calendar-date {
     color: var(--text-muted);
 }
 
-.event-calendar-day-today {
+.app-body .event-calendar-day-today {
     outline: 2px solid var(--eldvatten-red);
     outline-offset: -2px;
 }
 
-.event-calendar-date {
+.app-body .event-calendar-date {
     display: block;
     margin-bottom: 0.4rem;
     font-weight: 700;
 }
 
-.event-calendar-day-events {
+.app-body .event-calendar-day-events {
     display: grid;
     min-width: 0;
     align-content: start;
     gap: 0.25rem;
 }
 
-.event-calendar-event {
+.app-body .event-calendar-event {
     display: block;
     min-width: 0;
     padding: 0.27rem 0.4rem;
@@ -650,11 +650,374 @@
     text-decoration: none;
 }
 
-.event-calendar-event:hover,
-.event-calendar-event:focus-visible {
+.app-body .event-calendar-event:hover,
+.app-body .event-calendar-event:focus-visible {
     background: var(--eldvatten-gold-light);
 }
 
-.event-calendar-footnote {
+.app-body .event-calendar-footnote {
     margin-top: 0.85rem;
 }
+
+/* Mobile */
+
+.app-mobile-body .mobile-my-eldvatten-tabs {
+    display: flex;
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+
+.app-mobile-body .mobile-my-eldvatten-tab {
+    flex: 0 0 auto;
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+    white-space: nowrap;
+}
+
+.app-mobile-body .mobile-my-eldvatten-content .event-history-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.6rem;
+    padding: 0.75rem;
+}
+
+.app-mobile-body .mobile-my-eldvatten-content .event-list-item {
+    display: grid;
+    grid-template-columns: 3.8rem minmax(0, 1fr);
+    gap: 0.8rem;
+    min-width: 0;
+    padding: 0.8rem;
+    border: 1px solid var(--border-color);
+    background: var(--surface);
+}
+
+.app-mobile-body .mobile-my-eldvatten-content .event-list-item-content {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.app-mobile-body .mobile-my-eldvatten-content .event-date-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background: var(--surface-muted);
+}
+
+.app-mobile-body .mobile-my-eldvatten-content .event-list-item-heading h3 {
+    margin: 0;
+    font-size: 1rem;
+}
+
+.app-mobile-body .mobile-my-eldvatten-content .event-list-item-time,
+.app-mobile-body .mobile-my-eldvatten-content .event-list-item-meta,
+.app-mobile-body .mobile-my-eldvatten-content .event-list-item-description,
+.app-mobile-body .mobile-my-eldvatten-content .my-events-introduction {
+    padding: 0.2rem;
+    font-size: 0.82rem;
+}
+
+.app-mobile-body .mobile-my-eldvatten-content .event-state {
+    display: inline-block;
+    border: 1px solid var(--border-color);
+    padding: 0.1rem 0.4rem;
+    font-size: 0.7rem;
+}
+
+.app-mobile-body .events-page,
+.app-mobile-body .event-detail-page {
+    min-width: 0;
+    padding-bottom: 1.5rem;
+    background: var(--page-background);
+}
+
+.app-mobile-body .events-page-header,
+.app-mobile-body .event-detail-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 1rem;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border-color);
+}
+
+.app-mobile-body .events-page-header .section-heading,
+.app-mobile-body .event-detail-header h1 {
+    margin: 0;
+    font-family: "EldVatten", Georgia, serif;
+    font-size: 1.7rem;
+    font-weight: normal;
+    overflow-wrap: anywhere;
+}
+
+.app-mobile-body .events-page-subtitle {
+    margin: 0.3rem 0 0;
+    color: var(--text-muted);
+    font-size: 0.88rem;
+}
+
+.app-mobile-body .event-breadcrumb {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    padding: 0.75rem 1rem;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border-color);
+    color: var(--text-muted);
+    font-size: 0.82rem;
+}
+
+.app-mobile-body .event-breadcrumb a,
+.app-mobile-body .event-list-item-heading h3 a {
+    color: var(--eldvatten-red);
+}
+
+.app-mobile-body .event-view-navigation,
+.app-mobile-body .event-filter-navigation {
+    display: flex;
+    gap: 0.5rem;
+    overflow-x: auto;
+    padding: 0.75rem 1rem;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border-color);
+}
+
+.app-mobile-body .event-view-navigation a,
+.app-mobile-body .event-filter-navigation a,
+.app-mobile-body .event-button {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0.45rem 0.75rem;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-small);
+    background: var(--surface);
+    color: var(--text-main);
+    font: inherit;
+    font-size: 0.88rem;
+    white-space: nowrap;
+}
+
+.app-mobile-body .event-view-navigation a.event-view-active,
+.app-mobile-body .event-filter-navigation a.event-filter-active,
+.app-mobile-body .event-button-primary {
+    background: var(--eldvatten-red);
+    border-color: var(--eldvatten-red);
+    color: white;
+    font-weight: 700;
+}
+
+.app-mobile-body .event-list-section {
+    padding: 1rem 1rem 0;
+}
+
+.app-mobile-body .event-list-section h2 {
+    margin: 0 0 0.7rem;
+    font-size: 1.05rem;
+}
+
+.app-mobile-body .event-list,
+.app-mobile-body .event-detail-layout,
+.app-mobile-body .event-detail-main,
+.app-mobile-body .event-detail-sidebar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+}
+
+.app-mobile-body .event-list,
+.app-mobile-body .event-detail-layout {
+    padding: 0.75rem 1rem 1rem;
+}
+
+.app-mobile-body .event-list-item {
+    display: grid;
+    grid-template-columns: 3.8rem minmax(0, 1fr);
+    gap: 0.8rem;
+    min-width: 0;
+    padding: 0.85rem;
+    background: var(--surface);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-small);
+}
+
+.app-mobile-body .event-date-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    align-self: start;
+    padding: 0.45rem 0.25rem;
+    background: var(--surface-muted);
+    border-radius: var(--radius-small);
+}
+
+.app-mobile-body .event-date-month {
+    color: var(--eldvatten-red);
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.app-mobile-body .event-date-day {
+    font-size: 1.45rem;
+    font-weight: 700;
+    line-height: 1.1;
+}
+
+.app-mobile-body .event-date-weekday,
+.app-mobile-body .event-list-item-meta,
+.app-mobile-body .event-list-item-description {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+
+.app-mobile-body .event-list-item-content,
+.app-mobile-body .event-detail-card {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.app-mobile-body .event-list-item-heading,
+.app-mobile-body .event-detail-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.4rem 0.6rem;
+}
+
+.app-mobile-body .event-list-item-heading h3 {
+    margin: 0;
+    font-size: 1rem;
+    line-height: 1.35;
+}
+
+.app-mobile-body .event-list-item-time,
+.app-mobile-body .event-list-item-meta,
+.app-mobile-body .event-list-item-description {
+    margin: 0.3rem 0 0;
+    line-height: 1.4;
+}
+
+.app-mobile-body .event-state {
+    display: inline-block;
+    padding: 0.16rem 0.4rem;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    color: var(--text-muted);
+    font-size: 0.7rem;
+    font-weight: 700;
+}
+
+.app-mobile-body .events-empty-state,
+.app-mobile-body .event-detail-card {
+    padding: 0.9rem;
+    background: var(--surface);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-small);
+}
+
+.app-mobile-body .event-detail-card h2 {
+    margin: 0 0 0.75rem;
+    font-size: 1.1rem;
+}
+
+.app-mobile-body .event-facts {
+    display: grid;
+    gap: 0.75rem;
+    margin: 0;
+}
+
+.app-mobile-body .event-facts dt {
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+
+.app-mobile-body .event-facts dd {
+    margin: 0.15rem 0 0;
+}
+
+.app-mobile-body .event-calendar {
+    padding: 1rem;
+}
+
+.app-mobile-body .event-calendar-header,
+.app-mobile-body .event-calendar-navigation {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.app-mobile-body .event-calendar-header h2 {
+    margin: 0;
+    font-size: 1.1rem;
+}
+
+.app-mobile-body .event-calendar-scroll {
+    overflow-x: auto;
+}
+
+.app-mobile-body .event-calendar-grid {
+    display: grid;
+    min-width: 640px;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    background: var(--surface);
+    border-top: 1px solid var(--border-color);
+    border-left: 1px solid var(--border-color);
+}
+
+.app-mobile-body .event-calendar-weekday,
+.app-mobile-body .event-calendar-day {
+    min-width: 0;
+    border-right: 1px solid var(--border-color);
+    border-bottom: 1px solid var(--border-color);
+}
+
+.app-mobile-body .event-calendar-weekday {
+    padding: 0.5rem 0.3rem;
+    background: var(--surface-muted);
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-align: center;
+}
+
+.app-mobile-body .event-calendar-day {
+    min-height: 5.5rem;
+    padding: 0.4rem;
+}
+
+.app-mobile-body .event-calendar-day-outside,
+.app-mobile-body .event-calendar-day-past {
+    background: var(--page-background);
+}
+
+.app-mobile-body .event-calendar-day-today {
+    outline: 2px solid var(--eldvatten-red);
+    outline-offset: -2px;
+}
+
+.app-mobile-body .event-calendar-date {
+    display: block;
+    margin-bottom: 0.3rem;
+    font-weight: 700;
+}
+
+.app-mobile-body .event-calendar-day-events {
+    display: grid;
+    gap: 0.25rem;
+}
+
+.app-mobile-body .event-calendar-event {
+    display: block;
+    padding: 0.25rem 0.35rem;
+    border-left: 3px solid var(--eldvatten-red);
+    background: var(--surface-muted);
+    font-size: 0.72rem;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+

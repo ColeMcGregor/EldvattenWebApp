@@ -1,5 +1,36 @@
 
 (() => {
+    const moreToggle = document.querySelector("[data-mobile-more-toggle]");
+    const moreMenu = document.querySelector("[data-mobile-more-menu]");
+
+    if (moreToggle && moreMenu) {
+        const closeButtons = moreMenu.querySelectorAll("[data-mobile-more-close]");
+
+        function setMoreMenu(open) {
+            moreMenu.classList.toggle("open", open);
+            moreMenu.hidden = !open;
+            moreToggle.setAttribute("aria-expanded", open ? "true" : "false");
+            document.body.style.overflow = open ? "hidden" : "";
+        }
+
+        moreToggle.addEventListener("click", () => {
+            setMoreMenu(!moreMenu.classList.contains("open"));
+        });
+
+        closeButtons.forEach((button) => {
+            button.addEventListener("click", () => {
+                setMoreMenu(false);
+            });
+        });
+
+        document.addEventListener("keydown", (event) => {
+            if (event.key === "Escape" && moreMenu.classList.contains("open")) {
+                setMoreMenu(false);
+                moreToggle.focus();
+            }
+        });
+    }
+
     const menu = document.querySelector("[data-account-menu]");
 
     if (menu) {

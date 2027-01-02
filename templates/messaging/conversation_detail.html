@@ -1,5 +1,5 @@
 
-{% extends "app/base_desktop.html" %}
+{% extends "app/base_app.html" %}
 {% load static %}
 
 {% block title %}
@@ -12,7 +12,7 @@
 {% block app_content %}
 
 <section
-    class="messages-workspace"
+    class="messages-workspace messages-detail-page"
     data-messages-workspace
 >
     {% include "messaging/_conversation_sidebar.html" %}
@@ -21,6 +21,13 @@
         class="messages-conversation-panel"
         aria-label="{{ conversation.display_title }}"
     >
+        <a
+            class="mobile-back-link messages-back-link"
+            href="{% url 'messaging:conversation_list' %}"
+        >
+            Back to Messages
+        </a>
+
         <header class="messages-conversation-header">
 
             <div class="messages-conversation-heading">

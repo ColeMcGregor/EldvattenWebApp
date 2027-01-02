@@ -49,18 +49,67 @@
                     {{ profile_user.community_name }}
                 </strong>
 
+                <span
+                    class="my-profile-status"
+                    aria-label="Account Status: {{ profile_user.get_account_status_display }}"
+                >
+                    {{ profile_user.get_account_status_display }}
+                </span>
+
             </div>
 
         </div>
 
         <dl class="my-profile-details">
 
-            <div>
+            <div class="my-profile-standing">
+                <dt>
+                    Citizenship
+                </dt>
+
+                <dd{% if not profile_citizenship %} class="my-profile-empty"{% endif %}>
+                    {% if profile_citizenship %}
+                        {{ profile_citizenship.citizenship_class.name }}
+                    {% else %}
+                        —
+                    {% endif %}
+                </dd>
+            </div>
+
+            <div class="my-profile-standing">
+                <dt>
+                    Social Rank
+                </dt>
+
+                <dd{% if not profile_social_rank %} class="my-profile-empty"{% endif %}>
+                    {% if profile_social_rank %}
+                        {{ profile_social_rank.social_rank.name }}
+                    {% else %}
+                        —
+                    {% endif %}
+                </dd>
+            </div>
+
+            <div class="my-profile-standing">
+                <dt>
+                    Chapter
+                </dt>
+
+                <dd{% if not profile_citizenship %} class="my-profile-empty"{% endif %}>
+                    {% if profile_citizenship %}
+                        {{ profile_citizenship.chapter.name }}
+                    {% else %}
+                        —
+                    {% endif %}
+                </dd>
+            </div>
+
+            <div class="my-profile-fact">
                 <dt>
                     Chosen Name
                 </dt>
 
-                <dd>
+                <dd{% if not profile_user.display_name %} class="my-profile-empty"{% endif %}>
                     {% if profile_user.display_name %}
                         {{ profile_user.display_name }}
                     {% else %}
@@ -69,7 +118,7 @@
                 </dd>
             </div>
 
-            <div>
+            <div class="my-profile-fact">
                 <dt>
                     Username
                 </dt>
@@ -79,62 +128,10 @@
                 </dd>
             </div>
 
-            <div>
-                <dt>
-                    Account Status
-                </dt>
-
-                <dd>
-                    {{ profile_user.get_account_status_display }}
-                </dd>
-            </div>
-
-            <div>
-                <dt>
-                    Citizenship
-                </dt>
-
-                <dd>
-                    {% if profile_citizenship %}
-                        {{ profile_citizenship.citizenship_class.name }}
-                    {% else %}
-                        —
-                    {% endif %}
-                </dd>
-            </div>
-
-            <div>
-                <dt>
-                    Social Rank
-                </dt>
-
-                <dd>
-                    {% if profile_social_rank %}
-                        {{ profile_social_rank.social_rank.name }}
-                    {% else %}
-                        —
-                    {% endif %}
-                </dd>
-            </div>
-
-            <div>
-                <dt>
-                    Chapter
-                </dt>
-
-                <dd>
-                    {% if profile_citizenship %}
-                        {{ profile_citizenship.chapter.name }}
-                    {% else %}
-                        —
-                    {% endif %}
-                </dd>
-            </div>
-
 
             {% if profile_households %}
 
-                <div>
+                <div class="my-profile-membership">
                     <dt>
                         Household
                     </dt>
@@ -153,7 +150,7 @@
 
             {% if profile_offices %}
 
-                <div>
+                <div class="my-profile-membership">
                     <dt>
                         Offices
                     </dt>
@@ -174,7 +171,7 @@
 
             {% if profile_governance_bodies %}
 
-                <div>
+                <div class="my-profile-membership">
                     <dt>
                         Governance Bodies
                     </dt>
@@ -193,7 +190,7 @@
 
             {% if profile_orders %}
 
-                <div>
+                <div class="my-profile-membership">
                     <dt>
                         Orders
                     </dt>
@@ -217,7 +214,7 @@
 
             {% if profile_household_leadership %}
 
-                <div>
+                <div class="my-profile-membership">
                     <dt>
                         Household Leadership
                     </dt>
@@ -238,7 +235,7 @@
 
             {% if profile_community_groups %}
 
-                <div>
+                <div class="my-profile-membership">
                     <dt>
                         Community Groups
                     </dt>

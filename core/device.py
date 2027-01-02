@@ -8,6 +8,7 @@ def is_mobile_request(request):
         "android",
         "iphone",
         "ipod",
+        "ipad",
         "mobile",
     )
 
@@ -27,3 +28,9 @@ def get_app_template(
         return mobile_template
 
     return desktop_template
+
+
+def mobile_app(request):
+    return {
+        "is_mobile_app": is_mobile_request(request),
+    }

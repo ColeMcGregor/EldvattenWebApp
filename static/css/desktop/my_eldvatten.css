@@ -1,7 +1,7 @@
 
 /* My Eldvatten */
 
-.my-eldvatten-header {
+.app-body .my-eldvatten-header {
     display: flex;
     align-items: center;
 
@@ -10,7 +10,7 @@
     border-bottom: 1px solid var(--border-color);
 }
 
-.my-eldvatten-header .section-heading {
+.app-body .my-eldvatten-header .section-heading {
     margin: 0;
 
     font-family: "EldVatten", Georgia, serif;
@@ -19,7 +19,7 @@
     line-height: 1;
 }
 
-.my-eldvatten-navigation {
+.app-body .my-eldvatten-navigation {
     display: flex;
     align-items: center;
 
@@ -30,7 +30,7 @@
     border-bottom: 1px solid var(--border-color);
 }
 
-.my-eldvatten-navigation-link {
+.app-body .my-eldvatten-navigation-link {
     display: block;
 
     padding: 0.85rem 1rem;
@@ -40,11 +40,11 @@
     font-size: 1rem;
 }
 
-.my-eldvatten-navigation-link:hover {
+.app-body .my-eldvatten-navigation-link:hover {
     color: var(--eldvatten-red);
 }
 
-.my-eldvatten-navigation-link.active {
+.app-body .my-eldvatten-navigation-link.active {
     color: var(--eldvatten-red);
 
     border-bottom-color: var(--eldvatten-red);
@@ -52,38 +52,38 @@
     font-weight: 700;
 }
 
-.my-eldvatten-content {
+.app-body .my-eldvatten-content {
     min-width: 0;
 }
 
-.my-eldvatten-section-header {
+.app-body .my-eldvatten-section-header {
     padding: 1.25rem 1.5rem;
 
     border-bottom: 1px solid var(--border-color);
 }
 
-.my-eldvatten-section-header h2 {
+.app-body .my-eldvatten-section-header h2 {
     margin: 0;
 
     font-size: 1.5rem;
 }
 
-.my-eldvatten-section-body {
+.app-body .my-eldvatten-section-body {
     padding: 1.5rem;
 }
 
-.my-eldvatten-action-link {
+.app-body .my-eldvatten-action-link {
     color: var(--eldvatten-red);
 }
 
-.my-eldvatten-action-link:hover {
+.app-body .my-eldvatten-action-link:hover {
     text-decoration: underline;
 }
 
 
 /* My Profile */
 
-.my-profile-identity {
+.app-body .my-profile-identity {
     display: flex;
     align-items: center;
 
@@ -91,34 +91,37 @@
 
     min-width: 0;
 
-    margin-bottom: 1.5rem;
-    padding-bottom: 1.5rem;
+    margin-bottom: 1.25rem;
+    padding: 1.15rem 1.25rem;
 
-    border-bottom: 1px solid var(--border-color);
+    background: var(--surface-muted);
+
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-small);
 }
 
-.my-profile-avatar {
+.app-body .my-profile-avatar {
     display: block;
 
-    width: 5.5rem;
-    height: 5.5rem;
+    width: 7rem;
+    height: 7rem;
 
     flex: 0 0 auto;
 
     object-fit: cover;
     object-position: center;
 
-    background: var(--surface-muted);
+    background: var(--surface);
 
     border: 1px solid var(--border-color);
     border-radius: 50%;
 }
 
-.my-profile-identity-details {
+.app-body .my-profile-identity-details {
     min-width: 0;
 }
 
-.my-profile-identity-label {
+.app-body .my-profile-identity-label {
     display: block;
 
     color: var(--text-muted);
@@ -127,58 +130,139 @@
     font-weight: 700;
 }
 
-.my-profile-identity-name {
+.app-body .my-profile-identity-name {
     display: block;
 
     margin-top: 0.2rem;
 
     color: var(--text-main);
 
-    font-size: 1.35rem;
-    line-height: 1.3;
+    font-family: "EldVatten", Georgia, serif;
+    font-size: 2rem;
+    font-weight: normal;
+    line-height: 1.15;
 
     overflow-wrap: anywhere;
 }
 
-.my-profile-details {
-    display: grid;
+.app-body .my-profile-status {
+    display: inline-flex;
+    align-items: center;
 
-    gap: 1.25rem;
+    min-height: 1.7rem;
 
-    margin: 0;
-}
+    margin-top: 0.55rem;
+    padding: 0.15rem 0.6rem;
 
-.my-profile-details div {
-    display: grid;
+    border: 1px solid var(--olive);
+    border-radius: 999px;
 
-    gap: 0.25rem;
-}
+    color: var(--olive);
 
-.my-profile-details dt {
+    font-size: 0.78rem;
     font-weight: 700;
 }
 
-.my-profile-details dd {
+.app-body .my-profile-details {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+
+    gap: 0.75rem 1.25rem;
+
+    margin: 0;
+}
+
+.app-body .my-profile-standing {
+    grid-column: span 2;
+
+    display: grid;
+    align-content: start;
+    gap: 0.25rem;
+
+    min-width: 0;
+
+    padding: 0.85rem 0.95rem;
+
+    background: var(--surface);
+
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-small);
+}
+
+.app-body .my-profile-fact,
+.app-body .my-profile-membership {
+    grid-column: span 3;
+
+    display: grid;
+    align-content: start;
+    gap: 0.25rem;
+
+    min-width: 0;
+
+    padding-top: 0.35rem;
+}
+
+.app-body .my-profile-membership {
+    grid-column: 1 / -1;
+}
+
+.app-body .my-profile-details dt {
+    color: var(--text-muted);
+
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+
+.app-body .my-profile-standing dd,
+.app-body .my-profile-fact dd {
     margin: 0;
 
     color: var(--text-main);
+
+    font-size: 1.02rem;
+    overflow-wrap: anywhere;
 }
 
-.my-profile-details dd span {
-    display: block;
+.app-body .my-profile-empty {
+    color: var(--text-muted);
+}
+
+.app-body .my-profile-membership dd {
+    display: flex;
+    flex-wrap: wrap;
+
+    gap: 0.4rem;
+
+    margin: 0;
+}
+
+.app-body .my-profile-membership dd span {
+    display: inline-flex;
+    align-items: center;
+
+    min-height: 1.8rem;
+
+    padding: 0.2rem 0.6rem;
+
+    background: var(--surface);
+
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+
+    font-size: 0.84rem;
 }
 
 
 /* My Posts */
 
-.my-posts-section-header {
+.app-body .my-posts-section-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
 }
 
-.my-posts-drafts-link {
+.app-body .my-posts-drafts-link {
     flex: 0 0 auto;
 
     padding: 0.45rem 0.75rem;
@@ -192,22 +276,22 @@
     text-decoration: none;
 }
 
-.my-posts-drafts-link:hover {
+.app-body .my-posts-drafts-link:hover {
     border-color: var(--eldvatten-red);
     color: var(--eldvatten-red);
 }
 
-.my-posts-drafts-link:focus-visible {
+.app-body .my-posts-drafts-link:focus-visible {
     outline: 2px solid var(--eldvatten-red);
     outline-offset: 2px;
 }
 
 
-.my-posts-list {
+.app-body .my-posts-list {
     display: grid;
 }
 
-.my-post-item {
+.app-body .my-post-item {
     padding: 1.25rem 1.5rem;
 
     background: var(--surface);
@@ -215,7 +299,7 @@
     border-bottom: 1px solid var(--border-color);
 }
 
-.my-post-item-header {
+.app-body .my-post-item-header {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
@@ -225,13 +309,13 @@
     margin-bottom: 0.75rem;
 }
 
-.my-post-item-date {
+.app-body .my-post-item-date {
     color: var(--text-muted);
 
     font-size: 0.9rem;
 }
 
-.my-post-item-visibility {
+.app-body .my-post-item-visibility {
     flex-shrink: 0;
 
     color: var(--eldvatten-red);
@@ -240,19 +324,19 @@
     font-weight: 700;
 }
 
-.my-post-item-body {
+.app-body .my-post-item-body {
     line-height: 1.5;
 }
 
-.my-post-item-body p {
+.app-body .my-post-item-body p {
     margin: 0 0 0.75rem;
 }
 
-.my-post-item-body p:last-child {
+.app-body .my-post-item-body p:last-child {
     margin-bottom: 0;
 }
 
-.my-post-item-meta {
+.app-body .my-post-item-meta {
     display: flex;
     flex-wrap: wrap;
 
@@ -268,7 +352,7 @@
     font-size: 0.85rem;
 }
 
-.my-posts-empty {
+.app-body .my-posts-empty {
     margin: 0;
 
     color: var(--text-muted);
@@ -277,7 +361,7 @@
 
 /* To-Do */
 
-.todo-section {
+.app-body .todo-section {
     margin-bottom: 1.5rem;
 
     background: var(--surface);
@@ -285,11 +369,11 @@
     border: 1px solid var(--border-color);
 }
 
-.todo-section:last-child {
+.app-body .todo-section:last-child {
     margin-bottom: 0;
 }
 
-.todo-section-header {
+.app-body .todo-section-header {
     padding: 0.9rem 1.1rem;
 
     background: var(--surface-muted);
@@ -297,18 +381,18 @@
     border-bottom: 1px solid var(--border-color);
 }
 
-.todo-section-header h3 {
+.app-body .todo-section-header h3 {
     margin: 0;
 
     font-size: 1.25rem;
 }
 
-.todo-section-content {
+.app-body .todo-section-content {
     display: flex;
     flex-direction: column;
 }
 
-.todo-item {
+.app-body .todo-item {
     display: block;
 
     padding: 1rem 1.1rem;
@@ -320,15 +404,15 @@
     text-decoration: none;
 }
 
-.todo-item:last-child {
+.app-body .todo-item:last-child {
     border-bottom: 0;
 }
 
-.todo-item:hover {
+.app-body .todo-item:hover {
     background: var(--surface-muted);
 }
 
-.todo-item-main {
+.app-body .todo-item-main {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
@@ -336,13 +420,13 @@
     gap: 1rem;
 }
 
-.todo-item-title {
+.app-body .todo-item-title {
     min-width: 0;
 
     font-weight: 700;
 }
 
-.todo-item-status {
+.app-body .todo-item-status {
     flex-shrink: 0;
 
     color: var(--text-muted);
@@ -350,7 +434,7 @@
     font-size: 0.9rem;
 }
 
-.todo-item-meta {
+.app-body .todo-item-meta {
     display: flex;
     flex-wrap: wrap;
 
@@ -363,13 +447,13 @@
     font-size: 0.9rem;
 }
 
-.todo-item-tag {
+.app-body .todo-item-tag {
     color: var(--eldvatten-red);
 
     font-weight: 700;
 }
 
-.todo-empty {
+.app-body .todo-empty {
     padding: 1rem 0;
 
     color: var(--text-muted);
@@ -378,7 +462,7 @@
 
 /* Notifications */
 
-.notification-controls {
+.app-body .notification-controls {
     display: grid;
 
     gap: 1rem;
@@ -386,24 +470,24 @@
     margin-bottom: 1.25rem;
 }
 
-.notification-filter-group {
+.app-body .notification-filter-group {
     display: grid;
 
     gap: 0.4rem;
 }
 
-.notification-filter-label {
+.app-body .notification-filter-label {
     font-weight: 700;
 }
 
-.notification-filter-options {
+.app-body .notification-filter-options {
     display: flex;
     flex-wrap: wrap;
 
     gap: 0.4rem;
 }
 
-.notification-filter-link {
+.app-body .notification-filter-link {
     padding: 0.4rem 0.7rem;
 
     background: var(--surface);
@@ -416,13 +500,13 @@
     font-size: 0.9rem;
 }
 
-.notification-filter-link:hover {
+.app-body .notification-filter-link:hover {
     color: var(--eldvatten-red);
 
     border-color: var(--eldvatten-red);
 }
 
-.notification-filter-link.active {
+.app-body .notification-filter-link.active {
     background: var(--surface-muted);
 
     border-color: var(--eldvatten-red);
@@ -432,7 +516,7 @@
     font-weight: 700;
 }
 
-.notification-summary {
+.app-body .notification-summary {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -444,13 +528,13 @@
     border-top: 1px solid var(--border-color);
 }
 
-.notification-unread-count {
+.app-body .notification-unread-count {
     color: var(--text-muted);
 
     font-size: 0.9rem;
 }
 
-.notification-text-button {
+.app-body .notification-text-button {
     padding: 0;
 
     background: transparent;
@@ -465,17 +549,17 @@
     cursor: pointer;
 }
 
-.notification-text-button:hover {
+.app-body .notification-text-button:hover {
     text-decoration: underline;
 }
 
-.notification-feed {
+.app-body .notification-feed {
     overflow: hidden;
 
     border: 1px solid var(--border-color);
 }
 
-.notification-item {
+.app-body .notification-item {
     position: relative;
 
     background: var(--surface);
@@ -483,17 +567,17 @@
     border-bottom: 1px solid var(--border-color);
 }
 
-.notification-item:last-child {
+.app-body .notification-item:last-child {
     border-bottom: 0;
 }
 
-.notification-item.unread {
+.app-body .notification-item.unread {
     background: var(--surface-muted);
 
     border-left: 3px solid var(--eldvatten-red);
 }
 
-.notification-item-open {
+.app-body .notification-item-open {
     display: block;
 
     padding: 1rem 1.1rem;
@@ -503,13 +587,13 @@
     text-decoration: none;
 }
 
-.notification-item-open:hover {
+.app-body .notification-item-open:hover {
     background: var(--surface-muted);
 
     color: inherit;
 }
 
-.notification-item-header {
+.app-body .notification-item-header {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
@@ -517,17 +601,17 @@
     gap: 1rem;
 }
 
-.notification-item-title {
+.app-body .notification-item-title {
     min-width: 0;
 
     font-weight: 500;
 }
 
-.notification-item.unread .notification-item-title {
+.app-body .notification-item.unread .notification-item-title {
     font-weight: 700;
 }
 
-.notification-unread-indicator {
+.app-body .notification-unread-indicator {
     flex-shrink: 0;
 
     color: var(--eldvatten-red);
@@ -536,7 +620,7 @@
     font-weight: 700;
 }
 
-.notification-item-meta {
+.app-body .notification-item-meta {
     display: flex;
     flex-wrap: wrap;
 
@@ -549,24 +633,24 @@
     font-size: 0.85rem;
 }
 
-.notification-item-message {
+.app-body .notification-item-message {
     margin: 0.65rem 0 0;
 
     line-height: 1.45;
 }
 
-.notification-item:not(.unread) .notification-item-message {
+.app-body .notification-item:not(.unread) .notification-item-message {
     color: var(--text-muted);
 }
 
-.notification-item-actions {
+.app-body .notification-item-actions {
     display: flex;
     justify-content: flex-end;
 
     padding: 0 1.1rem 0.85rem;
 }
 
-.notification-empty {
+.app-body .notification-empty {
     padding: 1rem 0;
 
     color: var(--text-muted);
@@ -575,7 +659,7 @@
 
 /* Settings */
 
-.settings-messages {
+.app-body .settings-messages {
     display: grid;
 
     gap: 0.5rem;
@@ -583,7 +667,7 @@
     margin-bottom: 1.5rem;
 }
 
-.settings-messages p {
+.app-body .settings-messages p {
     margin: 0;
 
     padding: 0.8rem 1rem;
@@ -593,7 +677,7 @@
     border: 1px solid var(--border-color);
 }
 
-.settings-section {
+.app-body .settings-section {
     margin-bottom: 1.5rem;
 
     background: var(--surface);
@@ -601,11 +685,11 @@
     border: 1px solid var(--border-color);
 }
 
-.settings-section:last-child {
+.app-body .settings-section:last-child {
     margin-bottom: 0;
 }
 
-.settings-section-header {
+.app-body .settings-section-header {
     padding: 1rem 1.1rem;
 
     background: var(--surface-muted);
@@ -613,13 +697,13 @@
     border-bottom: 1px solid var(--border-color);
 }
 
-.settings-section-header h3 {
+.app-body .settings-section-header h3 {
     margin: 0;
 
     font-size: 1.25rem;
 }
 
-.settings-section-header p {
+.app-body .settings-section-header p {
     margin: 0.35rem 0 0;
 
     color: var(--text-muted);
@@ -627,11 +711,11 @@
     font-size: 0.9rem;
 }
 
-.settings-section-body {
+.app-body .settings-section-body {
     padding: 1.1rem;
 }
 
-.settings-field {
+.app-body .settings-field {
     display: grid;
 
     gap: 0.35rem;
@@ -639,12 +723,12 @@
     margin-bottom: 1rem;
 }
 
-.settings-field label,
-.settings-field-label {
+.app-body .settings-field label,
+.app-body .settings-field-label {
     font-weight: 700;
 }
 
-.settings-field .form-input {
+.app-body .settings-field .form-input {
     width: 100%;
     max-width: 32rem;
 
@@ -660,24 +744,24 @@
     font: inherit;
 }
 
-.settings-readonly-value {
+.app-body .settings-readonly-value {
     color: var(--text-muted);
 }
 
-.settings-password-row {
+.app-body .settings-password-row {
     display: flex;
     align-items: center;
 
     gap: 1rem;
 }
 
-.settings-password-value {
+.app-body .settings-password-value {
     color: var(--text-muted);
 
     letter-spacing: 0.08em;
 }
 
-.settings-form-actions {
+.app-body .settings-form-actions {
     display: flex;
     justify-content: flex-end;
 
@@ -686,8 +770,8 @@
     border-top: 1px solid var(--border-color);
 }
 
-.settings-primary-button,
-.settings-secondary-button {
+.app-body .settings-primary-button,
+.app-body .settings-secondary-button {
     padding: 0.55rem 0.85rem;
 
     border-radius: var(--radius-small);
@@ -697,7 +781,7 @@
     cursor: pointer;
 }
 
-.settings-primary-button {
+.app-body .settings-primary-button {
     background: var(--eldvatten-red);
 
     border: 1px solid var(--eldvatten-red);
@@ -705,7 +789,7 @@
     color: white;
 }
 
-.settings-secondary-button {
+.app-body .settings-secondary-button {
     background: var(--surface);
 
     border: 1px solid var(--border-color);
@@ -713,21 +797,21 @@
     color: var(--text-main);
 }
 
-.settings-secondary-button:hover {
+.app-body .settings-secondary-button:hover {
     border-color: var(--eldvatten-red);
 
     color: var(--eldvatten-red);
 }
 
-.settings-category-heading {
+.app-body .settings-category-heading {
     margin: 1.2rem 0 0.4rem;
 
     font-weight: 700;
 }
 
-.settings-toggle-row,
-.settings-device-row,
-.settings-session-row {
+.app-body .settings-toggle-row,
+.app-body .settings-device-row,
+.app-body .settings-session-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -739,9 +823,9 @@
     border-bottom: 1px solid var(--border-color);
 }
 
-.settings-toggle-row p,
-.settings-device-row p,
-.settings-session-row p {
+.app-body .settings-toggle-row p,
+.app-body .settings-device-row p,
+.app-body .settings-session-row p {
     margin: 0.2rem 0 0;
 
     color: var(--text-muted);
@@ -749,21 +833,21 @@
     font-size: 0.9rem;
 }
 
-.settings-toggle-row input[type="checkbox"] {
+.app-body .settings-toggle-row input[type="checkbox"] {
     flex-shrink: 0;
 
     width: 1.1rem;
     height: 1.1rem;
 }
 
-.settings-device-actions {
+.app-body .settings-device-actions {
     display: flex;
     align-items: center;
 
     gap: 0.5rem;
 }
 
-.settings-modal {
+.app-body .settings-modal {
     position: fixed;
     inset: 0;
 
@@ -776,18 +860,18 @@
     padding: 1.5rem;
 }
 
-.settings-modal.open {
+.app-body .settings-modal.open {
     display: flex;
 }
 
-.settings-modal-backdrop {
+.app-body .settings-modal-backdrop {
     position: absolute;
     inset: 0;
 
     background: rgb(0 0 0 / 45%);
 }
 
-.settings-modal-dialog {
+.app-body .settings-modal-dialog {
     position: relative;
 
     z-index: 1;
@@ -800,7 +884,7 @@
     border-radius: var(--radius-small);
 }
 
-.settings-modal-header {
+.app-body .settings-modal-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -812,13 +896,13 @@
     border-bottom: 1px solid var(--border-color);
 }
 
-.settings-modal-header h2 {
+.app-body .settings-modal-header h2 {
     margin: 0;
 
     font-size: 1.35rem;
 }
 
-.settings-modal-close {
+.app-body .settings-modal-close {
     padding: 0.2rem 0.45rem;
 
     background: transparent;
@@ -834,11 +918,11 @@
     cursor: pointer;
 }
 
-.settings-modal-body {
+.app-body .settings-modal-body {
     padding: 1.1rem;
 }
 
-.settings-modal-actions {
+.app-body .settings-modal-actions {
     display: flex;
     justify-content: flex-end;
 
@@ -848,3 +932,960 @@
 
     border-top: 1px solid var(--border-color);
 }
+
+/* Mobile */
+
+/* My Eldvatten */
+
+.app-mobile-body .mobile-my-eldvatten-header {
+    padding: 1rem;
+
+    background: var(--surface);
+
+    border-bottom: 1px solid var(--border-color);
+}
+
+.app-mobile-body .mobile-my-eldvatten-header h1 {
+    margin: 0;
+
+    font-size: 1.8rem;
+}
+
+.app-mobile-body .mobile-my-eldvatten-tabs {
+    display: grid;
+    grid-template-columns:
+        minmax(0, 1fr)
+        minmax(0, 1fr)
+        minmax(0, 1fr)
+        minmax(0, 1.4fr)
+        minmax(44px, 0.65fr);
+
+    background: var(--surface);
+
+    border-bottom: 1px solid var(--border-color);
+}
+
+.app-mobile-body .mobile-my-eldvatten-tab {
+    min-width: 0;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    padding: 0.8rem 0.25rem;
+
+    border-bottom: 3px solid transparent;
+
+    color: var(--text-main);
+
+    font-size: 0.9rem;
+    font-weight: 700;
+    text-align: center;
+}
+
+.app-mobile-body .mobile-my-eldvatten-tab:hover,
+.app-mobile-body .mobile-my-eldvatten-tab.active {
+    color: var(--eldvatten-red);
+
+    border-bottom-color: var(--eldvatten-red);
+}
+
+.app-mobile-body .mobile-my-eldvatten-settings-tab {
+    padding-right: 0.4rem;
+    padding-left: 0.4rem;
+}
+
+.app-mobile-body .mobile-my-eldvatten-settings-icon {
+    display: block;
+
+    width: 22px;
+    height: 22px;
+
+    object-fit: contain;
+}
+
+.app-mobile-body .mobile-my-eldvatten-content {
+    width: 100%;
+}
+
+.app-mobile-body .my-eldvatten-section-header {
+    padding: 1rem;
+
+    border-bottom: 1px solid var(--border-color);
+}
+
+.app-mobile-body .my-eldvatten-section-header h2 {
+    margin: 0;
+
+    font-size: 1.35rem;
+}
+
+.app-mobile-body .my-eldvatten-section-body {
+    padding: 1rem;
+}
+
+.app-mobile-body .my-eldvatten-action-link {
+    color: var(--eldvatten-red);
+}
+
+
+/* My Profile */
+
+.app-mobile-body .my-profile-identity {
+    display: grid;
+    justify-items: center;
+
+    gap: 0.7rem;
+
+    margin-bottom: 0.85rem;
+    padding: 1rem 0.85rem;
+
+    background: var(--surface-muted);
+
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-small);
+
+    text-align: center;
+}
+
+.app-mobile-body .my-profile-avatar {
+    display: block;
+
+    width: 5.5rem;
+    height: 5.5rem;
+
+    object-fit: cover;
+    object-position: center;
+
+    background: var(--surface);
+
+    border: 1px solid var(--border-color);
+    border-radius: 50%;
+}
+
+.app-mobile-body .my-profile-identity-details {
+    min-width: 0;
+}
+
+.app-mobile-body .my-profile-identity-label {
+    display: block;
+
+    color: var(--text-muted);
+
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+
+.app-mobile-body .my-profile-identity-name {
+    display: block;
+
+    margin-top: 0.15rem;
+
+    font-family: "EldVatten", Georgia, serif;
+    font-size: 1.55rem;
+    font-weight: normal;
+    line-height: 1.15;
+
+    overflow-wrap: anywhere;
+}
+
+.app-mobile-body .my-profile-status {
+    display: inline-flex;
+    align-items: center;
+
+    min-height: 1.7rem;
+
+    margin-top: 0.5rem;
+    padding: 0.15rem 0.6rem;
+
+    border: 1px solid var(--olive);
+    border-radius: 999px;
+
+    color: var(--olive);
+
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+
+.app-mobile-body .my-profile-details {
+    display: grid;
+
+    gap: 0.65rem;
+
+    margin: 0;
+}
+
+.app-mobile-body .my-profile-standing,
+.app-mobile-body .my-profile-fact,
+.app-mobile-body .my-profile-membership {
+    display: grid;
+    gap: 0.2rem;
+
+    min-width: 0;
+}
+
+.app-mobile-body .my-profile-standing {
+    padding: 0.75rem 0.85rem;
+
+    background: var(--surface);
+
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-small);
+}
+
+.app-mobile-body .my-profile-fact,
+.app-mobile-body .my-profile-membership {
+    padding: 0.15rem 0.1rem;
+}
+
+.app-mobile-body .my-profile-details dt {
+    color: var(--text-muted);
+
+    font-size: 0.76rem;
+    font-weight: 700;
+}
+
+.app-mobile-body .my-profile-details dd {
+    margin: 0;
+
+    overflow-wrap: anywhere;
+}
+
+.app-mobile-body .my-profile-empty {
+    color: var(--text-muted);
+}
+
+.app-mobile-body .my-profile-membership dd {
+    display: flex;
+    flex-wrap: wrap;
+
+    gap: 0.4rem;
+}
+
+.app-mobile-body .my-profile-membership dd span {
+    display: inline-flex;
+    align-items: center;
+
+    min-height: 1.8rem;
+
+    padding: 0.2rem 0.6rem;
+
+    background: var(--surface);
+
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+
+    font-size: 0.84rem;
+}
+
+
+/* My Posts */
+
+.app-mobile-body .my-posts-list {
+    display: grid;
+}
+
+.app-mobile-body .my-post-item {
+    padding: 1rem;
+
+    background: var(--surface);
+
+    border-bottom: 1px solid var(--border-color);
+}
+
+.app-mobile-body .my-post-item-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+
+    gap: 0.75rem;
+
+    margin-bottom: 0.65rem;
+}
+
+.app-mobile-body .my-post-item-date {
+    color: var(--text-muted);
+
+    font-size: 0.85rem;
+}
+
+.app-mobile-body .my-post-item-visibility {
+    flex-shrink: 0;
+
+    color: var(--eldvatten-red);
+
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+.app-mobile-body .my-post-item-body {
+    line-height: 1.45;
+}
+
+.app-mobile-body .my-post-item-body p {
+    margin: 0 0 0.7rem;
+}
+
+.app-mobile-body .my-post-item-body p:last-child {
+    margin-bottom: 0;
+}
+
+.app-mobile-body .my-post-item-meta {
+    display: flex;
+    flex-wrap: wrap;
+
+    gap: 0.35rem 0.8rem;
+
+    margin-top: 0.8rem;
+    padding-top: 0.65rem;
+
+    border-top: 1px solid var(--border-color);
+
+    color: var(--text-muted);
+
+    font-size: 0.8rem;
+}
+
+.app-mobile-body .my-posts-empty {
+    margin: 0;
+
+    color: var(--text-muted);
+}
+
+
+/* To-Do */
+
+.app-mobile-body .todo-section {
+    margin-bottom: 1rem;
+
+    background: var(--surface);
+
+    border: 1px solid var(--border-color);
+}
+
+.app-mobile-body .todo-section:last-child {
+    margin-bottom: 0;
+}
+
+.app-mobile-body .todo-section-header {
+    padding: 0.8rem 0.9rem;
+
+    background: var(--surface-muted);
+
+    border-bottom: 1px solid var(--border-color);
+}
+
+.app-mobile-body .todo-section-header h3 {
+    margin: 0;
+
+    font-size: 1.15rem;
+}
+
+.app-mobile-body .todo-section-content {
+    display: flex;
+    flex-direction: column;
+}
+
+.app-mobile-body .todo-item {
+    display: block;
+
+    padding: 0.9rem;
+
+    color: inherit;
+
+    border-bottom: 1px solid var(--border-color);
+
+    text-decoration: none;
+}
+
+.app-mobile-body .todo-item:last-child {
+    border-bottom: 0;
+}
+
+.app-mobile-body .todo-item:hover {
+    background: var(--surface-muted);
+}
+
+.app-mobile-body .todo-item-main {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+
+    gap: 0.75rem;
+}
+
+.app-mobile-body .todo-item-title {
+    min-width: 0;
+
+    font-weight: 700;
+}
+
+.app-mobile-body .todo-item-status {
+    flex-shrink: 0;
+
+    color: var(--text-muted);
+
+    font-size: 0.85rem;
+}
+
+.app-mobile-body .todo-item-meta {
+    display: flex;
+    flex-wrap: wrap;
+
+    gap: 0.35rem 0.8rem;
+
+    margin-top: 0.4rem;
+
+    color: var(--text-muted);
+
+    font-size: 0.85rem;
+}
+
+.app-mobile-body .todo-item-tag {
+    color: var(--eldvatten-red);
+
+    font-weight: 700;
+}
+
+.app-mobile-body .todo-empty {
+    padding: 0.8rem 0;
+
+    color: var(--text-muted);
+}
+
+
+/* Notification Feed */
+
+.app-mobile-body .notification-controls {
+    display: grid;
+
+    gap: 1rem;
+
+    margin-bottom: 1rem;
+}
+
+.app-mobile-body .notification-filter-group {
+    display: grid;
+
+    gap: 0.4rem;
+}
+
+.app-mobile-body .notification-filter-label {
+    font-weight: 700;
+}
+
+.app-mobile-body .notification-filter-options {
+    display: flex;
+    flex-wrap: wrap;
+
+    gap: 0.35rem;
+}
+
+.app-mobile-body .notification-filter-link {
+    padding: 0.4rem 0.6rem;
+
+    background: var(--surface);
+
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-small);
+
+    color: var(--text-main);
+
+    font-size: 0.85rem;
+}
+
+.app-mobile-body .notification-filter-link.active {
+    background: var(--surface-muted);
+
+    border-color: var(--eldvatten-red);
+
+    color: var(--eldvatten-red);
+
+    font-weight: 700;
+}
+
+.app-mobile-body .notification-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    gap: 0.75rem;
+
+    padding-top: 0.8rem;
+
+    border-top: 1px solid var(--border-color);
+}
+
+.app-mobile-body .notification-unread-count {
+    color: var(--text-muted);
+
+    font-size: 0.85rem;
+}
+
+.app-mobile-body .notification-text-button {
+    padding: 0;
+
+    background: transparent;
+
+    border: 0;
+
+    color: var(--eldvatten-red);
+
+    font: inherit;
+    font-size: 0.85rem;
+
+    cursor: pointer;
+}
+
+.app-mobile-body .notification-feed {
+    overflow: hidden;
+
+    border: 1px solid var(--border-color);
+}
+
+.app-mobile-body .notification-item {
+    position: relative;
+
+    background: var(--surface);
+
+    border-bottom: 1px solid var(--border-color);
+}
+
+.app-mobile-body .notification-item:last-child {
+    border-bottom: 0;
+}
+
+.app-mobile-body .notification-item.unread {
+    background: var(--surface-muted);
+
+    border-left: 3px solid var(--eldvatten-red);
+}
+
+.app-mobile-body .notification-item-open {
+    display: block;
+
+    padding: 0.9rem;
+
+    color: inherit;
+
+    text-decoration: none;
+}
+
+.app-mobile-body .notification-item-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+
+    gap: 0.75rem;
+}
+
+.app-mobile-body .notification-item-title {
+    min-width: 0;
+
+    font-weight: 500;
+}
+
+.app-mobile-body .notification-item.unread .notification-item-title {
+    font-weight: 700;
+}
+
+.app-mobile-body .notification-unread-indicator {
+    flex-shrink: 0;
+
+    color: var(--eldvatten-red);
+
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+.app-mobile-body .notification-item-meta {
+    display: flex;
+    flex-wrap: wrap;
+
+    gap: 0.3rem 0.8rem;
+
+    margin-top: 0.35rem;
+
+    color: var(--text-muted);
+
+    font-size: 0.8rem;
+}
+
+.app-mobile-body .notification-item-message {
+    margin: 0.6rem 0 0;
+
+    line-height: 1.4;
+}
+
+.app-mobile-body .notification-item:not(.unread) .notification-item-message {
+    color: var(--text-muted);
+}
+
+.app-mobile-body .notification-item-actions {
+    display: flex;
+    justify-content: flex-end;
+
+    padding: 0 0.9rem 0.8rem;
+}
+
+.app-mobile-body .notification-empty {
+    padding: 0.8rem 0;
+
+    color: var(--text-muted);
+}
+
+
+/* Settings */
+
+.app-mobile-body .settings-messages {
+    display: grid;
+
+    gap: 0.5rem;
+
+    margin-bottom: 1rem;
+}
+
+.app-mobile-body .settings-messages p {
+    margin: 0;
+
+    padding: 0.75rem 0.8rem;
+
+    background: var(--surface-muted);
+
+    border: 1px solid var(--border-color);
+}
+
+.app-mobile-body .settings-section {
+    margin-bottom: 1rem;
+
+    background: var(--surface);
+
+    border: 1px solid var(--border-color);
+}
+
+.app-mobile-body .settings-section:last-child {
+    margin-bottom: 0;
+}
+
+.app-mobile-body .settings-section-header {
+    padding: 0.85rem 0.9rem;
+
+    background: var(--surface-muted);
+
+    border-bottom: 1px solid var(--border-color);
+}
+
+.app-mobile-body .settings-section-header h3 {
+    margin: 0;
+
+    font-size: 1.15rem;
+}
+
+.app-mobile-body .settings-section-header p {
+    margin: 0.35rem 0 0;
+
+    color: var(--text-muted);
+
+    font-size: 0.85rem;
+}
+
+.app-mobile-body .settings-section-body {
+    padding: 0.9rem;
+}
+
+.app-mobile-body .settings-field {
+    display: grid;
+
+    gap: 0.35rem;
+
+    margin-bottom: 1rem;
+}
+
+.app-mobile-body .settings-field label,
+.app-mobile-body .settings-field-label {
+    font-weight: 700;
+}
+
+.app-mobile-body .settings-field .form-input {
+    width: 100%;
+
+    padding: 0.6rem 0.65rem;
+
+    background: var(--surface);
+
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-small);
+
+    color: var(--text-main);
+
+    font: inherit;
+}
+
+.app-mobile-body .settings-readonly-value {
+    color: var(--text-muted);
+}
+
+.app-mobile-body .settings-password-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    gap: 0.75rem;
+}
+
+.app-mobile-body .settings-password-value {
+    color: var(--text-muted);
+
+    letter-spacing: 0.08em;
+}
+
+.app-mobile-body .settings-form-actions {
+    display: flex;
+    justify-content: flex-end;
+
+    padding-top: 0.8rem;
+
+    border-top: 1px solid var(--border-color);
+}
+
+.app-mobile-body .settings-primary-button,
+.app-mobile-body .settings-secondary-button {
+    padding: 0.55rem 0.75rem;
+
+    border-radius: var(--radius-small);
+
+    font: inherit;
+
+    cursor: pointer;
+}
+
+.app-mobile-body .settings-primary-button {
+    background: var(--eldvatten-red);
+
+    border: 1px solid var(--eldvatten-red);
+
+    color: white;
+}
+
+.app-mobile-body .settings-secondary-button {
+    background: var(--surface);
+
+    border: 1px solid var(--border-color);
+
+    color: var(--text-main);
+}
+
+.app-mobile-body .settings-category-heading {
+    margin: 1rem 0 0.35rem;
+
+    font-weight: 700;
+}
+
+.app-mobile-body .settings-toggle-row,
+.app-mobile-body .settings-device-row,
+.app-mobile-body .settings-session-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    gap: 0.75rem;
+
+    padding: 0.8rem 0;
+
+    border-bottom: 1px solid var(--border-color);
+}
+
+.app-mobile-body .settings-toggle-row p,
+.app-mobile-body .settings-device-row p,
+.app-mobile-body .settings-session-row p {
+    margin: 0.2rem 0 0;
+
+    color: var(--text-muted);
+
+    font-size: 0.85rem;
+}
+
+.app-mobile-body .settings-toggle-row input[type="checkbox"] {
+    flex-shrink: 0;
+
+    width: 1.15rem;
+    height: 1.15rem;
+}
+
+.app-mobile-body .settings-device-actions {
+    display: flex;
+    align-items: center;
+
+    gap: 0.5rem;
+}
+
+
+/* Settings Modal */
+
+.app-mobile-body .settings-modal {
+    position: fixed;
+    inset: 0;
+
+    z-index: 1000;
+
+    display: none;
+    align-items: center;
+    justify-content: center;
+
+    padding: 1rem;
+}
+
+.app-mobile-body .settings-modal.open {
+    display: flex;
+}
+
+.app-mobile-body .settings-modal-backdrop {
+    position: absolute;
+    inset: 0;
+
+    background: rgb(0 0 0 / 45%);
+}
+
+.app-mobile-body .settings-modal-dialog {
+    position: relative;
+
+    z-index: 1;
+
+    width: 100%;
+    max-width: 34rem;
+    max-height: calc(100vh - 2rem);
+
+    overflow-y: auto;
+
+    background: var(--surface);
+
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-small);
+}
+
+.app-mobile-body .settings-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    gap: 1rem;
+
+    padding: 0.9rem;
+
+    border-bottom: 1px solid var(--border-color);
+}
+
+.app-mobile-body .settings-modal-header h2 {
+    margin: 0;
+
+    font-size: 1.25rem;
+}
+
+.app-mobile-body .settings-modal-close {
+    padding: 0.2rem 0.45rem;
+
+    background: transparent;
+
+    border: 0;
+
+    color: var(--text-muted);
+
+    font: inherit;
+    font-size: 1.5rem;
+    line-height: 1;
+
+    cursor: pointer;
+}
+
+.app-mobile-body .settings-modal-body {
+    padding: 0.9rem;
+}
+
+.app-mobile-body .settings-modal-actions {
+    display: flex;
+    justify-content: flex-end;
+
+    gap: 0.5rem;
+
+    padding: 0.9rem;
+
+    border-top: 1px solid var(--border-color);
+}
+
+
+@media (max-width: 440px) {
+    .app-mobile-body .settings-password-row,
+.app-mobile-body .settings-device-row,
+.app-mobile-body .settings-session-row {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .app-mobile-body .settings-device-actions {
+        width: 100%;
+    }
+
+    .app-mobile-body .settings-device-actions button {
+        width: 100%;
+    }
+
+    .app-mobile-body .settings-session-row form,
+.app-mobile-body .settings-session-row form button {
+        width: 100%;
+    }
+
+    .app-mobile-body .settings-modal-actions {
+        flex-direction: column-reverse;
+    }
+
+    .app-mobile-body .settings-modal-actions button {
+        width: 100%;
+    }
+
+    .app-mobile-body .todo-item-main {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 0.25rem;
+    }
+
+    .app-mobile-body .mobile-my-eldvatten-tab {
+        padding-right: 0.15rem;
+        padding-left: 0.15rem;
+        font-size: 0.82rem;
+    }
+
+    .app-mobile-body .mobile-my-eldvatten-settings-icon {
+        width: 20px;
+        height: 20px;
+    }
+}
+
+.app-body .notification-settings,
+.app-mobile-body .notification-settings {
+    padding: 1rem;
+}
+
+.app-body .notification-settings-header h1,
+.app-mobile-body .notification-settings-header h1 {
+    margin: 0 0 0.4rem;
+    font-size: 1.7rem;
+}
+
+.app-body .notification-settings-section,
+.app-mobile-body .notification-settings-section {
+    margin-top: 1.25rem;
+}
+
+.app-body .notification-setting-row,
+.app-mobile-body .notification-setting-row {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 44px;
+}
+
+.app-mobile-body .notification-settings button,
+.app-mobile-body .notification-settings input {
+    min-height: 44px;
+}
+

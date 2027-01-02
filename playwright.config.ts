@@ -40,6 +40,7 @@ export default defineConfig({
     {
       name: 'chromium',
       testMatch: '**/*.spec.ts',
+      testIgnore: '**/mobile-suite.spec.ts',
       use: { ...devices['Desktop Chrome'] },
       dependencies: ['setup'],
     },
@@ -47,6 +48,7 @@ export default defineConfig({
     {
       name: 'firefox',
       testMatch: '**/*.spec.ts',
+      testIgnore: '**/mobile-suite.spec.ts',
       use: { ...devices['Desktop Firefox'] },
       dependencies: ['setup'],
     },
@@ -54,7 +56,15 @@ export default defineConfig({
     {
       name: 'webkit',
       testMatch: '**/*.spec.ts',
+      testIgnore: '**/mobile-suite.spec.ts',
       use: { ...devices['Desktop Safari'] },
+      dependencies: ['setup'],
+    },
+
+    {
+      name: 'mobile',
+      testMatch: '**/mobile-suite.spec.ts',
+      use: { ...devices['iPhone 13'] },
       dependencies: ['setup'],
     },
   ],

@@ -1,64 +1,64 @@
 
-.directory-page {
+.app-body .directory-page {
     min-width: 0;
 }
 
-.directory-header {
+.app-body .directory-header {
     padding: 1rem 1.5rem;
     border-bottom: 1px solid var(--border-color);
 }
 
-.directory-header .section-heading {
+.app-body .directory-header .section-heading {
     margin: 0;
     font-family: "EldVatten", Georgia, serif;
     font-size: 2.2rem;
     font-weight: normal;
 }
 
-.directory-header p {
+.app-body .directory-header p {
     margin: 0.5rem 0 0;
     color: var(--text-muted);
 }
 
-.directory-group-tabs {
+.app-body .directory-group-tabs {
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
     padding: 1rem 1.5rem 0;
 }
 
-.directory-tab {
+.app-body .directory-tab {
     padding: 0.5rem 0.85rem;
     border: 1px solid var(--border-color);
     border-radius: var(--radius-small);
 }
 
-.directory-tab:hover,
-.directory-tab.active {
+.app-body .directory-tab:hover,
+.app-body .directory-tab.active {
     color: var(--eldvatten-red);
     background: var(--surface-muted);
 }
 
-.directory-tab.active {
+.app-body .directory-tab.active {
     font-weight: 700;
 }
 
-.directory-filters {
+.app-body .directory-filters {
     display: grid;
     gap: 0.5rem;
     padding: 1.25rem 1.5rem;
     border-bottom: 1px solid var(--border-color);
 }
 
-.directory-filter-row {
+.app-body .directory-filter-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.75rem;
 }
 
-.directory-filter-row input,
-.directory-filter-row select {
+.app-body .directory-filter-row input,
+.app-body .directory-filter-row select {
     min-height: 2.5rem;
     padding: 0.5rem;
     border: 1px solid var(--border-color);
@@ -68,18 +68,18 @@
     font: inherit;
 }
 
-.directory-filter-row input {
+.app-body .directory-filter-row input {
     flex: 1 1 14rem;
     min-width: 0;
 }
 
-.directory-filter-row select {
+.app-body .directory-filter-row select {
     width: 18rem;
     min-width: 16rem;
     max-width: 100%;
 }
 
-.directory-filter-row button {
+.app-body .directory-filter-row button {
     padding: 0.55rem 1rem;
     border: 0;
     border-radius: var(--radius-small);
@@ -89,23 +89,23 @@
     cursor: pointer;
 }
 
-.directory-reset {
+.app-body .directory-reset {
     text-decoration: underline;
 }
 
-.directory-layout {
+.app-body .directory-layout {
     display: grid;
     grid-template-columns: minmax(14rem, 1fr) minmax(0, 2fr);
     min-width: 0;
     min-height: 24rem;
 }
 
-.directory-member-list {
+.app-body .directory-member-list {
     min-width: 0;
     border-right: 1px solid var(--border-color);
 }
 
-.directory-member-list h2 {
+.app-body .directory-member-list h2 {
     margin: 0;
     padding: 1rem 1.25rem;
     border-bottom: 1px solid var(--border-color);
@@ -115,7 +115,7 @@
 
 /* Directory Member List */
 
-.directory-member {
+.app-body .directory-member {
     display: flex;
     align-items: center;
 
@@ -132,7 +132,7 @@
     text-decoration: none;
 }
 
-.directory-member-avatar {
+.app-body .directory-member-avatar {
     display: block;
 
     width: 2.75rem;
@@ -149,7 +149,7 @@
     border-radius: 50%;
 }
 
-.directory-member-details {
+.app-body .directory-member-details {
     display: flex;
     flex-direction: column;
 
@@ -159,7 +159,7 @@
     flex: 1 1 auto;
 }
 
-.directory-member-name {
+.app-body .directory-member-name {
     display: block;
 
     min-width: 0;
@@ -171,7 +171,7 @@
     overflow-wrap: anywhere;
 }
 
-.directory-member-username {
+.app-body .directory-member-username {
     display: block;
 
     min-width: 0;
@@ -184,17 +184,17 @@
     overflow-wrap: anywhere;
 }
 
-.directory-member:hover,
-.directory-member.active {
+.app-body .directory-member:hover,
+.app-body .directory-member.active {
     background: var(--surface-muted);
 }
 
-.directory-member.active {
+.app-body .directory-member.active {
     border-left: 3px solid var(--eldvatten-red);
     padding-left: calc(1.25rem - 3px);
 }
 
-.directory-member:focus-visible {
+.app-body .directory-member:focus-visible {
     outline: 2px solid var(--eldvatten-red);
     outline-offset: -3px;
 }
@@ -202,33 +202,191 @@
 
 /* Selected Member Profile */
 
-.directory-profile {
+.app-body .directory-profile {
     min-width: 0;
 }
 
-.directory-empty,
-.directory-empty-profile {
+.app-body .directory-empty,
+.app-body .directory-empty-profile {
     padding: 1.5rem;
     color: var(--text-muted);
 }
 
-.directory-empty-profile h2 {
+.app-body .directory-empty-profile h2 {
     margin-top: 0;
     color: var(--text-main);
 }
 
 
 @media (max-width: 760px) {
-    .directory-layout {
+    .app-body .directory-layout {
         grid-template-columns: minmax(0, 1fr);
     }
 
-    .directory-member-list {
+    .app-body .directory-member-list {
         border-right: 0;
         border-bottom: 1px solid var(--border-color);
     }
 
-    .directory-filter-row select {
+    .app-body .directory-filter-row select {
         max-width: 100%;
     }
 }
+
+/* Mobile */
+
+.app-mobile-body .directory-page {
+    min-width: 0;
+    padding-bottom: 1.5rem;
+    background: var(--page-background);
+}
+
+.app-mobile-body .directory-header,
+.app-mobile-body .directory-group-tabs,
+.app-mobile-body .directory-filters {
+    padding: 1rem;
+    background: var(--surface);
+}
+
+.app-mobile-body .directory-header,
+.app-mobile-body .directory-filters {
+    border-bottom: 1px solid var(--border-color);
+}
+
+.app-mobile-body .directory-header .section-heading {
+    margin: 0;
+    font-family: "EldVatten", Georgia, serif;
+    font-size: 1.7rem;
+    font-weight: normal;
+}
+
+.app-mobile-body .directory-header p {
+    margin: 0.35rem 0 0;
+    color: var(--text-muted);
+}
+
+.app-mobile-body .directory-group-tabs {
+    display: flex;
+    gap: 0.5rem;
+    overflow-x: auto;
+}
+
+.app-mobile-body .directory-tab {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0.45rem 0.8rem;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-small);
+    white-space: nowrap;
+}
+
+.app-mobile-body .directory-tab.active {
+    background: var(--surface-muted);
+    color: var(--eldvatten-red);
+    font-weight: 700;
+}
+
+.app-mobile-body .directory-filters {
+    display: grid;
+    gap: 0.5rem;
+}
+
+.app-mobile-body .directory-filter-row {
+    display: grid;
+    gap: 0.6rem;
+}
+
+.app-mobile-body .directory-filter-row input,
+.app-mobile-body .directory-filter-row select,
+.app-mobile-body .directory-filter-row button {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0.5rem 0.65rem;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-small);
+    background: var(--surface);
+    color: var(--text-main);
+    font: inherit;
+}
+
+.app-mobile-body .directory-filter-row button {
+    background: var(--eldvatten-red);
+    border-color: var(--eldvatten-red);
+    color: white;
+    font-weight: 700;
+}
+
+.app-mobile-body .directory-reset {
+    color: var(--eldvatten-red);
+    font-weight: 700;
+}
+
+.app-mobile-body .directory-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.app-mobile-body .directory-member-list {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border-color);
+}
+
+.app-mobile-body .directory-member-list h2 {
+    margin: 0;
+    padding: 0.85rem 1rem;
+    border-bottom: 1px solid var(--border-color);
+    font-size: 1.05rem;
+}
+
+.app-mobile-body .directory-member {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 64px;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--border-color);
+    color: var(--text-main);
+}
+
+.app-mobile-body .directory-member.active {
+    background: var(--surface-muted);
+    box-shadow: inset 3px 0 0 var(--eldvatten-red);
+}
+
+.app-mobile-body .directory-member-avatar {
+    width: 44px;
+    height: 44px;
+    flex: 0 0 auto;
+    object-fit: cover;
+    border: 1px solid var(--border-color);
+    border-radius: 50%;
+}
+
+.app-mobile-body .directory-member-details {
+    display: grid;
+    gap: 0.1rem;
+    min-width: 0;
+}
+
+.app-mobile-body .directory-member-name {
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.app-mobile-body .directory-member-username,
+.app-mobile-body .directory-empty,
+.app-mobile-body .directory-empty-profile {
+    color: var(--text-muted);
+    font-size: 0.84rem;
+}
+
+.app-mobile-body .directory-profile,
+.app-mobile-body .directory-empty,
+.app-mobile-body .directory-empty-profile {
+    padding: 1rem;
+    background: var(--surface);
+}
+

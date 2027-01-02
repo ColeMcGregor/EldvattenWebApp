@@ -1,14 +1,14 @@
-.voting-page {
+.app-body .voting-page {
     min-width: 0;
     padding-bottom: 2rem;
     background: var(--page-background);
 }
 
-.voting-page [hidden] {
+.app-body .voting-page [hidden] {
     display: none !important;
 }
 
-.voting-breadcrumb {
+.app-body .voting-breadcrumb {
     display: flex;
     gap: 0.4rem;
     flex-wrap: wrap;
@@ -20,11 +20,11 @@
     overflow-wrap: anywhere;
 }
 
-.voting-breadcrumb a {
+.app-body .voting-breadcrumb a {
     color: var(--eldvatten-red);
 }
 
-.voting-page-header {
+.app-body .voting-page-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -35,19 +35,19 @@
     background: var(--surface);
 }
 
-.voting-page-header h1, .voting-page-content > h1 {
+.app-body .voting-page-header h1, .app-body .voting-page-content > h1 {
     margin: 0;
     font: normal 2.2rem/1.2 'EldVatten', Georgia, serif;
     overflow-wrap: anywhere;
 }
 
-.voting-page-header p {
+.app-body .voting-page-header p {
     margin: 0.35rem 0 0;
     font-size: 0.9rem;
     color: var(--text-muted);
 }
 
-.voting-tabs {
+.app-body .voting-tabs {
     display: flex;
     flex-wrap: wrap;
     gap: 0.3rem;
@@ -56,7 +56,7 @@
     border-bottom: 1px solid var(--border-color);
 }
 
-.voting-tabs a {
+.app-body .voting-tabs a {
     border: 1px solid var(--border-color);
     border-radius: var(--radius-small) var(--radius-small) 0 0;
     background: var(--surface-muted);
@@ -65,37 +65,37 @@
     font-weight: 700;
 }
 
-.voting-tabs a.active {
+.app-body .voting-tabs a.active {
     color: var(--eldvatten-red);
     background: var(--surface);
     border-bottom-color: var(--surface);
 }
 
-.voting-page-content {
+.app-body .voting-page-content {
     min-width: 0;
     padding: 1.25rem 1.5rem;
 }
 
-.voting-page-content > h1 {
+.app-body .voting-page-content > h1 {
     margin-bottom: 1rem;
 }
 
-.voting-page-content > h2 {
+.app-body .voting-page-content > h2 {
     font-size: 1.15rem;
     margin: 1.5rem 0 0.8rem;
 }
 
-.voting-page-content > p {
+.app-body .voting-page-content > p {
     overflow-wrap: anywhere;
 }
 
-.voting-page-content > hr {
+.app-body .voting-page-content > hr {
     margin: 1.5rem 0;
     border: 0;
     border-top: 1px solid var(--border-color);
 }
 
-.voting-page-content > dl {
+.app-body .voting-page-content > dl {
     display: grid;
     grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr);
     gap: 0.5rem 1rem;
@@ -105,23 +105,23 @@
     border-radius: var(--radius-small);
 }
 
-.voting-page-content > dl dt {
+.app-body .voting-page-content > dl dt {
     color: var(--text-muted);
 }
 
-.voting-page-content > dl dd {
+.app-body .voting-page-content > dl dd {
     margin: 0;
     overflow-wrap: anywhere;
 }
 
-.voting-page-content > ul, .voting-page-content > ol {
+.app-body .voting-page-content > ul, .app-body .voting-page-content > ol {
     padding: 1.1rem 1.1rem 1.1rem 2.6rem;
     background: var(--surface);
     border: 1px solid var(--border-color);
     border-radius: var(--radius-small);
 }
 
-.voting-button, .voting-page button[type='submit'] {
+.app-body .voting-button, .app-body .voting-page button[type='submit'] {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -136,32 +136,32 @@
     cursor: pointer;
 }
 
-.voting-button:hover, .voting-page button[type='submit']:hover {
+.app-body .voting-button:hover, .app-body .voting-page button[type='submit']:hover {
     color: var(--eldvatten-red);
     border-color: var(--eldvatten-red);
 }
 
-.voting-button-primary, .voting-page button[type='submit'][value='open'], .voting-page button[type='submit'][value='draft'], .voting-page-detail button[type='submit'] {
+.app-body .voting-button-primary, .app-body .voting-page button[type='submit'][value='open'], .app-body .voting-page button[type='submit'][value='draft'], .app-body .voting-page-detail button[type='submit'] {
     color: white;
     background: var(--eldvatten-red);
     border-color: var(--eldvatten-red);
 }
 
-.voting-button-primary:hover, .voting-page button[type='submit'][value='open']:hover, .voting-page button[type='submit'][value='draft']:hover, .voting-page-detail button[type='submit']:hover {
+.app-body .voting-button-primary:hover, .app-body .voting-page button[type='submit'][value='open']:hover, .app-body .voting-page button[type='submit'][value='draft']:hover, .app-body .voting-page-detail button[type='submit']:hover {
     color: white;
     background: var(--eldvatten-red-dark);
 }
 
-.voting-page a:focus-visible, .voting-page button:focus-visible, .voting-page input:focus-visible, .voting-page select:focus-visible, .voting-page textarea:focus-visible {
+.app-body .voting-page a:focus-visible, .app-body .voting-page button:focus-visible, .app-body .voting-page input:focus-visible, .app-body .voting-page select:focus-visible, .app-body .voting-page textarea:focus-visible {
     outline: 2px solid var(--eldvatten-gold);
     outline-offset: 2px;
 }
 
-.voting-page-content > ul:not(.errorlist) li, .voting-page-content > ol li {
+.app-body .voting-page-content > ul:not(.errorlist) li, .app-body .voting-page-content > ol li {
     margin: 0.4rem 0;
 }
 
-.voting-list-item, .voting-page-manage-detail article {
+.app-body .voting-list-item, .app-body .voting-page-manage-detail article {
     padding: 1.1rem 1.2rem;
     margin: 0 0 0.8rem;
     background: var(--surface);
@@ -170,34 +170,34 @@
     overflow-wrap: anywhere;
 }
 
-.voting-list-item h2 {
+.app-body .voting-list-item h2 {
     margin: 0 0 0.5rem;
     font-size: 1.15rem;
 }
 
-.voting-list-item h2 a {
+.app-body .voting-list-item h2 a {
     color: var(--eldvatten-red);
 }
 
-.voting-list-item p {
+.app-body .voting-list-item p {
     margin: 0.35rem 0;
     font-size: 0.92rem;
 }
 
-.voting-list-item p:last-child {
+.app-body .voting-list-item p:last-child {
     margin-top: 0.8rem;
 }
 
-.voting-list-item p:last-child a, .voting-page-content > p > a {
+.app-body .voting-list-item p:last-child a, .app-body .voting-page-content > p > a {
     color: var(--eldvatten-red);
     font-weight: 700;
 }
 
-.voting-page-list .voting-page-content > hr {
+.app-body .voting-page-list .voting-page-content > hr {
     display: none;
 }
 
-.voting-filters {
+.app-body .voting-filters {
     display: flex;
     align-items: end;
     flex-wrap: wrap;
@@ -209,7 +209,7 @@
     border-radius: var(--radius-small);
 }
 
-.voting-filters label {
+.app-body .voting-filters label {
     display: grid;
     gap: 0.3rem;
     font-weight: 700;
@@ -218,7 +218,7 @@
     flex: 1 1 10rem;
 }
 
-.voting-filters input, .voting-filters select {
+.app-body .voting-filters input, .app-body .voting-filters select {
     width: 100%;
     min-width: 0;
     padding: 0.5rem;
@@ -230,30 +230,30 @@
     font-weight: normal;
 }
 
-.voting-result-count {
+.app-body .voting-result-count {
     color: var(--text-muted);
     font-size: 0.85rem;
     flex-basis: 100%;
 }
 
-.voting-filter-empty {
+.app-body .voting-filter-empty {
     background: var(--surface);
     padding: 1rem;
     border: 1px solid var(--border-color);
 }
 
-.voting-page table {
+.app-body .voting-page table {
     width: 100%;
     min-width: 40rem;
     border-collapse: collapse;
     font-size: 0.85rem;
 }
 
-.voting-table-scroll, .voting-page-manage-detail .voting-page-content {
+.app-body .voting-table-scroll, .app-body .voting-page-manage-detail .voting-page-content {
     overflow-x: auto;
 }
 
-.voting-page table th, .voting-page table td {
+.app-body .voting-page table th, .app-body .voting-page table td {
     padding: 0.7rem;
     text-align: left;
     vertical-align: top;
@@ -261,27 +261,27 @@
     white-space: nowrap;
 }
 
-.voting-page table th {
+.app-body .voting-page table th {
     background: var(--surface-muted);
 }
 
-.voting-page table td {
+.app-body .voting-page table td {
     background: var(--surface);
 }
 
-.voting-page table a {
+.app-body .voting-page table a {
     color: var(--eldvatten-red);
     font-weight: 700;
 }
 
-.voting-page form {
+.app-body .voting-page form {
     display: grid;
     justify-items: start;
     gap: 1rem;
     margin: 1rem 0;
 }
 
-.voting-page fieldset {
+.app-body .voting-page fieldset {
     width: 100%;
     min-width: 0;
     background: var(--surface);
@@ -290,18 +290,18 @@
     padding: 1.2rem;
 }
 
-.voting-page legend {
+.app-body .voting-page legend {
     font-weight: 700;
     padding: 0 0.4rem;
 }
 
-.voting-page fieldset > p, .voting-formset-row > p {
+.app-body .voting-page fieldset > p, .app-body .voting-formset-row > p {
     display: grid;
     gap: 0.3rem;
     margin: 0.65rem 0;
 }
 
-.voting-page input:not([type='checkbox']):not([type='radio']):not([type='hidden']), .voting-page textarea, .voting-page select {
+.app-body .voting-page input:not([type='checkbox']):not([type='radio']):not([type='hidden']), .app-body .voting-page textarea, .app-body .voting-page select {
     max-width: 100%;
     padding: 0.55rem;
     border: 1px solid var(--border-color);
@@ -311,19 +311,19 @@
     font: inherit;
 }
 
-.voting-page textarea {
+.app-body .voting-page textarea {
     width: 100%;
 }
 
-.voting-page input[type='text'], .voting-page input[type='datetime-local'], .voting-page input[type='url'], .voting-page select {
+.app-body .voting-page input[type='text'], .app-body .voting-page input[type='datetime-local'], .app-body .voting-page input[type='url'], .app-body .voting-page select {
     width: min(100%, 32rem);
 }
 
-.voting-page .errorlist {
+.app-body .voting-page .errorlist {
     color: var(--eldvatten-red-dark);
 }
 
-.voting-page .voting-formset-row {
+.app-body .voting-page .voting-formset-row {
     display: grid;
     gap: 0.2rem 1rem;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -334,52 +334,239 @@
     border-radius: var(--radius-small);
 }
 
-.voting-page .voting-formset-row p {
+.app-body .voting-page .voting-formset-row p {
     min-width: 0;
 }
 
-.voting-page .voting-formset-row select, .voting-page .voting-formset-row input {
+.app-body .voting-page .voting-formset-row select, .app-body .voting-page .voting-formset-row input {
     width: 100%;
 }
 
-.voting-page-form .voting-page-content {
+.app-body .voting-page-form .voting-page-content {
     max-width: 70rem;
 }
 
-.voting-page-detail .voting-page-content > form {
+.app-body .voting-page-detail .voting-page-content > form {
     padding: 1.2rem;
     background: var(--surface);
     border: 1px solid var(--border-color);
 }
 
-.voting-page-detail .voting-page-content > form fieldset {
+.app-body .voting-page-detail .voting-page-content > form fieldset {
     background: var(--page-background);
 }
 
-.voting-page-detail .voting-page-content > form ul {
+.app-body .voting-page-detail .voting-page-content > form ul {
     padding-left: 0;
     list-style: none;
 }
 
-.voting-page-detail .voting-page-content > form ul li {
+.app-body .voting-page-detail .voting-page-content > form ul li {
     margin: 0.55rem 0;
 }
 
-.voting-page-delete .voting-page-content {
+.app-body .voting-page-delete .voting-page-content {
     max-width: 50rem;
 }
 
-.voting-page-delete .voting-page-content > form {
+.app-body .voting-page-delete .voting-page-content > form {
     background: var(--surface);
     padding: 1.2rem;
     border: 1px solid var(--border-color);
 }
 
 @media (max-width: 850px) {
-    .voting-page .voting-formset-row {
+    .app-body .voting-page .voting-formset-row {
         grid-template-columns: minmax(0, 1fr);
     }
-    .voting-page-content > dl {
+    .app-body .voting-page-content > dl {
         grid-template-columns: 1fr;
     }
 }
+
+/* Mobile */
+
+.app-mobile-body .voting-page {
+    min-width: 0;
+    padding-bottom: 1.5rem;
+    background: var(--page-background);
+}
+
+.app-mobile-body .voting-page [hidden] {
+    display: none !important;
+}
+
+.app-mobile-body .voting-breadcrumb,
+.app-mobile-body .voting-page-header,
+.app-mobile-body .voting-tabs,
+.app-mobile-body .voting-page-content {
+    padding: 1rem;
+}
+
+.app-mobile-body .voting-breadcrumb,
+.app-mobile-body .voting-page-header,
+.app-mobile-body .voting-tabs {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border-color);
+}
+
+.app-mobile-body .voting-breadcrumb {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    color: var(--text-muted);
+    font-size: 0.82rem;
+}
+
+.app-mobile-body .voting-breadcrumb a,
+.app-mobile-body .voting-list-item h2 a,
+.app-mobile-body .voting-list-item p:last-child a,
+.app-mobile-body .voting-page-content > p > a {
+    color: var(--eldvatten-red);
+    font-weight: 700;
+}
+
+.app-mobile-body .voting-page-header,
+.app-mobile-body .voting-tabs,
+.app-mobile-body .voting-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.app-mobile-body .voting-page-header h1,
+.app-mobile-body .voting-page-content > h1 {
+    margin: 0;
+    font-family: "EldVatten", Georgia, serif;
+    font-size: 1.7rem;
+    font-weight: normal;
+    overflow-wrap: anywhere;
+}
+
+.app-mobile-body .voting-page-header p {
+    margin: 0.3rem 0 0;
+    color: var(--text-muted);
+}
+
+.app-mobile-body .voting-tabs a,
+.app-mobile-body .voting-button,
+.app-mobile-body .voting-page button[type="submit"] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0.5rem 0.85rem;
+    background: var(--surface);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-small);
+    color: var(--text-main);
+    font: inherit;
+}
+
+.app-mobile-body .voting-tabs a.active,
+.app-mobile-body .voting-page-detail button[type="submit"] {
+    background: var(--eldvatten-red);
+    border-color: var(--eldvatten-red);
+    color: white;
+    font-weight: 700;
+}
+
+.app-mobile-body .voting-page input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+.app-mobile-body .voting-page select,
+.app-mobile-body .voting-page textarea {
+    width: 100%;
+    max-width: 100%;
+    min-height: 44px;
+    padding: 0.55rem;
+    background: var(--surface);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-small);
+    color: var(--text-main);
+    font: inherit;
+}
+
+.app-mobile-body .voting-page-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+}
+
+.app-mobile-body .voting-filters {
+    align-items: stretch;
+    padding: 0.9rem;
+    background: var(--surface);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-small);
+}
+
+.app-mobile-body .voting-filters label {
+    display: grid;
+    gap: 0.3rem;
+    flex: 1 1 100%;
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+.app-mobile-body .voting-list-item,
+.app-mobile-body .voting-page-content > dl,
+.app-mobile-body .voting-page fieldset,
+.app-mobile-body .voting-filter-empty {
+    min-width: 0;
+    padding: 0.9rem;
+    background: var(--surface);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-small);
+    overflow-wrap: anywhere;
+}
+
+.app-mobile-body .voting-list-item h2 {
+    margin: 0 0 0.5rem;
+    font-size: 1.1rem;
+}
+
+.app-mobile-body .voting-list-item p {
+    margin: 0.35rem 0;
+    font-size: 0.92rem;
+}
+
+.app-mobile-body .voting-page-content > dl {
+    display: grid;
+    gap: 0.35rem;
+}
+
+.app-mobile-body .voting-page-content > dl dt {
+    color: var(--text-muted);
+}
+
+.app-mobile-body .voting-page-content > dl dd {
+    margin: 0 0 0.5rem;
+}
+
+.app-mobile-body .voting-page form {
+    display: grid;
+    gap: 0.85rem;
+}
+
+.app-mobile-body .voting-page fieldset {
+    width: 100%;
+}
+
+.app-mobile-body .voting-page legend {
+    padding: 0 0.35rem;
+    font-weight: 700;
+}
+
+.app-mobile-body .voting-page fieldset ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.app-mobile-body .voting-page fieldset li label {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 44px;
+}
+

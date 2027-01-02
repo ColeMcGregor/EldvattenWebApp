@@ -1,6 +1,6 @@
 /* Tavern Header */
 
-.tavern-main-header {
+.app-body .tavern-main-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -12,15 +12,32 @@
     border-bottom: 1px solid var(--border-color);
 }
 
-.tavern-scroll-shell .tavern-main-header {
+.app-body .tavern-scroll-shell .tavern-main-header {
     flex: 0 0 auto;
 }
 
-.tavern-main-header .section-heading {
+.app-body .tavern-main-header .section-heading {
     margin: 0;
 
     font-size: 2.2rem;
     line-height: 1;
 }
 
+/* Mobile */
+
+.app-mobile-body .tavern-main-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 1rem;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border-color);
+}
+
+.app-mobile-body .tavern-main-header .section-heading {
+    margin: 0;
+    font-size: 1.7rem;
+    line-height: 1.1;
+}
 

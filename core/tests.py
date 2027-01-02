@@ -514,3 +514,117 @@ class PublicEventTests(TestCase):
                 self.assertContains(response, "Public Listing Without Organizer")
                 self.assertNotContains(response, "Private Personal Name Sentinel")
                 self.assertNotContains(response, "Community Name Sentinel")
+
+
+class MobileAppShellTests(TestCase):
+    mobile_user_agent = (
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)"
+    )
+    desktop_user_agent = (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+    )
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.member = User.objects.create_user(
+            username="mobile-shell-member",
+            password="test-password",
+            account_status=AccountStatus.MEMBER,
+            is_active=True,
+        )
+        cls.admin = User.objects.create_superuser(
+            username="mobile-shell-admin",
+            password="test-password",
+            email="mobile-shell-admin@example.com",
+        )
+
+    def get_page(self, url_name, user_agent, user=None):
+        self.client.force_login(user or self.member)
+        return self.client.get(
+            reverse(url_name),
+            HTTP_USER_AGENT=user_agent,
+        )
+
+    def test_mobile_member_pages_use_the_mobile_shell(self):
+        pages = (
+            "tavern_main",
+            "events:event_list",
+            "messaging:conversation_list",
+            "voting:vote_list",
+            "resources:list",
+            "directory:index",
+            "actions:list",
+            "announcements:list",
+            "my_eldvatten",
+        )
+
+        for url_name in pages:
+            with self.subTest(url_name=url_name):
+                response = self.get_page(
+                    url_name,
+                    self.mobile_user_agent,
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, "app-mobile-body")
+                self.assertContains(response, "mobile-bottom-navigation")
+                self.assertContains(response, "More")
+                self.assertContains(
+                    response,
+                    reverse("events:event_list"),
+                )
+                self.assertNotContains(response, "app-desktop-shell")
+
+    def test_desktop_member_pages_keep_the_desktop_shell(self):
+        response = self.get_page(
+            "tavern_main",
+            self.desktop_user_agent,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "app-desktop-shell")
+        self.assertNotContains(response, "app-mobile-body")
+
+    def test_ipad_uses_the_mobile_shell(self):
+        response = self.get_page(
+            "events:event_list",
+            "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "app-mobile-body")
+
+    def test_mobile_my_eldvatten_keeps_its_mobile_template(self):
+        response = self.get_page(
+            "my_eldvatten",
+            self.mobile_user_agent,
+        )
+
+        self.assertTemplateUsed(
+            response,
+            "accounts/my_eldvatten_mobile.html",
+        )
+        self.assertContains(response, "mobile-my-eldvatten-tabs")
+
+    def test_mobile_notification_settings_keep_the_mobile_template(self):
+        response = self.get_page(
+            "notifications:notification_settings",
+            self.mobile_user_agent,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(
+            response,
+            "notifications/notification_settings_mobile.html",
+        )
+        self.assertContains(response, "app-mobile-body")
+
+    def test_administration_stays_on_the_desktop_shell(self):
+        response = self.get_page(
+            "administration:index",
+            self.mobile_user_agent,
+            user=self.admin,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "app-desktop-shell")
+        self.assertNotContains(response, "app-mobile-body")

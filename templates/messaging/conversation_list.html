@@ -1,4 +1,4 @@
-{% extends "app/base_desktop.html" %}
+{% extends "app/base_app.html" %}
 {% load static %}
 
 {% block title %}Messages | EldVatten{% endblock %}
@@ -8,7 +8,7 @@
 {% block app_content %}
 
 <section
-    class="messages-workspace"
+    class="messages-workspace messages-list-page"
     data-messages-workspace
 >
     {% include "messaging/_conversation_sidebar.html" %}

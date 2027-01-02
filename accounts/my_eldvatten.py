@@ -18,6 +18,8 @@ from notifications.services import (
 )
 from voting.models import Vote, VoteEligibleUser
 
+from core.device import get_app_template
+
 from .forms import (
     AccountSettingsForm,
     UserPasswordChangeForm,
@@ -47,25 +49,11 @@ def get_active_section(request):
 
 
 def get_my_eldvatten_template(request):
-    user_agent = request.META.get(
-        "HTTP_USER_AGENT",
-        "",
-    ).lower()
-
-    is_mobile = any(
-        mobile_term in user_agent
-        for mobile_term in [
-            "android",
-            "iphone",
-            "ipod",
-            "mobile",
-        ]
+    return get_app_template(
+        request,
+        desktop_template="accounts/my_eldvatten_desktop.html",
+        mobile_template="accounts/my_eldvatten_mobile.html",
     )
-
-    if is_mobile:
-        return "accounts/my_eldvatten_mobile.html"
-
-    return "accounts/my_eldvatten_desktop.html"
 
 
 def get_profile_context(user):

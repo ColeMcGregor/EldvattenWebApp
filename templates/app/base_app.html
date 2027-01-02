@@ -1,0 +1,561 @@
+{% load static %}
+{% load administration_tags %}
+{% load notification_tags %}
+
+{% unread_notification_count as global_unread_notification_count %}
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>
+        {% block title %}
+            The Tavern | EldVatten
+        {% endblock %}
+    </title>
+
+    <link
+        rel="stylesheet"
+        href="{% static 'css/site.css' %}"
+    >
+
+    {% if is_mobile_app %}
+        <link
+            rel="stylesheet"
+            href="{% static 'css/app_mobile.css' %}"
+        >
+    {% else %}
+        <link
+            rel="stylesheet"
+            href="{% static 'css/app_desktop.css' %}"
+        >
+
+        <script
+            src="{% static 'js/back_to_top.js' %}"
+            defer
+        ></script>
+    {% endif %}
+
+    {% if request.user.is_authenticated %}
+        <script
+            src="{% static 'js/accounts/account-menu.js' %}"
+            defer
+        ></script>
+    {% endif %}
+</head>
+
+<body class="{% if is_mobile_app %}app-mobile-body{% else %}app-body{% endif %}">
+
+{% if is_mobile_app %}
+
+    <header class="mobile-app-header">
+
+        <a
+            class="mobile-profile-link"
+            href="{% url 'my_eldvatten' %}"
+            aria-label="My EldVatten"
+        >
+            {% if request.user.profile_image %}
+                <img
+                    class="mobile-app-logo"
+                    src="{% url 'profile_image' request.user.pk %}"
+                    alt=""
+                >
+            {% else %}
+                <img
+                    class="mobile-app-logo"
+                    src="{% static 'images/Eldvatten_logo_black_rgb.png' %}"
+                    alt="EldVatten"
+                >
+            {% endif %}
+        </a>
+
+        <a
+            class="mobile-app-wordmark"
+            href="{% url 'community:forum_index' %}"
+        >
+            EldVatten
+        </a>
+
+        <a
+            class="mobile-notification-link"
+            href="{% url 'my_eldvatten' %}?section=notifications"
+            aria-label="Notifications"
+        >
+            <img
+                class="mobile-notification-icon"
+                src="{% static 'images/bell.png' %}"
+                alt=""
+            >
+
+            {% if global_unread_notification_count %}
+                <span class="mobile-notification-count">
+                    {{ global_unread_notification_count }}
+                </span>
+            {% endif %}
+        </a>
+
+    </header>
+
+
+    {% block mobile_primary_tabs %}
+        {% if request.path == '/community/' or request.path == '/tavern/main/' %}
+            <nav
+                class="mobile-primary-tabs"
+                aria-label="Tavern views"
+            >
+                <a
+                    class="mobile-primary-tab active"
+                    href="{% url 'community:forum_index' %}"
+                >
+                    Forums
+                </a>
+
+                <a
+                    class="mobile-primary-tab"
+                    href="{% url 'my_eldvatten' %}?section=todo"
+                >
+                    To-Do
+                </a>
+            </nav>
+        {% endif %}
+    {% endblock %}
+
+
+    <main class="mobile-app-content">
+
+{% else %}
+
+    <div
+        class="app-desktop-shell
+        {% block app_shell_class %}{% endblock %}"
+    >
+
+        <aside class="app-left-rail">
+
+            <div class="app-identity">
+                <a
+                    class="app-wordmark"
+                    href="/"
+                >
+                    EldVatten
+                </a>
+
+                <img
+                    class="app-crest"
+                    src="{% static 'images/Eldvatten_logo_black_rgb.png' %}"
+                    alt=""
+                >
+            </div>
+
+            <nav
+                class="app-navigation"
+                aria-label="EldVatten application navigation"
+            >
+                <a
+                    class="app-navigation-link
+                    {% block nav_tavern %}{% endblock %}"
+                    href="{% url 'community:forum_index' %}"
+                >
+                    The Tavern
+                </a>
+
+                <a
+                    class="app-navigation-link
+                    {% block nav_my_eldvatten %}{% endblock %}"
+                    href="{% url 'my_eldvatten' %}"
+                >
+                    My EldVatten
+                </a>
+
+                <a
+                    class="app-navigation-link
+                    {% block nav_events %}{% endblock %}"
+                    href="{% url 'events:event_list' %}"
+                >
+                    Events
+                </a>
+
+                <a
+                    class="app-navigation-link
+                    {% block nav_voting %}{% endblock %}"
+                    href="{% url 'voting:vote_list' %}"
+                >
+                    Voting
+                </a>
+
+                <a
+                    class="app-navigation-link
+                    {% block nav_messages %}{% endblock %}"
+                    href="{% url 'messaging:conversation_list' %}"
+                >
+                    Messages
+                </a>
+
+                <a
+                    class="app-navigation-link
+                    {% block nav_resources %}{% endblock %}"
+                    href="{% url 'resources:list' %}"
+                >
+                    Resources
+                </a>
+
+                <a
+                    class="app-navigation-link
+                    {% block nav_directory %}{% endblock %}"
+                    href="{% url 'directory:index' %}"
+                >
+                    Directory
+                </a>
+
+                {% has_administration_access request.user as show_administration %}
+                {% if show_administration %}
+                    <a
+                        class="app-navigation-link
+                        {% block nav_administration %}{% endblock %}"
+                        href="{% url 'administration:index' %}"
+                    >
+                        Administration
+                    </a>
+                {% endif %}
+            </nav>
+
+            <div class="app-left-rail-footer">
+
+                <a
+                    class="app-report-bug-link"
+                    href="{% url 'feedback:report_bug' %}?page={{ request.build_absolute_uri|urlencode }}"
+                >
+                    Report a Bug
+                </a>
+
+                {% if request.user.is_authenticated %}
+                    <form
+                        method="post"
+                        action="{% url 'logout' %}"
+                        data-sign-out
+                    >
+                        {% csrf_token %}
+                        <button class="app-sign-out-button" type="submit">
+                            Sign Out
+                        </button>
+                    </form>
+                {% endif %}
+
+            </div>
+
+        </aside>
+
+
+        <main class="app-main-content">
+
+            {% if request.user.is_authenticated %}
+                <details class="app-account-identity" data-account-menu>
+                    <summary
+                        class="app-account-identity-link"
+                        aria-label="{{ request.user.community_name }}, account menu"
+                    >
+                        {% if request.user.profile_image %}
+                            <img
+                                class="app-account-avatar"
+                                src="{% url 'profile_image' request.user.pk %}"
+                                alt=""
+                                width="36"
+                                height="36"
+                            >
+                        {% else %}
+                            <img
+                                class="app-account-avatar"
+                                src="{% static 'images/Quintessential_Knight_Default_IMG.png' %}"
+                                alt=""
+                                width="36"
+                                height="36"
+                            >
+                        {% endif %}
+
+                        <span class="app-account-name">
+                            {{ request.user.community_name }}
+                        </span>
+                    </summary>
+
+                    <div class="app-account-menu">
+                        <a href="{% url 'my_eldvatten' %}?section=profile">
+                            My Profile
+                        </a>
+
+                        <a href="{% url 'my_eldvatten' %}?section=settings">
+                            Settings
+                        </a>
+
+                        <form
+                            method="post"
+                            action="{% url 'logout' %}"
+                            data-sign-out
+                        >
+                            {% csrf_token %}
+                            <button type="submit">
+                                Sign Out
+                            </button>
+                        </form>
+                    </div>
+                </details>
+            {% endif %}
+
+{% endif %}
+
+            {% block app_content %}
+            {% endblock %}
+
+{% if is_mobile_app %}
+
+    </main>
+
+
+    <nav
+        class="mobile-bottom-navigation"
+        aria-label="Primary application navigation"
+    >
+
+        <a
+            class="mobile-bottom-link
+            {% block mobile_nav_tavern %}{% endblock %}
+            {% if '/community/' in request.path or request.path == '/tavern/main/' %}active{% endif %}"
+            href="{% url 'community:forum_index' %}"
+        >
+            Tavern
+        </a>
+
+        <a
+            class="mobile-bottom-link
+            {% block mobile_nav_events %}{% endblock %}
+            {% if '/events/' in request.path %}active{% endif %}"
+            href="{% url 'events:event_list' %}"
+        >
+            Events
+        </a>
+
+        <a
+            class="mobile-bottom-link
+            {% block mobile_nav_messages %}{% endblock %}
+            {% if '/messages/' in request.path %}active{% endif %}"
+            href="{% url 'messaging:conversation_list' %}"
+        >
+            Messages
+        </a>
+
+        <a
+            class="mobile-bottom-link
+            {% block mobile_nav_my_eldvatten %}{% endblock %}
+            {% if '/accounts/my-eldvatten/' in request.path %}active{% endif %}"
+            href="{% url 'my_eldvatten' %}"
+        >
+            My EldVatten
+        </a>
+
+        <button
+            class="mobile-more-toggle
+            {% if '/votes/' in request.path or '/resources/' in request.path or '/directory/' in request.path or '/actions/' in request.path or '/announcements/' in request.path or '/notifications/' in request.path %}active{% endif %}"
+            type="button"
+            aria-expanded="false"
+            aria-controls="mobile-more-menu"
+            data-mobile-more-toggle
+        >
+            More
+        </button>
+
+    </nav>
+
+
+    <div
+        class="mobile-more-menu"
+        id="mobile-more-menu"
+        hidden
+        data-mobile-more-menu
+    >
+        <div
+            class="mobile-more-backdrop"
+            data-mobile-more-close
+        ></div>
+
+        <div
+            class="mobile-more-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="mobile-more-title"
+        >
+            <div class="mobile-more-sheet-header">
+                <h2 id="mobile-more-title">
+                    More
+                </h2>
+
+                <button
+                    class="mobile-more-close"
+                    type="button"
+                    aria-label="Close more menu"
+                    data-mobile-more-close
+                >
+                    ×
+                </button>
+            </div>
+
+            <a
+                class="mobile-more-link {% if '/votes/' in request.path %}active{% endif %}"
+                href="{% url 'voting:vote_list' %}"
+            >
+                Voting
+            </a>
+
+            <a
+                class="mobile-more-link {% if '/resources/' in request.path %}active{% endif %}"
+                href="{% url 'resources:list' %}"
+            >
+                Resources
+            </a>
+
+            <a
+                class="mobile-more-link {% if '/directory/' in request.path %}active{% endif %}"
+                href="{% url 'directory:index' %}"
+            >
+                Directory
+            </a>
+
+            <a
+                class="mobile-more-link {% if '/actions/' in request.path %}active{% endif %}"
+                href="{% url 'actions:list' %}"
+            >
+                Actions
+            </a>
+
+            <a
+                class="mobile-more-link {% if '/announcements/' in request.path %}active{% endif %}"
+                href="{% url 'announcements:list' %}"
+            >
+                Announcements
+            </a>
+
+            <a
+                class="mobile-more-link"
+                href="{% url 'my_eldvatten' %}?section=notifications"
+            >
+                Notifications
+            </a>
+
+            <a
+                class="mobile-more-link {% if '/notifications/' in request.path %}active{% endif %}"
+                href="{% url 'notifications:notification_settings' %}"
+            >
+                Notification Settings
+            </a>
+
+            <a
+                class="mobile-more-link"
+                href="{% url 'my_eldvatten' %}?section=settings"
+            >
+                Settings
+            </a>
+
+            <a
+                class="mobile-more-link"
+                href="{% url 'feedback:report_bug' %}?page={{ request.build_absolute_uri|urlencode }}"
+            >
+                Report a Bug
+            </a>
+
+            {% if request.user.is_authenticated %}
+                <form
+                    method="post"
+                    action="{% url 'logout' %}"
+                    data-sign-out
+                >
+                    {% csrf_token %}
+                    <button
+                        class="mobile-more-sign-out"
+                        type="submit"
+                    >
+                        Sign Out
+                    </button>
+                </form>
+            {% endif %}
+        </div>
+    </div>
+
+{% else %}
+
+        </main>
+
+
+        {% block app_right_rail %}
+
+            <aside class="app-right-rail">
+
+                {% block right_rail %}
+
+                    <section class="app-rail-section">
+
+                        <h2 class="app-rail-heading">
+                            Needs Attention
+                        </h2>
+
+                        <div class="app-placeholder-card">
+                            <strong>
+                                Action
+                            </strong>
+
+                            <span>
+                                Lorem ipsum dolor sit amet.
+                            </span>
+                        </div>
+
+                        <div class="app-placeholder-card">
+                            <strong>
+                                Vote
+                            </strong>
+
+                            <span>
+                                Lorem ipsum dolor sit amet.
+                            </span>
+                        </div>
+
+                        <div class="app-placeholder-card">
+                            <strong>
+                                Event
+                            </strong>
+
+                            <span>
+                                Lorem ipsum dolor sit amet.
+                            </span>
+                        </div>
+
+                    </section>
+
+                {% endblock %}
+
+            </aside>
+
+        {% endblock %}
+
+    </div>
+
+    <button
+        id="app-back-to-top"
+        class="app-back-to-top"
+        type="button"
+        aria-label="Back to top"
+        aria-hidden="true"
+        tabindex="-1"
+        disabled
+    >
+        <span aria-hidden="true">↑</span>
+        <span>Top</span>
+    </button>
+
+{% endif %}
+
+</body>
+</html>

@@ -8,14 +8,14 @@
 
 /* Shared page layout */
 
-.announcement-page {
+.app-body .announcement-page {
     min-width: 0;
     min-height: 100vh;
     padding-bottom: 2rem;
     background: var(--page-background);
 }
 
-.announcement-breadcrumb {
+.app-body .announcement-breadcrumb {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -28,15 +28,15 @@
     overflow-wrap: anywhere;
 }
 
-.announcement-breadcrumb a {
+.app-body .announcement-breadcrumb a {
     color: var(--eldvatten-red);
 }
 
-.announcement-breadcrumb a:hover {
+.app-body .announcement-breadcrumb a:hover {
     text-decoration: underline;
 }
 
-.announcement-page-header {
+.app-body .announcement-page-header {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
@@ -47,11 +47,11 @@
     border-bottom: 1px solid var(--border-color);
 }
 
-.announcement-page-heading {
+.app-body .announcement-page-heading {
     min-width: 0;
 }
 
-.announcement-page-header .section-heading {
+.app-body .announcement-page-header .section-heading {
     margin: 0;
     font-family: "EldVatten", Georgia, serif;
     font-size: 2.2rem;
@@ -60,7 +60,7 @@
     overflow-wrap: anywhere;
 }
 
-.announcement-page-subtitle {
+.app-body .announcement-page-subtitle {
     max-width: 50rem;
     margin: 0.45rem 0 0;
     color: var(--text-muted);
@@ -68,7 +68,7 @@
     line-height: 1.5;
 }
 
-.announcement-eyebrow {
+.app-body .announcement-eyebrow {
     margin: 0 0 0.4rem;
     color: var(--eldvatten-red);
     font-size: 0.78rem;
@@ -77,20 +77,20 @@
     text-transform: uppercase;
 }
 
-.announcement-muted {
+.app-body .announcement-muted {
     margin: 0.4rem 0 0.85rem;
     color: var(--text-muted);
     font-size: 0.88rem;
     line-height: 1.5;
 }
 
-.announcement-messages {
+.app-body .announcement-messages {
     display: grid;
     gap: 0.5rem;
     padding: 1rem 1.5rem 0;
 }
 
-.announcement-messages p {
+.app-body .announcement-messages p {
     margin: 0;
     padding: 0.75rem 1rem;
     background: var(--surface);
@@ -102,7 +102,7 @@
 
 /* Shared cards */
 
-.announcement-detail-card {
+.app-body .announcement-detail-card {
     min-width: 0;
     padding: 1.15rem 1.25rem;
     background: var(--surface);
@@ -111,14 +111,14 @@
     overflow-wrap: anywhere;
 }
 
-.announcement-detail-card h2 {
+.app-body .announcement-detail-card h2 {
     margin: 0 0 0.85rem;
     font-size: 1.16rem;
     font-weight: 700;
     line-height: 1.35;
 }
 
-.announcement-section-title-row {
+.app-body .announcement-section-title-row {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
@@ -127,18 +127,18 @@
     margin-bottom: 0.9rem;
 }
 
-.announcement-section-title-row h2 {
+.app-body .announcement-section-title-row h2 {
     margin-bottom: 0.3rem;
 }
 
-.announcement-section-title-row .announcement-muted {
+.app-body .announcement-section-title-row .announcement-muted {
     margin-bottom: 0;
 }
 
 
 /* Buttons */
 
-.announcement-button {
+.app-body .announcement-button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -157,25 +157,25 @@
     cursor: pointer;
 }
 
-.announcement-button:hover {
+.app-body .announcement-button:hover {
     border-color: var(--eldvatten-red);
     color: var(--eldvatten-red);
 }
 
-.announcement-button-primary {
+.app-body .announcement-button-primary {
     background: var(--eldvatten-red);
     border-color: var(--eldvatten-red);
     color: #fff;
     font-weight: 700;
 }
 
-.announcement-button-primary:hover {
+.app-body .announcement-button-primary:hover {
     background: var(--eldvatten-red-dark);
     border-color: var(--eldvatten-red-dark);
     color: #fff;
 }
 
-.announcement-button:disabled {
+.app-body .announcement-button:disabled {
     opacity: 0.55;
     cursor: not-allowed;
 }
@@ -183,39 +183,39 @@
 
 /* Publishing form */
 
-.announcement-form-container,
-.announcement-detail-container {
+.app-body .announcement-form-container,
+.app-body .announcement-detail-container {
     width: 100%;
     max-width: 68rem;
     padding: 1.4rem 1.5rem;
 }
 
-.announcement-editor-form {
+.app-body .announcement-editor-form {
     display: grid;
     gap: 1rem;
 }
 
-.announcement-editor-grid {
+.app-body .announcement-editor-grid {
     display: grid;
     gap: 1rem;
 }
 
-.announcement-form-field {
+.app-body .announcement-form-field {
     display: grid;
     align-content: start;
     gap: 0.35rem;
     min-width: 0;
 }
 
-.announcement-form-field label {
+.app-body .announcement-form-field label {
     color: var(--text-main);
     font-size: 0.85rem;
     font-weight: 700;
 }
 
-.announcement-form-field input:not([type="checkbox"]),
-.announcement-form-field select,
-.announcement-form-field textarea {
+.app-body .announcement-form-field input:not([type="checkbox"]),
+.app-body .announcement-form-field select,
+.app-body .announcement-form-field textarea {
     width: 100%;
     min-width: 0;
     min-height: 2.5rem;
@@ -229,25 +229,25 @@
     line-height: 1.5;
 }
 
-.announcement-form-field textarea {
+.app-body .announcement-form-field textarea {
     min-height: 11rem;
     resize: vertical;
 }
 
-.announcement-form-field select {
+.app-body .announcement-form-field select {
     cursor: pointer;
 }
 
-.announcement-form-field input:disabled,
-.announcement-form-field select:disabled,
-.announcement-form-field textarea:disabled {
+.app-body .announcement-form-field input:disabled,
+.app-body .announcement-form-field select:disabled,
+.app-body .announcement-form-field textarea:disabled {
     opacity: 0.6;
     cursor: not-allowed;
 }
 
-.announcement-form-field .errorlist,
-.announcement-form-errors .errorlist,
-.announcement-target-row > .errorlist {
+.app-body .announcement-form-field .errorlist,
+.app-body .announcement-form-errors .errorlist,
+.app-body .announcement-target-row > .errorlist {
     margin: 0.25rem 0;
     padding-left: 1.25rem;
     color: var(--eldvatten-red-dark);
@@ -255,7 +255,7 @@
     line-height: 1.45;
 }
 
-.announcement-form-errors {
+.app-body .announcement-form-errors {
     padding: 0.8rem 1rem;
     background: var(--surface);
     border-left: 3px solid var(--eldvatten-red);
@@ -263,24 +263,24 @@
     font-size: 0.88rem;
 }
 
-.announcement-form-errors > .errorlist {
+.app-body .announcement-form-errors > .errorlist {
     margin: 0;
 }
 
 
 /* Audience targets */
 
-.announcement-target-section[hidden],
-.announcement-target-row[hidden] {
+.app-body .announcement-target-section[hidden],
+.app-body .announcement-target-row[hidden] {
     display: none !important;
 }
 
-.announcement-target-list {
+.app-body .announcement-target-list {
     display: grid;
     gap: 0.85rem;
 }
 
-.announcement-target-row {
+.app-body .announcement-target-row {
     min-width: 0;
     margin: 0;
     padding: 1rem;
@@ -289,27 +289,27 @@
     border-radius: var(--radius-small);
 }
 
-.announcement-target-row legend {
+.app-body .announcement-target-row legend {
     padding: 0 0.35rem;
     font-size: 0.88rem;
     font-weight: 700;
 }
 
-.announcement-target-fields {
+.app-body .announcement-target-fields {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.85rem 1rem;
 }
 
-.announcement-target-fields .announcement-form-field {
+.app-body .announcement-target-fields .announcement-form-field {
     min-width: 0;
 }
 
-.announcement-target-fields select {
+.app-body .announcement-target-fields select {
     max-width: 100%;
 }
 
-.announcement-target-remove-button {
+.app-body .announcement-target-remove-button {
     margin-top: 1rem;
     padding: 0;
     background: transparent;
@@ -322,12 +322,12 @@
     cursor: pointer;
 }
 
-.announcement-target-remove-button:hover {
+.app-body .announcement-target-remove-button:hover {
     color: var(--eldvatten-red-dark);
 }
 
-.announcement-form-actions,
-.announcement-detail-actions {
+.app-body .announcement-form-actions,
+.app-body .announcement-detail-actions {
     display: flex;
     align-items: center;
     justify-content: flex-end;
@@ -339,7 +339,7 @@
 
 /* Announcement detail */
 
-.announcement-meta {
+.app-body .announcement-meta {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -350,17 +350,17 @@
     line-height: 1.45;
 }
 
-.announcement-meta strong {
+.app-body .announcement-meta strong {
     color: var(--text-main);
 }
 
-.announcement-detail-container {
+.app-body .announcement-detail-container {
     display: grid;
     align-content: start;
     gap: 1rem;
 }
 
-.announcement-message-body {
+.app-body .announcement-message-body {
     color: var(--text-main);
     font-size: 1rem;
     line-height: 1.75;
@@ -368,13 +368,13 @@
     overflow-wrap: anywhere;
 }
 
-.announcement-detail-status {
+.app-body .announcement-detail-status {
     display: flex;
     align-items: flex-start;
     flex: 0 0 auto;
 }
 
-.announcement-status {
+.app-body .announcement-status {
     display: inline-flex;
     align-items: center;
     padding: 0.25rem 0.6rem;
@@ -386,21 +386,21 @@
     line-height: 1.3;
 }
 
-.announcement-status-pending {
+.app-body .announcement-status-pending {
     border-color: var(--eldvatten-red);
     color: var(--eldvatten-red-dark);
 }
 
-.announcement-status-acknowledged {
+.app-body .announcement-status-acknowledged {
     border-color: var(--olive);
     color: var(--olive);
 }
 
-.announcement-status-inactive {
+.app-body .announcement-status-inactive {
     background: var(--surface-muted);
 }
 
-.announcement-success {
+.app-body .announcement-success {
     margin: 0 0 0.65rem;
     color: var(--olive);
     font-size: 0.93rem;
@@ -408,19 +408,19 @@
     line-height: 1.5;
 }
 
-.announcement-acknowledge-form {
+.app-body .announcement-acknowledge-form {
     margin-top: 1rem;
 }
 
-.announcement-detail-actions {
+.app-body .announcement-detail-actions {
     margin-top: 0.2rem;
 }
 
 
 /* History and management */
 
-.announcement-toolbar,
-.announcement-list-heading {
+.app-body .announcement-toolbar,
+.app-body .announcement-list-heading {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -428,42 +428,42 @@
     gap: 0.6rem 1rem;
 }
 
-.announcement-list-heading h2 {
+.app-body .announcement-list-heading h2 {
     margin: 0;
 }
 
-.announcement-list-heading a,
-.announcement-table a {
+.app-body .announcement-list-heading a,
+.app-body .announcement-table a {
     color: var(--eldvatten-red);
     font-weight: 700;
 }
 
-.announcement-list-heading a:hover,
-.announcement-table a:hover {
+.app-body .announcement-list-heading a:hover,
+.app-body .announcement-table a:hover {
     text-decoration: underline;
 }
 
-.announcement-status {
+.app-body .announcement-status {
     white-space: nowrap;
 }
 
-.announcement-list-excerpt {
+.app-body .announcement-list-excerpt {
     margin: 0;
     color: var(--text-main);
     font-size: 0.92rem;
     line-height: 1.55;
 }
 
-.announcement-meta + .announcement-list-excerpt {
+.app-body .announcement-meta + .announcement-list-excerpt {
     margin-top: 0.6rem;
 }
 
-.announcement-filters {
+.app-body .announcement-filters {
     display: flex;
     gap: 0.4rem;
 }
 
-.announcement-filters a {
+.app-body .announcement-filters a {
     padding: 0.35rem 0.8rem;
     border: 1px solid var(--border-color);
     border-radius: 999px;
@@ -473,13 +473,13 @@
     text-decoration: none;
 }
 
-.announcement-filters a[aria-current="page"] {
+.app-body .announcement-filters a[aria-current="page"] {
     border-color: var(--eldvatten-red);
     color: var(--eldvatten-red);
     font-weight: 700;
 }
 
-.announcement-table {
+.app-body .announcement-table {
     width: 100%;
     border-collapse: collapse;
     font-size: 0.9rem;
@@ -487,32 +487,32 @@
     text-align: left;
 }
 
-.announcement-table th,
-.announcement-table td {
+.app-body .announcement-table th,
+.app-body .announcement-table td {
     padding: 0.65rem 0.6rem;
     border-bottom: 1px solid var(--border-color);
     text-align: left;
     vertical-align: top;
 }
 
-.announcement-table th {
+.app-body .announcement-table th {
     color: var(--text-muted);
     font-size: 0.75rem;
     letter-spacing: 0.035em;
     text-transform: uppercase;
 }
 
-.announcement-table tbody tr:last-child td {
+.app-body .announcement-table tbody tr:last-child td {
     border-bottom: 0;
 }
 
-.announcement-table-note {
+.app-body .announcement-table-note {
     display: block;
     color: var(--text-muted);
     font-size: 0.8rem;
 }
 
-.announcement-progress {
+.app-body .announcement-progress {
     display: block;
     width: 100%;
     max-width: 20rem;
@@ -521,18 +521,18 @@
     accent-color: var(--olive);
 }
 
-.announcement-report-total {
+.app-body .announcement-report-total {
     margin: 0;
     font-weight: 700;
 }
 
-.announcement-subheading {
+.app-body .announcement-subheading {
     margin: 1.4rem 0 0.4rem;
     font-size: 0.95rem;
     font-weight: 700;
 }
 
-.announcement-audience {
+.app-body .announcement-audience {
     margin: 0;
     padding-left: 1.25rem;
     list-style: disc;
@@ -540,7 +540,7 @@
     line-height: 1.6;
 }
 
-.announcement-pagination {
+.app-body .announcement-pagination {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -558,27 +558,27 @@
  * allowing Needs Attention to move upward automatically.
  */
 
-.announcement-rail {
+.app-body .announcement-rail {
     min-width: 0;
     margin-bottom: 1.75rem;
 }
 
-.announcement-rail-list {
+.app-body .announcement-rail-list {
     display: grid;
     gap: 0;
 }
 
-.announcement-rail-card {
+.app-body .announcement-rail-card {
     min-width: 0;
     padding: 0.9rem 0;
     border-bottom: 1px solid var(--border-color);
 }
 
-.announcement-rail-card:first-child {
+.app-body .announcement-rail-card:first-child {
     border-top: 1px solid var(--border-color);
 }
 
-.announcement-rail-link {
+.app-body .announcement-rail-link {
     display: grid;
     gap: 0.25rem;
     min-width: 0;
@@ -588,30 +588,30 @@
     overflow-wrap: anywhere;
 }
 
-.announcement-rail-link:hover .announcement-rail-title {
+.app-body .announcement-rail-link:hover .announcement-rail-title {
     color: var(--eldvatten-red);
     text-decoration: underline;
 }
 
-.announcement-rail-source {
+.app-body .announcement-rail-source {
     color: var(--eldvatten-red);
     font-size: 0.78rem;
     font-weight: 700;
 }
 
-.announcement-rail-title {
+.app-body .announcement-rail-title {
     color: var(--text-main);
     font-size: 0.98rem;
     font-weight: 700;
     line-height: 1.35;
 }
 
-.announcement-rail-date {
+.app-body .announcement-rail-date {
     color: var(--text-muted);
     font-size: 0.78rem;
 }
 
-.announcement-rail-excerpt {
+.app-body .announcement-rail-excerpt {
     margin: 0.35rem 0;
     color: var(--text-muted);
     font-size: 0.84rem;
@@ -619,7 +619,7 @@
     overflow-wrap: anywhere;
 }
 
-.announcement-rail-actions {
+.app-body .announcement-rail-actions {
     display: flex;
     justify-content: flex-end;
     flex-wrap: wrap;
@@ -627,7 +627,7 @@
     margin-top: 0.6rem;
 }
 
-.announcement-rail-acknowledge {
+.app-body .announcement-rail-acknowledge {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -644,12 +644,12 @@
     cursor: pointer;
 }
 
-.announcement-rail-acknowledge:hover {
+.app-body .announcement-rail-acknowledge:hover {
     background: var(--surface-muted);
     border-color: var(--eldvatten-red);
 }
 
-.announcement-rail-empty {
+.app-body .announcement-rail-empty {
     padding: 0.9rem 0;
     border-top: 1px solid var(--border-color);
     border-bottom: 1px solid var(--border-color);
@@ -658,52 +658,192 @@
     line-height: 1.5;
 }
 
-.announcement-rail-empty p {
+.app-body .announcement-rail-empty p {
     margin: 0;
 }
 
 
 /* Keyboard and responsive behavior */
 
-.announcement-page a:focus-visible,
-.announcement-page button:focus-visible,
-.announcement-page input:focus-visible,
-.announcement-page select:focus-visible,
-.announcement-page textarea:focus-visible,
-.announcement-rail a:focus-visible,
-.announcement-rail button:focus-visible {
+.app-body .announcement-page a:focus-visible,
+.app-body .announcement-page button:focus-visible,
+.app-body .announcement-page input:focus-visible,
+.app-body .announcement-page select:focus-visible,
+.app-body .announcement-page textarea:focus-visible,
+.app-body .announcement-rail a:focus-visible,
+.app-body .announcement-rail button:focus-visible {
     outline: 2px solid var(--eldvatten-red);
     outline-offset: 3px;
 }
 
 @media (max-width: 900px) {
-    .announcement-target-fields {
+    .app-body .announcement-target-fields {
         grid-template-columns: minmax(0, 1fr);
     }
 }
 
 @media (max-width: 600px) {
-    .announcement-page-header,
-    .announcement-breadcrumb {
+    .app-body .announcement-page-header,
+.app-body .announcement-breadcrumb {
         padding-left: 1rem;
         padding-right: 1rem;
     }
 
-    .announcement-form-container,
-    .announcement-detail-container {
+    .app-body .announcement-form-container,
+.app-body .announcement-detail-container {
         padding: 1rem;
     }
 
-    .announcement-page-header .section-heading {
+    .app-body .announcement-page-header .section-heading {
         font-size: 1.9rem;
     }
 
-    .announcement-detail-card {
+    .app-body .announcement-detail-card {
         padding: 1rem;
     }
 
-    .announcement-form-actions,
-    .announcement-detail-actions {
+    .app-body .announcement-form-actions,
+.app-body .announcement-detail-actions {
         justify-content: flex-start;
     }
 }
+
+/* Mobile */
+
+.app-mobile-body .announcement-page,
+.app-mobile-body .announcement-detail-page {
+    min-width: 0;
+    min-height: 0;
+    padding-bottom: 1.5rem;
+    background: var(--page-background);
+}
+
+.app-mobile-body .announcement-breadcrumb,
+.app-mobile-body .announcement-page-header {
+    padding: 1rem;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border-color);
+}
+
+.app-mobile-body .announcement-breadcrumb {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    color: var(--text-muted);
+    font-size: 0.82rem;
+}
+
+.app-mobile-body .announcement-breadcrumb a,
+.app-mobile-body .announcement-list-heading a {
+    color: var(--eldvatten-red);
+    font-weight: 700;
+}
+
+.app-mobile-body .announcement-page-header,
+.app-mobile-body .announcement-list-heading,
+.app-mobile-body .announcement-detail-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.6rem;
+}
+
+.app-mobile-body .announcement-page-header .section-heading,
+.app-mobile-body .announcement-page-header h1 {
+    margin: 0;
+    font-family: "EldVatten", Georgia, serif;
+    font-size: 1.7rem;
+    font-weight: normal;
+    overflow-wrap: anywhere;
+}
+
+.app-mobile-body .announcement-page-subtitle,
+.app-mobile-body .announcement-meta,
+.app-mobile-body .announcement-muted {
+    color: var(--text-muted);
+    font-size: 0.86rem;
+}
+
+.app-mobile-body .announcement-detail-container {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+    padding: 0.75rem 1rem 1rem;
+}
+
+.app-mobile-body .announcement-detail-card {
+    min-width: 0;
+    padding: 0.9rem;
+    background: var(--surface);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-small);
+    overflow-wrap: anywhere;
+}
+
+.app-mobile-body .announcement-list-heading h2,
+.app-mobile-body .announcement-detail-card h2 {
+    margin: 0;
+    font-size: 1.05rem;
+    line-height: 1.35;
+}
+
+.app-mobile-body .announcement-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.8rem;
+    margin-top: 0.5rem;
+}
+
+.app-mobile-body .announcement-list-excerpt,
+.app-mobile-body .announcement-message-body {
+    margin: 0.6rem 0 0;
+    line-height: 1.55;
+}
+
+.app-mobile-body .announcement-status {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25rem 0.55rem;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+
+.app-mobile-body .announcement-status-pending {
+    border-color: var(--eldvatten-red);
+    color: var(--eldvatten-red-dark);
+}
+
+.app-mobile-body .announcement-status-acknowledged {
+    border-color: var(--olive);
+    color: var(--olive);
+}
+
+.app-mobile-body .announcement-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0.5rem 0.85rem;
+    background: var(--surface);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-small);
+    color: var(--text-main);
+    font: inherit;
+}
+
+.app-mobile-body .announcement-button-primary {
+    background: var(--eldvatten-red);
+    border-color: var(--eldvatten-red);
+    color: white;
+    font-weight: 700;
+}
+
+.app-mobile-body .announcement-success {
+    color: var(--olive);
+    font-weight: 700;
+}
+

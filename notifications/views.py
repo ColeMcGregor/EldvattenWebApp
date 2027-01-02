@@ -16,6 +16,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
 from accounts.services import get_account_home_url
+from core.device import get_app_template
 
 from .forms import NotificationPreferenceForm
 from .models import (
@@ -93,31 +94,17 @@ def notification_settings(request):
             instance=preference,
         )
 
-    user_agent = request.META.get(
-        "HTTP_USER_AGENT",
-        "",
-    ).lower()
-
-    is_mobile = any(
-        mobile_term in user_agent
-        for mobile_term in [
-            "android",
-            "iphone",
-            "ipod",
-            "mobile",
-        ]
-    )
-
-    if is_mobile:
-        template_name = (
-            "notifications/"
-            "notification_settings_mobile.html"
-        )
-    else:
-        template_name = (
+    template_name = get_app_template(
+        request,
+        desktop_template=(
             "notifications/"
             "notification_settings_desktop.html"
-        )
+        ),
+        mobile_template=(
+            "notifications/"
+            "notification_settings_mobile.html"
+        ),
+    )
 
     return render(
         request,
